@@ -169,7 +169,7 @@ mgu.run({
 
             const cv = ctx.canvas(1600, 520);
             place(cv);
-            pics.load(L.id8, L.h > 800); pics.tint(t, look(settings, t)); pics.lights(t);
+            pics.load(L.id8, L.h > 800); pics.tint(look(settings, t)); pics.lights(t);
             if (page === POWER) pow.power(pen, t, d, L, shown, peaks);
             else if (page === DATA) dat.data(pen, t, d, L, hands, peaks);
             else {

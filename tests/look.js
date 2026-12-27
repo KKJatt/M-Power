@@ -10,7 +10,7 @@ const { shot } = require('./shot');
 const HMI = Number(process.argv[2]), dir = path.resolve(process.argv[3]), ref = process.argv[4];
 const car = { mph: 54, rpm: 4200, nm: 420, oilF: 203, litres: 38, km: 412, odoKm: 24859, gear: '4', psi: 14.2, gLong: 0.42, gLat: -0.18 };
 const jobs = {}, NAMES = ['overview', 'power', 'data'];
-['fiona', 'kyalami', 'm_blue', 'stealth', 'night'].forEach((theme) => {
+['fiona', 'kyalami', 'm_blue', 'stealth'].forEach((theme) => {
     [0, 1, 2].forEach((page) => (HMI === 8 ? [0, 1] : [0]).forEach((full) => {
         const n = [NAMES[page], theme].concat(full ? 'full' : []).join('-');
         jobs[n] = { theme, page, car, sets: full ? { fullscreen: true } : {} };
@@ -38,9 +38,9 @@ jobs['settings help'] = { car, do: ['settings', { press: [1, 300] }] };
 // the car's own colours: Overview in each, and the two pages that choose them
 const CARS = [['black', '#ffffff'], ['silverstone', '#1e64ff'], ['ivory', '#ffd800'], ['fiona', '#1eff3c'], ['kyalami', '#ff7a00'], ['tartufo', '#ff1e1e'], ['yas', '#1ee6ff'], ['fjord', 'purple']];
 CARS.forEach(([seats, lights]) => { jobs['overview-seats-' + seats] = { page: 0, car, sets: { seats, lights } }; });
-['fiona', 'kyalami', 'm_blue', 'stealth', 'night'].forEach((theme, i) => {
-    jobs['colors seats ' + theme] = { theme, car, sets: { seats: ['theme', 'theme', 'yas', 'ivory', 'black'][i] }, do: ['settings', 'Seat color'], wait: 400 };
-    jobs['colors lights ' + theme] = { theme, car, sets: { lights: ['purple', '#ff7a00', '#ffffff', '#3cb48c', '#ffd800'][i] }, do: ['settings', 'Headlight color'], wait: 1200 };
+['fiona', 'kyalami', 'm_blue', 'stealth'].forEach((theme, i) => {
+    jobs['colors seats ' + theme] = { theme, car, sets: { seats: ['theme', 'theme', 'yas', 'ivory'][i] }, do: ['settings', 'Seat color'], wait: 400 };
+    jobs['colors lights ' + theme] = { theme, car, sets: { lights: ['purple', '#ff7a00', '#ffffff', '#3cb48c'][i] }, do: ['settings', 'Headlight color'], wait: 1200 };
 });
 // (the Data page: until each of the slow readings has been asked for)
 Object.keys(jobs).forEach((n) => { if (jobs[n].page === 2 && !jobs[n].stale) jobs[n].wait = 1800; });

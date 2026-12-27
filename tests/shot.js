@@ -3,7 +3,7 @@
  * shot.js - a picture of the app as the car's renderer draws it: the built app on a stubbed head unit with a fake car,
  * and mgu-render's offline mode (the Store's own renderer, built for the PC).
  *
- *   MGU_RENDER=<mgu-render> node tests/shot.js out.png '{"hmi":8,"page":1,"theme":"night","sets":{},"car":{"mph":54},"do":["settings"]}'
+ *   MGU_RENDER=<mgu-render> node tests/shot.js out.png '{"hmi":8,"page":1,"theme":"stealth","sets":{},"car":{"mph":54},"do":["settings"]}'
  *   (a list of jobs on stdin with "-" as the first word: [{ "out": ..., ... }, ...])
  */
 const path = require('path'), fs = require('fs'), os = require('os');
@@ -17,11 +17,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function open(job) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mp-')), stream = job.stream || path.join(tmp, 'stream');
     process.env.MGU_RENDERD_FILE = stream;
+    // (saved: the settings file a car already has, read as the car reads it)
+    if (job.saved) fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify(job.saved));
     process.env.MGU_RENDERD_SCREEN = job.hmi === 7 ? '1920x720' : '2880x960';
     Object.keys(require.cache).forEach((k) => { if (k.indexOf(APP) === 0 || /hu-stub/.test(k)) delete require.cache[k]; });
     const { headUnit } = require('../kit/tools/hu-stub');
     const log = job.log || quiet;
-    const hu = headUnit(APP, { dataDir: tmp, fresh: true, log, image: () => Promise.resolve(), sets: Object.assign({ demo: false, animations: false, model: 'g80', gearbox: 'M', theme: job.theme || 'fiona' }, job.sets) });
+    const hu = headUnit(APP, { dataDir: tmp, fresh: !job.saved, log, image: () => Promise.resolve(), sets: Object.assign({ demo: false, animations: false, model: 'g80', gearbox: 'M', theme: job.theme || 'fiona' }, job.sets) });
     const real = console.log; console.log = () => {};
     const car = new FakeCar(Object.assign({ manual: true }, job.carOpts));
     if (job.missing) car.missing = job.missing;

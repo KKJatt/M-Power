@@ -38,6 +38,6 @@ function compact(p, t, d, L, pics, fx) {
 /** The headlights alone, where they are on the page: while the rest is still dark. */
 function lightsOnly(p, t, L, pics, a) {
     const c = spot(L, pics), li = pics.has.lights7;
-    if (c && li && a > 0) { p.alpha(a * t.lights); p.image(li.id, c.x, c.y, c.w, c.h); p.alpha(1); }
+    if (c && li && a > 0) { p.alpha(a); p.image(li.id, c.x, c.y, c.w, c.h); p.alpha(1); }
 }
 module.exports = { compact, lightsOnly };

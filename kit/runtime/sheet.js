@@ -22,7 +22,7 @@ const { withAlpha } = require('./canvas');
 const G = require('./gauges');
 const { t: translate } = require('./i18n');
 
-/** what is drawn in plain white: red in the theme for the night */
+/** what is drawn in plain white */
 const ink = (t) => t.ink || '#ffffff';
 
 const W = 1600, TOP = 46, BOTTOM = 512;

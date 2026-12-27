@@ -39,12 +39,13 @@ What was unclear, and the safe simple choice made.
 - The MPG bar runs from 0 to 40 mpg (0 to 25 L/100 km in metric, where less is better). The ends are only a scale; a higher average fills it.
 - The car stands exactly in the middle on iDrive 8, in line with the bar below.
 - The odometer is under the car's name with the transmission, small and gray, and there is no page name beside "M POWER".
-- No theme tints the whole screen. Fiona is neutral charcoal with red only in the scales, bars and the selected tab. M Blue is the same black with blue. Night is black and dim, and the car picture is only darkened.
+- No theme tints the whole screen. Fiona is neutral charcoal with red only in the scales, bars and the selected tab. M Blue is the same black with blue.
+- There is no dark theme for driving after sunset: the car dims its own screen. A car that has an earlier theme saved that is gone now starts in Fiona.
 - Kyalami is BMW's name for the orange seats (Kyalami Orange). That theme also shows the car's seats in orange.
 - Full screen makes everything on the page larger by the same amount. Nothing is stretched.
 - Seat color has only leathers BMW has offered for the G80 M3 and G82 M4 (docs/SOURCES.md). Which ones can be ordered differs by year and country. The shades are matched by eye, since BMW publishes no screen values.
 - Seat and headlight color start as they were (the theme's seats, purple lights), so an update changes nothing until something is picked. Your own pick of seats wins over Kyalami's orange.
-- Only the leather and the lamps are recolored. The badge, the BMW emblem, the paint and the black parts of the seats stay as in the photo, and Night dims all of it.
+- Only the leather and the lamps are recolored. The badge, the BMW emblem, the paint and the black parts of the seats stay as in the photo.
 - The headlight's bars are color, white and brightness, not red, green and blue: every color can be reached and it is easier with a finger. The red, green and blue numbers are written under the car. A color bar moved while the light is white or off starts at the pure, bright color.
 - The headlight color is saved when the finger lets go, and the car beside it follows a few times a second, to stay light on the screen's computer.
 - The seat's badge is the owner's own photo of it (art/seat-badge.png). tools/make_car.py scales it once for each size and writes where it is to apps/m_power/badge.js, so Kyalami's orange seats leave its red stripe alone.
@@ -52,7 +53,7 @@ What was unclear, and the safe simple choice made.
 - The panel lines on Overview are gone altogether: the page is cleaner with its two sides standing free.
 - Every number is moved by the same amount to its left edge, so it stands still when its first digit changes. A 1 at the front therefore starts a few pixels further in.
 - Power on Full screen: the dials are 1.2 times as large, not more, so they stay clear of the gear.
-- The highest reading's mark is purple in Fiona, white in M Blue and Stealth, pale orange in Kyalami, gray in Night.
+- The highest reading's mark is purple in Fiona, white in M Blue and Stealth, pale orange in Kyalami.
 - Settings lists rest on whole rows, so none is cut off at the bottom.
 - Past the Data page a swipe opens Settings, as the bar's order suggests.
 

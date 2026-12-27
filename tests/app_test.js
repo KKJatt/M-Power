@@ -332,29 +332,28 @@ test('demo', async () => {
 
 test('the seat badge keeps its colours', async () => {
     const { look } = require(path.join(APP, 'colors')), { Pictures } = require(path.join(APP, 'pictures')), BOX = require(path.join(APP, 'badge')), { theme } = require(path.join(APP, 'kit', 'themes'));
-    const draw = (id) => { const out = {}, p = new Pictures((i, w, h, d) => { out[i] = { w, h, d }; }, log); p.load(HMI === 8, true); p.tint(theme(id), look({ get: () => 'theme' }, theme(id))); return out; };
-    const plain = draw('fiona'), orange = draw('kyalami'), night = draw('night');
+    const draw = (id) => { const out = {}, p = new Pictures((i, w, h, d) => { out[i] = { w, h, d }; }, log); p.load(HMI === 8, true); p.tint(look({ get: () => 'theme' }, theme(id))); return out; };
+    const plain = draw('fiona'), orange = draw('kyalami');
     (HMI === 8 ? [[1, 'car8'], [3, 'car8full']] : [[4, 'car7']]).forEach(([id, file]) => {
-        const a = plain[id], b = orange[id], c = night[id], [x, y, w, h] = BOX[file];
-        let red = 0, blue = 0, seats = 0, badge = 0, lit = 0;
+        const a = plain[id], b = orange[id], [x, y, w, h] = BOX[file];
+        let red = 0, blue = 0, seats = 0, badge = 0;
         for (let i = 0; i < a.d.length; i += 4) {
             const px = i / 4 % a.w, py = Math.floor(i / 4 / a.w), diff = a.d[i] !== b.d[i] || a.d[i + 1] !== b.d[i + 1] || a.d[i + 2] !== b.d[i + 2];
             if (px >= x && px < x + w && py >= y && py < y + h) {
                 if (diff) badge++;
                 if (a.d[i] - Math.max(a.d[i + 1], a.d[i + 2]) >= 20) red++;
                 if (a.d[i + 2] - a.d[i] >= 60) blue++;
-                if (a.d[i] > 20 && Math.abs(c.d[i] - a.d[i] * theme('night').bright) > 1.5) lit++;
             } else if (diff) seats++;
         }
         ok(red >= 4 && blue >= 8, file + ': its red and blue are there ' + red + ' ' + blue);
-        ok(badge === 0 && seats > 500, file + ': Kyalami colours the seats only ' + badge + ' ' + seats); ok(lit === 0, file + ': Night dims it with the car ' + lit);
+        ok(badge === 0 && seats > 500, file + ': Kyalami colours the seats only ' + badge + ' ' + seats);
     });
 });
 
 test('seat and headlight colours change nothing else', async () => {
-    const { Pictures } = require(path.join(APP, 'pictures')), { SEATS } = require(path.join(APP, 'colors')), BOX = require(path.join(APP, 'badge')), { theme } = require(path.join(APP, 'kit', 'themes'));
+    const { Pictures } = require(path.join(APP, 'pictures')), { SEATS } = require(path.join(APP, 'colors')), BOX = require(path.join(APP, 'badge'));
     const p = new Pictures((i, w, h, d) => { out[i] = { w, h, d }; }, log); let out = {}; p.load(HMI === 8, true);
-    const draw = (look) => { out = {}; p.tint(theme('fiona'), look); return out; };
+    const draw = (look) => { out = {}; p.tint(look); return out; };
     const cars = HMI === 8 ? [1, 3] : [4], tubes = HMI === 8 ? 2 : 5, plain = draw(null), parts = (id, now) => {
         const a = plain[id], b = now[id].d, q = BOX[{ 1: 'car8', 3: 'car8full', 4: 'car7' }[id]], n = { cabin: 0, lamps: 0, badge: 0, rest: 0 };
         for (let i = 0; i < b.length; i += 4) if (a.d[i] !== b[i] || a.d[i + 1] !== b[i + 1] || a.d[i + 2] !== b[i + 2]) { const px = i / 4 % a.w, py = Math.floor(i / 4 / a.w), x = px / a.w, y = py / a.h; n[px >= q[0] && px < q[0] + q[2] && py >= q[1] && py < q[1] + q[3] ? 'badge' : y < 0.35 && x > 0.2 && x < 0.8 ? 'cabin' : y > 0.4 && y < 0.6 && (x < 0.29 || x > 0.71) ? 'lamps' : 'rest']++; }
@@ -375,6 +374,15 @@ test('seat and headlight colours change nothing else', async () => {
 
 // a tap on a sheet, in the sheet's own places
 const poke = async (a, x, y) => { a.hu.display._touch(1, x, y); a.hu.display._touch(3, x, y); await wait(40); };
+
+test('a car that still has Night saved', async () => {
+    const { THEMES } = require(path.join(APP, 'kit', 'themes'));
+    ok(Object.keys(THEMES).join() === 'fiona,kyalami,m_blue,stealth', 'four themes ' + Object.keys(THEMES));
+    const a = await app({ saved: { theme: 'night', animations: false, model: 'g80', gearbox: 'M' }, car: { mph: 54 } }); await until(() => after(a, 'VEHICLE SPEED') === '54', 2500, 'it starts, with its readings');
+    ok(a.hu.ctx.theme().name === 'Fiona' && a.hu.settings.get('theme') === 'fiona', 'in Fiona: ' + a.hu.settings.get('theme'));
+    a.settings(); await wait(100); ok(a.hu.display.sheet.rows()[0].value === 'Fiona', 'and Settings say so'); ok(a.hu.settings.get('model') === 'g80' && a.hu.settings.get('gearbox') === 'M', 'the rest as it was saved');
+    await a.pick('Theme'); const rows = a.hu.display.sheet.rows(); ok(rows.map((r) => r.label).join() === 'Fiona,Kyalami,M Blue,Stealth' && rows[0].on, 'no Night to pick'); a.close();
+});
 
 test('the seat colour page', async () => {
     const a = await app({}), set = a.hu.settings; await until(() => a.said.last.length > 5, 2500, 'drawn');
