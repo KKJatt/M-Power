@@ -389,7 +389,8 @@ test('the headlight colour page', async () => {
     const sh = D.sheet; let q = D.sheetTargets[2]; await poke(a, q.x + q.w / 2, q.y + 40); await wait(80); ok(set.get('lights') === '#ffffff', 'white in one tap');
     q = D.sheetTargets[5]; await poke(a, q.x + q.w / 2, q.y + 40); await wait(80); ok(set.get('lights') === '#ff1e1e' && saves === 2, 'red');
     // a finger along the colour bar: the whole gesture is the bar's, saved once when it lets go
-    const y = 46 + 212 + 18; D._touch(1, 800, y); for (let x = 800; x <= 1200; x += 20) { D._touch(2, x, y + (x - 800) / 3); await wait(5); } ok(saves === 2, 'not saved while moving'); D._touch(3, 1200, y); await wait(60);
+    const R = require(path.join(APP, 'kit', 'record')).Recorder.prototype, fill = R.fillRect, met = new Set(); R.fillRect = function (x, y, w, h, c) { if (typeof c === 'string') met.add(c); return fill.apply(this, arguments); };
+    const y = 46 + 212 + 18; D._touch(1, 800, y); for (let x = 800; x <= 1200; x += 20) { D._touch(2, x, y + (x - 800) / 3); await wait(5); } ok(saves === 2, 'not saved while moving'); D._touch(3, 1200, y); await wait(60); R.fillRect = fill; ok(met.size < 40, 'its many colours are not kept: ' + met.size);
     const c = set.get('lights'); ok(/^#[0-9a-f]{6}$/.test(c) && saves === 3 && sh.child, 'any colour ' + c); ok(a.said.now.some((x) => x.indexOf('R ' + parseInt(c.substr(1, 2), 16) + ' ') === 0), 'its red, green and blue are written');
     D._touch(1, 1000, y + 88); D._touch(3, 5000, y + 88); await wait(50); ok(/^#(ffffff|fefefe)$/.test(set.get('lights')), 'past the end is the end: white ' + set.get('lights'));
     D._touch(1, 900, y); D._touch(3, 900, y); await wait(50); ok(parseInt(set.get('lights').substr(5, 2), 16) < 40 && set.get('lights') !== '#ffffff', 'a colour picked on white shows ' + set.get('lights'));

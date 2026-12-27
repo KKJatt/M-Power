@@ -55,8 +55,8 @@ M Power is built and passes every test I could run without a car, on iDrive 8 an
 - Full screen is left out there, as you asked
 
 **Tests**
-- iDrive 8: 393 checks passed. iDrive 7: 369 passed. Both were run on the old software version BMW's screen uses (Node 8) and on a current one.
-- The 31-minute endurance run for 1.3.0 is under way on both screens (1.2.0 passed it).
+- iDrive 8: 394 checks passed. iDrive 7: 370 passed. Both were run on the old software version BMW's screen uses (Node 8) and on a current one.
+- The first 31-minute endurance run for 1.3.0 failed on both screens: sliding the headlight color bars slowly used up memory. That is fixed, a test now watches for it, and the run is going again (1.2.0 passed it).
 - The Store's own tools built M Power and installed it on their fake iDrive 7 and fake iDrive 8.
 - Version 1.0.0 only: 38 iDrive 8 pictures were identical to the version marked `id8-ready`, so the iDrive 7 work changed nothing there. One Settings picture first came out different. The cause was how I had taken the reference picture (the list was scrolled differently), so I made the references again from `id8-ready` itself and all 38 matched.
 
@@ -78,15 +78,9 @@ iDrive 7:
 
 The black strips are where BMW draws its own bars, back arrow and clock.
 
-## 3. How to open the preview
+## 3. Seeing it move
 
-1. Download **m-power-preview.html** from the chat. It is also in the zip.
-2. Double-click it. It opens in your browser and needs no internet.
-3. Switch between **iDrive 8** and **iDrive 7** at the top right.
-4. Click the screen as if you were touching it. Themes, Units, Full screen, Transmission and Demo are in Settings on that screen.
-5. **Pause** and the slider move through the 44-second drive. **Car stops answering** shows the "--" state. The **Controller** buttons work like the iDrive knob.
-
-It is the real app running with a made-up car, so none of its numbers are from your M3.
+That is best done in the car: turn on **Demo** in Settings and it plays a made-up drive, marked DEMO on every page. Turn it off again for real readings.
 
 ## 4. Decisions I made for you
 
