@@ -104,7 +104,7 @@ class Boost {
                 const uds = await this._ask(pid);
                 if (!this.on || uds === undefined) return;
                 if (!uds) continue;
-                if (pressureOf(pid, uds) !== null) { this.pid = pid; this._say('pid', 'measured pressure from PID ' + pid.toString(16).toUpperCase()); this._take(pid, uds); return; }
+                if (pressureOf(pid, uds) !== null) { this.pid = pid; this.wait = 0; this._say('pid', 'measured pressure from PID ' + pid.toString(16).toUpperCase()); this._take(pid, uds); return; }
                 break;                  // refused, or it does not measure this
             }
             if (!this.on) return;

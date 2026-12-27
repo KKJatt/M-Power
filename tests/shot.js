@@ -30,6 +30,24 @@ async function open(job) {
     if (job.nocar) car.off = true;
     if (job.car) car.set(job.car);
     hu.ctx.signals = car.signals();
+    const visH = [], clicks = []; let ccu = 100;
+    hu.ctx.ui.rhmi = { getByName: (id) => ({ emit: () => clicks.push(id) }) };
+    hu.ctx.ui.onVisible = (fn) => visH.push(fn);
+    // the BMW SDK: only getVin is used
+    const Module = require('module'), load = Module._load;
+    Module._load = function (r) { return r === 'oap-sdk' ? { getVin: job.getVin || (() => (job.vin ? Promise.resolve(job.vin) : Promise.reject(new Error('no getVin')))) } : load.apply(this, arguments); };
+    // the words of the newest frame, for the tests
+    const { Recorder } = require(path.join(APP, 'source', 'javascript', 'kit', 'record')), said = { now: [], last: [], frames: 0, blank: [] };
+    const fonts = require(path.join(APP, 'source', 'javascript', 'kit', 'fonts'));
+    const text = Recorder.prototype.text;
+    Recorder.prototype.text = function (s, x, y, size, c, o) {
+        said.now.push(String(s));
+        // a character its font has no drawing of would be blank on the screen
+        const f = fonts.get((o && o.font) || 'label', size, String(s));
+        for (const ch of String(s)) if (!f.glyphs[ch.codePointAt(0)]) said.blank.push(ch + ' in ' + s + ' (' + ((o && o.font) || 'label') + ')');
+        return text.apply(this, arguments); };
+    const present = hu.ctx.ui.image;
+    hu.ctx.ui.image = (n, cv) => { said.last = said.now; said.now = []; said.frames++; return present.call(hu.ctx.ui, n, cv); };
     hu.start();
     console.log = real;
     const frame = async () => { await hu.loopFn(); };
@@ -37,7 +55,11 @@ async function open(job) {
     const px = (x, y) => { const a = hu.display.pageArea() || { ox: 0, oy: 0, scale: 1 }; return [(x - a.ox) / a.scale, (y - a.oy) / a.scale]; };
     const touch = (ph, x, y) => { const p = px(x, y); hu.display._touch(ph, p[0], p[1]); };
     return {
-        hu, car, tmp, stream, frame, touch,
+        hu, car, tmp, stream, frame, touch, said,
+        clicked: () => clicks,
+        /** the controller: turned by d, or pressed */
+        knob(d, press) { const m = (k, b) => ({ frontRotaryEncoderOperation: k, frontRotaryEncoderPushButton: b, frontRotaryEncoderDeflection: 0 }); if (!hu.display.ccuLast) hu.display._ccu(m(ccu, 0)); ccu += d; hu.display._ccu(m(ccu, press ? 1 : 0)); if (press) hu.display._ccu(m(ccu, 0)); },
+        visible(on) { visH.forEach((fn) => fn('MAIN', on)); },
         async tap(x, y) { touch(1, x, y); touch(3, x, y); await wait(40); },
         async tab(i) { const q = hu.display.chromeRec.tabRects.find((r) => r.i === i); await this.tap(q.x + q.w / 2, q.y + q.h / 2); },
         settings() { hu.display.openSheet(require('../kit/runtime/sheet').listSheet(hu.ctx.settings, 'Settings', { version: hu.ctx.spec.version, extra: () => hu.settingsRows })); hu.display.sheet.settings = true; },
@@ -49,7 +71,7 @@ async function open(job) {
                 { env: Object.assign({}, process.env, { EGL_PLATFORM: 'surfaceless', LIBGL_ALWAYS_SOFTWARE: '1' }), stdio: 'pipe' });
             execFileSync('python3', ['-I', '-c', 'import sys\nfrom PIL import Image\nd=open(sys.argv[1],"rb").read()\ne=d.index(b"ENDHDR\\n")+7\nh=dict(l.split(b" ",1) for l in d[:e].split(b"\\n") if b" " in l)\nw,hh=int(h[b"WIDTH"]),int(h[b"HEIGHT"])\nim=Image.frombytes("RGBA",(w,hh),d[e:])\nb=Image.new("RGBA",im.size,(0,0,0,255));b.alpha_composite(im);b.convert("RGB").save(sys.argv[2])', pam, out]);
         },
-        close() { clearInterval(timer); hu.display.gpu && hu.display.gpu.close && hu.display.gpu.close(); fs.rmSync ? fs.rmSync(tmp, { recursive: true, force: true }) : 0; },
+        close() { clearInterval(timer); if (said.blank.length) throw new Error('no drawing for: ' + Array.from(new Set(said.blank)).join(', ')); hu.display.gpu && hu.display.gpu.close && hu.display.gpu.close(); fs.rmSync ? fs.rmSync(tmp, { recursive: true, force: true }) : 0; },
     };
 }
 
@@ -61,7 +83,7 @@ async function shot(out, job) {
     if (job.stale) { a.car.off = true; await wait(job.stale); }
     for (const d of job.do || []) {
         if (d === 'settings') { a.settings(); await wait(250); } else if (typeof d === 'string') await a.pick(d);
-        else if (d.tap) await a.tap(d.tap[0], d.tap[1]); else if (d.wait) await wait(d.wait); else if (d.press) { const q = a.hu.display.sheetTargets[d.press[0]]; await q.act(); await wait(d.press[1] || 200); }
+        else if (d.tap) await a.tap(d.tap[0], d.tap[1]); else if (d.set) { a.hu.settings.set(d.set[0], d.set[1]); await wait(400); } else if (d.wait) await wait(d.wait); else if (d.press) { const q = a.hu.display.sheetTargets[d.press[0]]; await q.act(); await wait(d.press[1] || 200); }
         else if (d.scroll) { for (let i = 0; i < 10; i++) { a.hu.display.sheet.scroll(d.scroll / 10); a.hu.display._paintSheet(); await wait(20); } a.hu.display.sheet.release(); await wait(300); }
     }
     if (job.wait) await wait(job.wait);

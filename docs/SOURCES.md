@@ -8,7 +8,7 @@ https://turnermotorsport.com/t-BMW-Chassis-Codes
 - G80 M3 15.6 gal: https://www.bmwusa.com/vehicles/m-series/m3-series/bmw-m3-sedan-technical-highlights.html/m3-sedan.bmw
 - G82 M4 59 l / 15.6 gal: https://www.auto-data.net/en/bmw-m4-g82-3.0-480hp-41299
 - G87 M2 52 l / 13.7 gal: https://ultimatespecs.com/car-specs/BMW/133455/2024-BMW-G87-M2-Coupe-Manual.html
-- Other cars: not confirmed, so the fuel bar has no scale and no fill there, only the gallons.
+- Other cars: not confirmed, so only the gallons are shown there, without the bar.
 
 **Torque** (for the dials' ends)
 - M3 and M4: 406 lb-ft manual, 479 Competition (automatic only): https://www.press.bmwgroup.com/usa/article/detail/T0317577EN_US/the-new-2021-bmw-m3-sedan-and-m4-coupe
