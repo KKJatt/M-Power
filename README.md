@@ -8,7 +8,7 @@ iDrive 7 is supported too.
 - **Power**: two large dials for horsepower (an estimate, marked EST.) and torque, a boost gauge, and the gear.
 - **Data**: everything the car tells on one page: the engine as bars, temperatures, driving, fuel and battery, and the four
   tires with a g-force circle between them.
-- **Settings**: five themes, US or metric units, full screen (iDrive 8), the car and transmission, a demo drive, and a
+- **Settings**: five themes, the car's seat color (BMW's own M3 and M4 leathers) and headlight color (any), US or metric units, full screen (iDrive 8), the car and transmission, a demo drive, and a
   **Check page** that shows every raw value the car sends.
 
 It only reads. It never writes, codes or clears anything in the car, needs no internet and has no background service.

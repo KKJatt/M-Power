@@ -9,6 +9,7 @@
  *   move(d)     controller knob: d clicks (+ = clockwise)
  *   press()     controller press; back(): tilt left. Both return 'close' to close the sheet.
  *   top()       (optional) the controller is at the sheet's top: pushed up, it goes to the header's tabs
+ *   touch()     (optional) touch(phase, x, y): 1 down, 2 move, 3 up; true on the down takes the whole gesture
  *   title       the header's text
  *
  *   listSheet(settings)     the app's settings: a row per setting, a list of values to pick from; opts.extra: the
@@ -133,7 +134,10 @@ function values(s, settings) {
 function listSheet(settings, title, opts) {
     const version = opts && opts.version;
     // the app's own rows after its settings (top level only): [{ label, value (text or () => text), open(), color }]
-    const extra = () => { try { return (opts && opts.extra && opts.extra()) || []; } catch (e) { return []; } };
+    const rowsOf = () => { try { return (opts && opts.extra && opts.extra()) || []; } catch (e) { return []; } };
+    const extra = () => rowsOf().filter((x) => !x.key);
+    // one with a "key" is no row of its own: it is the page that setting opens in place of its list of values
+    const pageOf = (s) => (s.key && rowsOf().find((x) => x.key === s.key)) || null;
     const first = () => { try { return (opts && opts.first && opts.first()) || []; } catch (e) { return []; } };
     const valueOf = (x) => (typeof x.value === 'function' ? x.value() : x.value);
     // the settings offered now (settings.shown: "hidden", "when"); those with one "group" are one row that
@@ -163,7 +167,7 @@ function listSheet(settings, title, opts) {
             return entries(this.group).map((s) => (s.extra ? { label: s.extra.label, value: valueOf(s.extra), kind: s.extra.color ? null : 'more', color: s.extra.color }
                 : s.group && !s.key ? { label: s.group, kind: 'more' }
                 : s.type === 'bool' ? { label: s.label, kind: 'toggle', on: !!settings.get(s.key), help: s.help }
-                    : { label: s.label, help: s.help, value: settings.display(s.key), kind: values(s) ? 'more' : null }));
+                    : { label: s.label, help: s.help, value: pageOf(s) && pageOf(s).value ? valueOf(pageOf(s)) : settings.display(s.key), kind: values(s) ? 'more' : null }));
         },
         draw(r, t) {
             // (its taps through fromChild too, so its Back / 'close' comes back here)
@@ -215,6 +219,7 @@ function listSheet(settings, title, opts) {
             const st = list.scroll[this.key()];
             if (st) { st.y += dy; st.drag = true; }
         },
+        touch(phase, x, y) { return !!(this.child && this.child.touch && this.child.touch(phase, x, y)); },
         release() { if (this.child) { if (this.child.release) this.child.release(); return; } const st = list.scroll[this.key()]; if (st) st.drag = false; },
         /** what the child sheet's press / back / tap returned: its 'close' brings the settings back */
         fromChild(res) { return Promise.resolve(res).then((v) => { if (v === 'close') this.child = null; return null; }); },
@@ -243,6 +248,8 @@ function listSheet(settings, title, opts) {
             // (an open() that throws leaves the settings as they are; display.js logs it)
             if (s.extra) { const c = s.extra.open && s.extra.open(); if (c) this.child = c; return null; }
             if (s.group && !s.key) { this.group = s.group; this.gfocus = this.focus; this.focus = 0; return null; }
+            const own = pageOf(s);
+            if (own) { this.child = own.open() || null; return null; }
             if (s.type === 'bool') settings.set(s.key, !settings.get(s.key), 'user');
             else if (values(s)) {
                 this.open = s;

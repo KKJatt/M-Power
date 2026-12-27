@@ -10,6 +10,7 @@ const { Pen } = require('./pen');
 const { Pictures } = require('./pictures');
 const { Feed } = require('./feed');
 const { checkSheet, checking } = require('./check');
+const { look, seatSheet, lightSheet, lightName } = require('./colors');
 const over = require('./overview');
 const over7 = require('./overview7');
 const pow = require('./power');
@@ -168,7 +169,7 @@ mgu.run({
 
             const cv = ctx.canvas(1600, 520);
             place(cv);
-            pics.load(L.id8, L.h > 800); pics.tint(t); pics.lights(t);
+            pics.load(L.id8, L.h > 800); pics.tint(t, look(settings, t)); pics.lights(t);
             if (page === POWER) pow.power(pen, t, d, L, shown, peaks);
             else if (page === DATA) dat.data(pen, t, d, L, hands, peaks);
             else {
@@ -183,6 +184,10 @@ mgu.run({
             return ui.image('MAIN_GFX', cv);
         });
 
+        // the car's own colours: a page each, with the car beside the choices
+        const paint = { settings, pics, id8: () => knowScreen() };
+        ctx.settingsRow({ key: 'seats', label: 'Seat color', open: () => seatSheet(paint) });
+        ctx.settingsRow({ key: 'lights', label: 'Headlight color', value: () => lightName(settings), open: () => lightSheet(paint) });
         ctx.settingsRow({ label: 'Check page', value: 'Every signal, boost test and gear test', open: () => checkSheet(feed, { version: ctx.spec.version, id8: () => knowScreen() }) });
         knowScreen();
         asks();

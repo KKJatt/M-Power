@@ -21,6 +21,12 @@ const minutes = Number(process.argv[2]) || 31;
         await wait(100); step++;
         if (step % 300 === 0) a.hu.display.onTab((step / 300) % 3);
         if (step % 900 === 450) { a.settings(); await wait(1500); await a.pick('Check page'); await wait(3000); a.hu.display.closeSheet(); }
+        // the car's colours: a finger along the headlight's bar, then a seat, picked over and over
+        if (step % 900 === 750) {
+            const d = a.hu.display, n = Math.floor(step / 900); a.settings(); await wait(200); await a.pick('Headlight color'); await wait(200);
+            d._touch(1, 800, 276); for (let x = 800; x < 1500; x += 10) { d._touch(2, x, 276); await wait(15); } d._touch(3, 800 + n % 700, 276); await wait(200);
+            d.closeSheet(); a.settings(); await a.pick('Seat color'); await wait(200); const q = d.sheetTargets[1 + n % 9]; await q.act(); await wait(300); d.closeSheet();
+        }
         if (step % 1200 === 0) a.hu.settings.set('theme', themes[(step / 1200) % 5]);
         if (step % 1500 === 0) { a.visible(false); await wait(2000); a.visible(true); }
         if (step % 600 === 0) {
