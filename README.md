@@ -4,7 +4,7 @@ Horsepower, torque, boost and gear on the center screen of a BMW, for the
 [MGU Store](https://github.com/robertnisipeanu/mgu-store). Made for a 2024 G80 M3 with iDrive 8 and a 6-speed manual;
 iDrive 7 is supported too.
 
-- **Overview**: the car, its speed, oil temperature, fuel, gear, range and miles.
+- **Overview**: the car, its speed, oil temperature, fuel, gear, average MPG and miles.
 - **Power**: two large dials for horsepower (an estimate, marked EST.) and torque, a boost gauge, and the gear.
 - **Data**: everything the car tells on one page: the engine as bars, temperatures, driving, fuel and battery, and the four
   tires with a g-force circle between them.

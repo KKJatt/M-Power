@@ -58,7 +58,7 @@ test('overview', async () => {
     const a = await app({ car: { mph: 54, oilF: 198, litres: 41, km: 380, odoKm: 24859, gear: 4 } });
     await until(() => after(a, 'VEHICLE SPEED') === '54', 1500, 'speed');
     await wait(200);
-    ok(after(a, 'ENGINE OIL') === '198' && after(a, 'FUEL REMAINING') === '10.8' && after(a, 'GEAR') === '4' && after(a, 'ESTIMATED RANGE') === '236', 'the readings ' + a.said.last);
+    ok(after(a, 'ENGINE OIL') === '198' && after(a, 'FUEL REMAINING') === '10.8' && after(a, 'GEAR') === '4' && after(a, 'AVERAGE MPG') === '19.4' && !a.said.last.includes('ESTIMATED RANGE'), 'the readings ' + a.said.last);
     ok(a.said.last.includes('15,447 mi') && a.said.last.includes('G80 M3') && a.said.last.includes('MANUAL'), 'miles and car');
     ok(!/ethanol|balkan|bishal/i.test(a.said.last.join()), 'nothing that does not belong');
     ok(!a.said.last.includes('DEMO'), 'no DEMO on real values');
@@ -66,7 +66,7 @@ test('overview', async () => {
     a.car.asks = {}; await wait(2000);
     const q = a.car.asks, k = (i, f) => q[i + '.' + f] || 0;
     near(k(I.V2, 'statusCarSpeed2'), 20, 4, 'speed ten times a second'); near(k(I.CDS, 'statusEngineTemperature'), 2, 1, 'oil once a second');
-    ok(k(I.KOMBI, 'statusRangeTankStatus') <= 1, 'fuel rarely'); ok(!k(I.CDS, 'statusEngineSpeed2') && !k(I.FES, 'statusActualValueTorque2') && !k(I.FES, 'statusSwitchDriveDynamicSport2') && !k(I.DDS2, 'functionalLibraryData'), 'nothing it does not show ' + JSON.stringify(q));
+    ok(k(I.KOMBI, 'statusRangeTankStatus') <= 1 && k(I.KOMBI, 'statusBordcomputerAverage') <= 1, 'fuel and mpg rarely'); ok(!k(I.CDS, 'statusEngineSpeed2') && !k(I.FES, 'statusActualValueTorque2') && !k(I.FES, 'statusSwitchDriveDynamicSport2') && !k(I.DDS2, 'functionalLibraryData'), 'nothing it does not show ' + JSON.stringify(q));
     ok(a.car.requests.length === 0, 'no OBD requests');
     a.visible(false); await wait(60); a.car.asks = {}; await wait(700); ok(Object.keys(a.car.asks).length === 0, 'off the screen: nothing is asked');
     a.visible(true); await wait(400); ok(k(I.V2, 'statusCarSpeed2') >= 0 && a.car.asks[I.V2 + '.statusCarSpeed2'] > 0, 'and again on it');
@@ -142,12 +142,12 @@ test('data: nothing, missing, refused, a metric car', async () => {
     // no pressure before the car has said its unit, whatever the number looks like; then it is there
     for (const o of [{}, { bar: true }]) { a = await app({ car: CAR, carOpts: Object.assign({ manual: true, unitless: true }, o) }); await page(a, 2); await wait(1200); ok(!a.said.last.some((x) => ['36', '35', '38', '39', '2', '2.4'].includes(x)) && !a.said.last.some((x) => /\u00b0F$/.test(x) && x.length > 2), 'unit not said: no tires ' + a.said.last);
         a.car.raw(I.VEH, 'statusNewCurrentUnitsStatusExt', { unitOfMeasurementAirPressure: o.bar ? 'BAR' : 'PSI', unitOfMeasurementTemperature: o.bar ? 'C' : 'F' }); await until(() => a.said.last.includes('36') && a.said.last.includes('95\u00b0F'), 1500, 'said: there they are'); a.close(); }
-    a = await app({ car: CAR, carOpts: { manual: true, bar: true } }); await page(a, 2); await wait(900); ok(a.said.last.includes('36') && a.said.last.includes('95\u00b0F') && Math.abs(Number(cell(a, 'Average')) - 19.4) <= 0.1, 'a car set to bar, C and l/100 km ' + a.said.last); a.close();
+    a = await app({ car: CAR, carOpts: { manual: true, bar: true } }); await wait(500); ok(Math.abs(Number(after(a, 'AVERAGE MPG')) - 19.4) <= 0.1, 'Overview: mpg from a car set to l/100 km ' + a.said.last); await page(a, 2); await wait(900); ok(a.said.last.includes('36') && a.said.last.includes('95\u00b0F') && Math.abs(Number(cell(a, 'Average')) - 19.4) <= 0.1, 'a car set to bar, C and l/100 km ' + a.said.last); a.close();
 });
 
 test('metric', async () => {
     const a = await app({ car: Object.assign({}, CAR, { mph: 62.1371 }), sets: { units: 'metric' } }); await wait(300);
-    ok(after(a, 'VEHICLE SPEED') === '100' && after(a, 'ENGINE OIL') === '95' && after(a, 'FUEL REMAINING') === '41' && after(a, 'ESTIMATED RANGE') === '380', 'Overview ' + a.said.last);
+    ok(after(a, 'VEHICLE SPEED') === '100' && after(a, 'ENGINE OIL') === '95' && after(a, 'FUEL REMAINING') === '41' && after(a, 'AVERAGE L/100 KM') === '12.1', 'Overview ' + a.said.last);
     ['km/h', '\u00b0C', 'L', 'km', '59'].forEach((x) => ok(a.said.last.some((y) => y === x || y.endsWith(' ' + x)), 'its units ' + x)); ok(a.said.last.includes('24,859 km'), 'km'); ok(!a.said.last.some((x) => /^(mph|mi|gal|\u00b0F)$/.test(x)), 'none of the others');
     await page(a, 1); await until(() => a.said.last.includes('1.27'), 2500, 'bar ' + a.said.last); const l = a.said.last; ok(l[l.indexOf('Nm') - 1] === '400' && l[l.indexOf('PS') - 1] === '299' && l.includes('BAR'), 'Power ' + l);
     await page(a, 2); await wait(1500); const w = { Horsepower: ['299', 'PS'], Torque: ['400', 'Nm'], Boost: ['1.27', 'bar'], 'Engine oil': ['95', '\u00b0C'], Speed: ['100', 'km/h'], Fuel: ['41', 'L'], Range: ['380', 'km'], Average: ['12.1', 'L/100 km'], Odometer: ['24,859', 'km'], 'Air pressure': ['0.99', 'bar'] };
@@ -186,12 +186,12 @@ test('automatic gears', async () => {
 test('nothing, one missing, old', async () => {
     const a = await app({ nocar: true, ecu: { mode: 'none' } });
     await wait(500);
-    ['VEHICLE SPEED', 'ENGINE OIL', 'FUEL REMAINING', 'GEAR', 'ESTIMATED RANGE'].forEach((l) => ok(after(a, l) === NONE, l + ' ' + after(a, l)));
+    ['VEHICLE SPEED', 'ENGINE OIL', 'FUEL REMAINING', 'GEAR', 'AVERAGE MPG'].forEach((l) => ok(after(a, l) === NONE, l + ' ' + after(a, l)));
     await page(a, 1); await wait(1300); const p = power(a); ok(p.hp === NONE && p.torque === NONE && p.boost === NONE && p.gear === NONE, JSON.stringify(p));
     a.close();
     for (const m of [I.V2, I.CDS, I.FES, I.KOMBI, I.INFO, I.PT, I.DDS, I.DDS2, I.COND]) {
         const b = await app({ missing: [m], car: { mph: 54, nm: 300, rpm: 4000, gear: 4 } }); await wait(450);
-        ok(after(b, 'VEHICLE SPEED') === (m === I.V2 ? NONE : '54') && after(b, 'ENGINE OIL') === (m === I.CDS ? NONE : '199') && after(b, 'GEAR') === '4' && after(b, 'FUEL REMAINING') === (m === I.KOMBI ? NONE : '10.6'), 'without ' + m + ' ' + b.said.last);
+        ok(after(b, 'VEHICLE SPEED') === (m === I.V2 ? NONE : '54') && after(b, 'ENGINE OIL') === (m === I.CDS ? NONE : '199') && after(b, 'GEAR') === '4' && after(b, 'FUEL REMAINING') === (m === I.KOMBI ? NONE : '10.6') && after(b, 'AVERAGE MPG') === (m === I.KOMBI ? NONE : '19.4'), 'without ' + m + ' ' + b.said.last);
         await page(b, 1); await wait(300); const q = power(b); ok((q.torque === NONE) === (m === I.FES) && (q.hp === NONE) === (m === I.FES || m === I.CDS), 'power without ' + m + JSON.stringify(q));
         b.close();
     }
