@@ -10,19 +10,23 @@ const { Pen } = require('./pen');
 const { Pictures } = require('./pictures');
 const { Feed } = require('./feed');
 const { checkSheet, checking } = require('./check');
-const { look, seatSheet, lightSheet, lightName } = require('./colors');
+const { look, seatSheet, paintSheet, lightSheet, lightName } = require('./colors');
 const over = require('./overview');
 const over7 = require('./overview7');
 const pow = require('./power');
 const dat = require('./data');
+const fx = require('./effects');
+const { travel } = require('./shifter');
+const { dialSheet, dialName } = require('./numpad');
 const { units } = require('./units');
 const { steady } = require('./kit/steady');
 
 const TABS = ['Overview', 'Power', 'Data'], OVERVIEW = 0, POWER = 1, DATA = 2;
 const MODE = ['overview', 'power', 'data'];
 const DATA_MS = 33;                 // the Data page is drawn at most this often: its bars move smoothly, and it stays light on the car
-const BARS_MS = 5000;               // full screen: how long the car's bars stay after a tap
+const BARS_MS = 2500;               // full screen: how long the car's bars stay after a tap
 const INTRO_MS = 950, LIGHTS_MS = 480, SWEEP_MS = 1500;
+const BAR_MS = 260;                 // the bar of the MPG right now: calm, it is a small thing
 const GLIDE_MS = 32;                // a scale's time constant: 95 % of the way in about 0.1 s
 
 mgu.run({
@@ -32,6 +36,7 @@ mgu.run({
         const pics = new Pictures(setImage, log);
         let page = OVERVIEW, visible = ui.isVisible('MAIN'), barsT = 0, introT = 0, introDone = false, sweepT = 0, swept = false;
         let last = '', needles = { hp: null, torque: null, boost: null }, hands = {}, glideT = 0, L = null, pen = null, idle = 0;
+        let heat = 0, heatT = 0, slip = 0, spun = null, knob = null, liveT = 0, part = null, partT = 0;
         const animated = () => !!settings.get('animations');
 
         /* ---------------- which iDrive, and where a page may draw ---------------- */
@@ -65,7 +70,7 @@ mgu.run({
             if (i === page) return;
             page = i; last = '';
             if (i === POWER && !swept) { swept = true; if (animated()) sweepT = steady(); }
-            needles = { hp: null, torque: null, boost: null }; hands = {};
+            needles = { hp: null, torque: null, boost: null }; hands = {}; heat = heatT = slip = 0; knob = null; part = null;
             asks();
             loop.kick();
         };
@@ -124,6 +129,18 @@ mgu.run({
             Object.keys(to).forEach((n) => { const was = hands[n], g = to[n]; o[n] = g === null ? null : was === null || was === undefined ? g : Math.abs(g - was) < 0.002 ? g : was + (g - was) * k; });
             return o;
         };
+        /** What moves by itself on Power: the heat of the two large dials (torque glows with horsepower, and near its own end), the wheelspin sign, the shifter's knob. */
+        const alive = (d, now) => {
+            const dt = Math.max(0, Math.min(100, now - liveT)), moving = animated();
+            liveT = now;
+            const want = (n) => (needles[n] === null || sweepT ? 0 : fx.heatOf(needles[n] / d.dials[n])), hp = want('hp');
+            heat = fx.warm(heat, hp, dt);
+            heatT = fx.warm(heatT, needles.torque === null ? 0 : Math.max(hp, want('torque')), dt);
+            if (d.slip > 0) spun = d.slip;
+            slip = fx.warm(slip, d.slip > 0 ? 1 : 0, dt);
+            knob = d.box === 'M' ? travel(moving ? knob : null, d.gear, dt) : null;
+            return { now, heat, heatT, slip, moving, knob };
+        };
         const ease = (x) => (x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x));
 
         const loop = ctx.loop('MAIN', 5, async () => {
@@ -142,8 +159,8 @@ mgu.run({
                     else { veil = 1 - ease((e - LIGHTS_MS) / (INTRO_MS - LIGHTS_MS)); lights = ease(e / (LIGHTS_MS * 0.8)); }
                 }
             }
-            if (page === DATA && last && now - idle < DATA_MS) return undefined;
-            let key, shown = needles;
+            if ((page === DATA || (page === OVERVIEW && introDone)) && last && now - idle < DATA_MS) return undefined;
+            let key, shown = needles, live = null;
             if (page === POWER) {
                 glide(d, now);
                 shown = needles;
@@ -157,12 +174,18 @@ mgu.run({
                         NEEDLES.forEach((n) => { shown[n] = Math.max(f * d.dials[n], needles[n] || 0); });
                     }
                 }
+                live = alive(d, now); if (slip > 0) d.slip = spun;
                 const s = pow.texts(d), pk = peaks;
-                key = [s.hp, s.torque, s.boost, s.gear].concat(NEEDLES.map((n) => (shown[n] === null ? '-' : (shown[n] / d.dials[n]).toFixed(4))), NEEDLES.map((n) => (pk[n] === null ? '-' : (pk[n] / d.dials[n]).toFixed(4)))).join();
+                key = [s.hp, s.torque, s.boost, s.gear].concat(NEEDLES.map((n) => (shown[n] === null ? '-' : (shown[n] / d.dials[n]).toFixed(4))), NEEDLES.map((n) => (pk[n] === null ? '-' : (pk[n] / d.dials[n]).toFixed(4))), d.box, heat.toFixed(2), heatT.toFixed(2), slip.toFixed(2), (heat > 0 || heatT > 0 || slip > 0) && live.moving ? now : 0, knob ? knob.x.toFixed(2) + knob.y.toFixed(2) : '-').join();
             } else if (page === DATA) {
                 hands = follow(dat.goals(d), now);
                 key = JSON.stringify([dat.texts(d), Object.keys(hands).map((n) => (hands[n] === null ? '-' : hands[n].toFixed(3))), NEEDLES.map((n) => (peaks[n] === null ? '-' : (peaks[n] / d.dials[n]).toFixed(3)))]);
-            } else key = JSON.stringify(over.texts(d));
+            } else {
+                const s = over.texts(d), dt = Math.max(0, Math.min(1000, now - partT)); partT = now;
+                part = s.part === null ? null : part === null || !animated() ? s.part : Math.abs(s.part - part) < 0.003 ? s.part : part + (s.part - part) * (1 - Math.exp(-dt / BAR_MS));
+                s.part = part === null ? null : Math.round(part * 320);
+                key = JSON.stringify(s);
+            }
             const all = [page, t.name, key, d.demo, d.dials.hp, d.dials.torque, d.dials.tank, U.metric, veil.toFixed(3), lights.toFixed(3), gpu, display.place && display.place.h, display.whole].join('|');
             // nothing new: nothing is drawn (a frame now and then without the renderer, whose picture the HMI may drop)
             if (all === last && (gpu || now - idle < 4000)) return undefined;
@@ -171,10 +194,10 @@ mgu.run({
             const cv = ctx.canvas(1600, 520);
             place(cv);
             pics.load(L.id8, L.h > 800); pics.tint(look(settings, t)); pics.lights(t);
-            if (page === POWER) pow.power(pen, t, d, L, shown, peaks);
+            if (page === POWER) pow.power(pen, t, d, L, shown, peaks, live);
             else if (page === DATA) dat.data(pen, t, d, L, hands, peaks);
             else {
-                (L.id8 ? over.wide : over7.compact)(pen, t, d, L, pics, { lights: 0 });
+                (L.id8 ? over.wide : over7.compact)(pen, t, d, L, pics, { lights: 0, part });
                 if (veil > 0) {
                     pen.alpha(veil); pen.rect(0, 0, L.w, L.h, t.bg1); pen.alpha(1);
                     (L.id8 ? over : over7).lightsOnly(pen, t, L, pics, lights * veil);
@@ -187,8 +210,14 @@ mgu.run({
 
         // the car's own colours: a page each, with the car beside the choices
         const paint = { settings, pics, id8: () => knowScreen() };
+        ctx.settingsRow({ key: 'paint', label: 'Car color', open: () => paintSheet(paint) });
         ctx.settingsRow({ key: 'seats', label: 'Seat color', open: () => seatSheet(paint) });
         ctx.settingsRow({ key: 'lights', label: 'Headlight color', value: () => lightName(settings), open: () => lightSheet(paint) });
+        // the ends of the two large dials, on a number pad
+        [['hpmax', 'hp', 'hp'], ['tqmax', 'torque', 'lb-ft']].forEach(([key, dial, u]) => {
+            const metric = () => settings.get('units') === 'metric', unit = () => units(metric()).name(u), own = () => feed.dials().shown(metric()).auto[dial];
+            ctx.settingsRow({ key, label: key, value: () => dialName(settings, key, own(), unit()), open: () => dialSheet({ settings, key, unit, auto: own }) });
+        });
         ctx.settingsRow({ label: 'Check page', value: 'Every signal, boost test and gear test', open: () => checkSheet(feed, { version: ctx.spec.version, id8: () => knowScreen() }) });
         knowScreen();
         asks();

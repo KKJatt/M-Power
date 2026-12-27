@@ -6,6 +6,7 @@
  */
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 const BADGE = require('./badge');
+const { mask, repaint } = require('./paint');
 
 /** An 8 bit RGBA PNG (as tools/make_car.py writes them) -> { w, h, data: premultiplied RGBA }. */
 function readPng(buf) {
@@ -84,13 +85,13 @@ function inside(b, n, w) {
 }
 
 const FILE = { car8: 'car8', full8: 'car8full', car7: 'car7' };       // (BADGE has them by the file's name)
-const ID = { car8: 1, lights8: 2, full8: 3, car7: 4, lights7: 5, light: 6 };
+const ID = { car8: 1, lights8: 2, full8: 3, car7: 4, lights7: 5, light: 6, hot: 7, amber: 8 };
 const LIGHT = 160;
 // in parts of the car picture's width and height: the cabin, and the lamps (x, y, width, height)
 const CABIN = [0.2, 0.05, 0.6, 0.3], LAMPS = [[0.035, 0.41, 0.25, 0.18], [0.715, 0.41, 0.25, 0.18]];
 
 class Pictures {
-    constructor(setImage, log) { this.set = setImage; this.log = log; this.has = {}; this.lit = ''; this.src = {}; this.tinted = {}; }
+    constructor(setImage, log) { this.set = setImage; this.log = log; this.has = {}; this.lit = ''; this.src = {}; this.tinted = {}; this.masks = {}; }
     /** Loads the pictures of this iDrive (8 or 7) once, full screen's when it is first used; a missing one is left out. */
     load(id8, full) {
         const want = id8 ? Object.assign({ car8: 'car8.png', lights8: 'lights8.png' }, full ? { full8: 'car8full.png' } : null) : { car7: 'car7.png', lights7: 'lights7.png' };
@@ -105,21 +106,25 @@ class Pictures {
         });
     }
     /**
-     * The pictures with the seats and headlights chosen (look: colors.js; null: as they are). only: these pictures and no others, for a page that shows one.
+     * The pictures with the paint, seats and headlights chosen (look: colors.js; null: as they are). only: these pictures and no others, for a page that shows one.
      */
     tint(look, only) {
-        const seats = look && look.seats, lights = look && look.lights, key = [seats ? seats.rgb : '', lights || ''].join('|');
+        const seats = look && look.seats, lights = look && look.lights, paint = look && look.paint, key = [seats ? seats.rgb : '', lights || '', paint || ''].join('|');
         (only || Object.keys(this.src)).forEach((k) => {
             const p = this.src[k], b = BADGE[FILE[k]];
             if (!p || this.tinted[k] === key) return;
             this.tinted[k] = key;
             let d = p.data;
-            if (seats || lights) {
+            if (seats || lights || (paint && FILE[k])) {
                 d = new Uint8ClampedArray(p.data);
                 const each = (q, fn) => {
                     const x0 = Math.round(q[0] * p.w), x1 = Math.round((q[0] + q[2]) * p.w), y1 = Math.round((q[1] + q[3]) * p.h);
                     for (let y = Math.round(q[1] * p.h); y < y1; y++) for (let x = x0, i = (y * p.w + x0) * 4; x < x1; x++, i += 4) if (d[i + 3]) fn(i);
                 };
+                if (paint && FILE[k]) {
+                    const m = this.masks[k] || (this.masks[k] = mask(p.w, p.h));
+                    for (let n = 0, i = 0; n < m.length; n++, i += 4) if (m[n] && d[i + 3]) repaint(d, i, paint, m[n]);
+                }
                 if (seats && FILE[k]) each(CABIN, (i) => { if (!inside(b, i >> 2, p.w)) reseat(d, i, seats); });
                 if (lights) (FILE[k] ? LAMPS : [[0, 0, 1, 1]]).forEach((q) => each(q, (i) => relight(d, i, lights)));
                 d = new Uint8Array(d.buffer);
@@ -129,6 +134,8 @@ class Pictures {
     }
     /** The soft light in the theme's colour. */
     lights(t) {
+        // (Power's two alarms, effects.js: the same soft light in red and in amber, once)
+        if (!this.lit) { this.set(ID.hot, 128, 128, softLight(128, [255, 30, 16], 1.5)); this.set(ID.amber, 96, 96, softLight(96, [255, 170, 0], 2.4)); }
         if (t.light === this.lit) return;
         this.lit = t.light;
         const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.substr(i, 2), 16));

@@ -1,7 +1,7 @@
 'use strict';
 /**
- * colors.js - the car's own colours, chosen in Settings: its seats (BMW's leather for the M3 and M4 only, docs/SOURCES.md)
- * and its headlights (any colour), and the two pages that choose them. The car beside the choices shows them at once.
+ * colors.js - the car's own colours, chosen in Settings: its paint (BMW's own colours, by eye: BMW gives none for a screen), its seats (BMW's leather for the M3 and M4 only, docs/SOURCES.md)
+ * and its headlights (any colour), and the pages that choose them. The car beside the choices shows them at once.
  *
  * SEATS: the setting's values; rgb is the leather in full light (null: the photo's own Fiona Red), lift how light it is
  * in the car's shade beside the red one. LIGHTS: the ready colours; any other is saved as '#rrggbb'.
@@ -15,14 +15,21 @@ const SEATS = {
     fiona: { rgb: null, swatch: [168, 32, 40] }, kyalami: { rgb: [224, 96, 31], lift: 1.12 }, tartufo: { rgb: [128, 94, 74], lift: 0.85 },
     yas: { rgb: [28, 118, 214], lift: 1.1 }, fjord: { rgb: [74, 108, 160], lift: 0.8 },
 };
+// null: the photo's own matte black
+const PAINTS = {
+    black: null, sapphire: [26, 28, 34], alpine: [240, 241, 242], brooklyn: [134, 143, 150], skyscraper: [98, 101, 106], dravit: [78, 72, 68],
+    isle: [0, 92, 66], urban: [92, 104, 84], java: [74, 178, 40], portimao: [16, 70, 146], tanzanite: [18, 30, 70], laguna: [60, 150, 206],
+    estoril: [24, 62, 170], interlagos: [42, 44, 142], yas: [62, 132, 196], marina: [0, 60, 176], toronto: [168, 16, 30], imola: [196, 14, 24],
+    fire: [236, 82, 12], sakhir: [204, 70, 24], saopaulo: [236, 214, 26], austin: [206, 172, 34], dakar: [246, 196, 20], daytona: [60, 26, 104],
+};
 const PURPLE = [150, 60, 255];                          // the photo's own headlights, about
 const hex = (c) => '#' + c.map((v) => ('0' + Math.round(v).toString(16)).slice(-2)).join('');
 const rgb = (s) => (/^#[0-9a-f]{6}$/i.test(s) ? [1, 3, 5].map((i) => parseInt(s.substr(i, 2), 16)) : null);
 
-/** What the settings ask of the car's pictures: { seats, lights }, each null where it stays as the photo has it. */
+/** What the settings ask of the car's pictures: { paint, seats, lights }, each null where it stays as the photo has it. */
 function look(settings, t) {
     const s = settings.get('seats'), of = SEATS[s] || SEATS[t.seats] || SEATS.fiona;
-    return { seats: of.rgb ? of : null, lights: rgb(settings.get('lights')) };
+    return { paint: PAINTS[settings.get('paint')] || null, seats: of.rgb ? of : null, lights: rgb(settings.get('lights')) };
 }
 
 /* hue 0-360, white and brightness 0-1 (white: 0 the pure colour, 1 white) */
@@ -65,20 +72,25 @@ function patch(r, t, x, y, w, h, c, on, focus) {
 }
 
 /** The Seat color page. o: { settings, pics, id8() } */
-function seatSheet(o) {
-    const { settings, pics } = o, item = settings.item('seats'), names = item.options, N = names.length, COLS = 3;
-    const pick = (i) => { if (settings.get('seats') !== names[i][0]) settings.set('seats', names[i][0], 'user'); return null; };
-    const now = () => Math.max(0, names.findIndex((x) => x[0] === settings.get('seats')));
+const seatSheet = (o) => pickSheet(o, 'seats', 3, 68, 26, (id, t) => { const own = SEATS[id] || SEATS[t.seats] || SEATS.fiona; return own.swatch || own.rgb.map((v) => v * Math.min(1, own.lift + 0.15)); });
+/** The Car color page. */
+const paintSheet = (o) => pickSheet(o, 'paint', 4, 48, 23, (id) => PAINTS[id] || [34, 34, 37]);
+
+/** A page of ready colours in COLS columns, for the setting key; of(id, theme): a patch's colour. */
+function pickSheet(o, key, COLS, size, font, of) {
+    const { settings, pics } = o, item = settings.item(key), names = item.options, N = names.length;
+    const pick = (i) => { if (settings.get(key) !== names[i][0]) settings.set(key, names[i][0], 'user'); return null; };
+    const now = () => Math.max(0, names.findIndex((x) => x[0] === settings.get(key)));
     return {
         title: item.label, focus: now(), hand: false,
         draw(r, t) {
             left(r, t, item.label, pics, o.id8, look(settings, t));
             const w = (RIGHT - X) / COLS, y0 = TOP + 88, h = (512 - y0) / Math.ceil(N / COLS), at = now();
             return names.map((x, i) => {
-                const tx = X + (i % COLS) * w, ty = y0 + Math.floor(i / COLS) * h, own = SEATS[x[0]] || SEATS[t.seats] || SEATS.fiona;
-                patch(r, t, tx + 8, ty + (h - 68) / 2, 68, 68, own.swatch || own.rgb.map((v) => v * Math.min(1, own.lift + 0.15)), i === at, this.hand && i === this.focus);
+                const tx = X + (i % COLS) * w, ty = y0 + Math.floor(i / COLS) * h;
+                patch(r, t, tx + 8, ty + (h - size) / 2, size, size, of(x[0], t), i === at, this.hand && i === this.focus);
                 const lines = x[1].split(' '), two = lines.length > 1 && x[0] !== 'theme' ? [lines.slice(0, -1).join(' '), lines[lines.length - 1]] : x[0] === 'theme' ? ['Same as', 'the theme'] : lines;
-                two.forEach((s, k) => r.text(s, tx + 98, ty + h / 2 + (two.length > 1 ? -5 + k * 31 : 9), 26, i === at ? t.text : t.dim, i === at ? BOLD : undefined));
+                two.forEach((s, k) => r.text(s, tx + size + 26, ty + h / 2 + (two.length > 1 ? font * (-0.2 + k * 1.12) : font * 0.36), font, i === at ? t.text : t.dim, i === at ? BOLD : undefined));
                 return { x: tx, y: ty, w, h, act: () => { this.focus = i; return pick(i); } };
             });
         },
@@ -117,7 +129,7 @@ function lightSheet(o) {
         draw(r, t) {
             // the car follows a moving finger a few times a second: its picture is a large one to send
             const want = own ? toRgb(h) : null, T = steady();
-            if (!car || T - carT > 220) { car = { seats: look(settings, t).seats, lights: want }; carT = T; }
+            if (!car || T - carT > 220) { car = Object.assign(look(settings, t), { lights: want }); carT = T; }
             const bottom = left(r, t, item.label, pics, o.id8, car), c = toRgb(h);
             if (bottom) r.text(own ? 'R ' + c[0] + '   G ' + c[1] + '   B ' + c[2] : 'The original purple', 294, bottom + 34, 24, t.dim, { align: 'center' });
             const out = [], w = (RIGHT - X) / N, at = own ? value() : names[0][0];
@@ -175,4 +187,4 @@ function lightSheet(o) {
 /** The Headlight color row's text: a ready colour's name, else Custom. */
 const lightName = (settings) => { const x = settings.item('lights').options.find((q) => q[0] === settings.get('lights')); return x ? x[1] : rgb(settings.get('lights')) ? 'Custom' : settings.item('lights').options[0][1]; };
 
-module.exports = { look, seatSheet, lightSheet, lightName, toRgb, fromRgb, SEATS };
+module.exports = { look, seatSheet, paintSheet, PAINTS, lightSheet, lightName, toRgb, fromRgb, SEATS };

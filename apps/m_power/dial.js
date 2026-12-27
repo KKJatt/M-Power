@@ -17,7 +17,7 @@ const angle = (v, max) => A0 + (A1 - A0) * Math.max(0, Math.min(1, v / max));
 /** The steps of a scale: { major, minor } so that it reads easily. */
 function steps(max, small) {
     if (small) return max <= 5 ? { major: 0.5, minor: 0.1 } : { major: 10, minor: 2.5 };       // bar, psi
-    const major = max <= 1000 ? 100 : 200;
+    const major = max <= 250 ? 25 : max <= 400 ? 50 : max <= 1000 ? 100 : max <= 2000 ? 200 : 500;
     return { major, minor: major / 5 };
 }
 
@@ -25,19 +25,22 @@ function steps(max, small) {
 function face(p, t, o) {
     const s = steps(o.max, o.small), inside = o.small ? 87.5 : 89.5;
     p.arc(0, 0, IN, OUT, A0, A1, t.ring);
-    const n = Math.round(o.max / s.minor);
-    for (let i = 0; i <= n; i++) {
-        const v = i * s.minor, a = angle(v, o.max), big = Math.abs(v / s.major - Math.round(v / s.major)) < 1e-6;
+    // the end is always written, also when it is no round number (Settings): the last round one makes room for it
+    const n = Math.floor(o.max / s.minor + 1e-6), marks = [];
+    for (let i = 0; i <= n; i++) marks.push(i * s.minor);
+    if (o.max - marks[n] > 1e-6) { if (o.max - marks[n] < s.minor * 0.5) marks.pop(); marks.push(o.max); }
+    marks.forEach((v) => {
+        const a = angle(v, o.max), end = v === marks[marks.length - 1], big = end || Math.abs(v / s.major - Math.round(v / s.major)) < 1e-6;
         const q = at(inside - (big ? (o.small ? 9 : 8) : (o.small ? 4.5 : 3.5)), a), e = at(inside, a);
         p.line(q[0], q[1], e[0], e[1], big ? (o.small ? 1.9 : 1.1) : (o.small ? 1.1 : 0.6), big ? t.tick : withAlpha(t.tick, 0.5));
-        if (big) {
+        if (big && (end || o.max - v >= s.major * 0.6)) {
             const c = at(o.small ? 61 : 70, a), size = o.small ? (s.major < 1 ? 15 : 17) : 9.6;
             p.text(s.major < 1 && v % 1 ? v.toFixed(1) : String(Math.round(v)), c[0], c[1] + size * 0.36, size, t.num, { font: 'num', align: 'center' });
         }
-    }
+    });
 }
 
-/** The parts that move. o: { max, small, value (what the band shows) or null, number (text), unit, est, peak or null } */
+/** The parts that move. o: { max, small, value (what the band shows) or null, number (text), unit, peak or null } */
 function hands(p, t, o) {
     const off = o.value === null, a = angle(off ? 0 : o.value, o.max);
     if (!off && a > A0 + 0.3) p.arc(0, 0, IN, OUT, A0, a, t.arc);
@@ -54,7 +57,6 @@ function hands(p, t, o) {
     if (minus) p.text('-', -w / 2, base, fit, c, { font: 'num', align: 'right' });
     const us = o.small ? 15 : 9.6, uy = o.small ? 42 : 31;
     p.text(o.unit, 0, uy, us, t.dim, { font: 'bold', align: 'center', spacing: o.small ? 1 : 0.8 });
-    if (o.est) p.text('EST.', 0, uy + 10.5, 6.8, t.dim, { font: 'bold', align: 'center', spacing: 0.8 });
 }
 
 module.exports = { face, hands, angle, steps, A0, A1, FOOT };

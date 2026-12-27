@@ -4,7 +4,8 @@
  *
  * On an automatic: VehicleInformation.statusGearboxDrive, then DataPowerTrain2. On a manual, in this order: reverse from
  * DataPowerTrain2 (it says R while reverse is in, and nothing otherwise), the cluster's display data (currentGear),
- * the cluster's gear (Powertrain.dataDisplayGearboxSecure). DisplayDataServer2 is only on the check page until it is
+ * the cluster's gear (Powertrain.dataDisplayGearboxSecure), and the engine computer's own gear (boost.js, asked for only
+ * while none of the others tells one). DisplayDataServer2 is only on the check page until it is
  * confirmed on a manual. A number not in the kit's tables shows as "--", with the raw number on the check page.
  */
 const Car = require('./kit/car');
@@ -30,6 +31,7 @@ const READ = {
     data: (v) => { const x = v ? Car.dataGearOf(v.currentGear) : undefined; return { text: x ? letter(x.gear, x.stage, 9) : null, auto: false }; },
     cluster: (v) => { const x = v ? Car.displayGearOf(v) : undefined; return { text: x ? letter(x.gear, x.stage, 9) : null, auto: !!x && (x.stage === 'P' || x.stage === 'D') }; },
     // on an automatic 20 was 1st and each gear one more: shown on the check page, used nowhere
+    engine: (v) => ({ text: v && v.gear >= 1 && v.gear <= 8 ? String(v.gear) : null, auto: false }),
     data2: (v) => { const n = v ? Number(v.gear) : NaN; return { text: n >= 20 && n <= 28 ? String(n - 19) + '?' : null, auto: false }; },
 };
 /** The raw value of a source, for the check page. */
@@ -38,10 +40,11 @@ const RAW = {
     select: (v) => String(v.statusGearSelectionDrive),
     data: (v) => String(v.currentGear),
     cluster: (v) => [v.dummy1 !== undefined ? v.dummy1 : v.displayGear, v.dummy4 !== undefined ? v.dummy4 : v.displayPositionGearbox].map(String).join(' / '),
+    engine: (v) => [v.gear, v.inner].map((x) => (x === null || x === undefined ? '--' : String(x))).join(' / '),
     data2: (v) => String(v.gear),
 };
-const SOURCES = ['box', 'select', 'data', 'cluster', 'data2'];
-const NAMES = { box: 'Gearbox', select: 'Gear selection', data: 'Display data', cluster: 'Cluster gear', data2: 'Display data 2' };
+const SOURCES = ['box', 'select', 'data', 'cluster', 'data2'];             // (the car's signals; 'engine' is asked for)
+const NAMES = { box: 'Gearbox', select: 'Gear selection', data: 'Display data', cluster: 'Cluster gear', engine: 'Engine computer', data2: 'Display data 2' };
 
 class Gear {
     constructor() { this.known = {}; this.autoSeen = false; this.manualSeen = false; }
@@ -75,6 +78,9 @@ class Gear {
         // reverse: nothing else tells it on a manual (display data in a forward gear is the newer word then)
         if (s && s.text === 'R' && !(d && /^[1-9]$/.test(d.text || ''))) return pick('select', s);
         // a source that has told a gear before is believed when it says something unknown: "--", not the next source's
+        // (but the engine computer's: that one is asked now, and it says which gear is really in)
+        const e = use('engine');
+        if (e && e.text !== null && !(d && d.text !== null) && !(c && c.text !== null)) return pick('engine', e);
         if (d && (d.text !== null || this.known.data)) return pick('data', d);
         if (c && (c.text !== null || this.known.cluster)) return pick('cluster', c);
         return { text: null, from: null };

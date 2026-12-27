@@ -11,8 +11,9 @@ For BMWs with **iDrive 7 or iDrive 8**, installed from the [MGU Store](https://g
 
 ## What it shows
 
-- **Overview**: your car's model and transmission, speed, gear, oil temperature, average MPG with a bar, range and miles.
+- **Overview**: your car's model and transmission, speed, gear, oil temperature, range, and average MPG with a bar for the MPG of right now.
 - **Power**: big horsepower and torque dials, a boost gauge and the gear, with a mark at the highest reading of the drive.
+  A manual gets a small shifter that shows where the lever is. The two big dials glow red near their end, and a sign comes up when the driven wheels spin.
 - **Data**: everything on one page. Engine, temperatures, fuel, battery, all four tires and a live g-force circle.
 
 ## Make it yours
@@ -20,11 +21,13 @@ For BMWs with **iDrive 7 or iDrive 8**, installed from the [MGU Store](https://g
 | Setting | Choices |
 |---|---|
 | Theme | Fiona, Kyalami, M Blue, Stealth |
+| Car color | 24 BMW paints, such as Isle of Man Green, Portimao Blue, Sao Paulo Yellow and Alpine White |
 | Seat color | Black, Silverstone, Ivory White, Fiona Red, Kyalami Orange, Tartufo, Yas Marina Blue, Fjord Blue |
 | Headlight color | 8 ready colors, or mix any color you like |
+| Horsepower and torque dials | Automatic for your car, or type the number where the circle should end |
 | Units | US (mph, °F, gal, lb-ft, psi) or metric (km/h, °C, L, Nm, bar) |
 | Full screen | Covers the car's top and climate bars (iDrive 8). Tap the middle to bring them back |
-| Car and transmission | Found automatically, or pick your own |
+| Car and transmission | Starts as a G80 M3. Pick your own, or let it find your car |
 
 Works with touch and the iDrive controller. In Settings, tap a question mark, or push the controller right, to see what a setting does.
 
@@ -32,7 +35,7 @@ Works with touch and the iDrive controller. In Settings, tap a question mark, or
 
 It's built for any BMW with iDrive 7 or iDrive 8 that can run the MGU Store, not only M cars.
 
-- **Your model** is found automatically on BMWs sold in the US from 2019 on.
+- **It starts as a G80 M3.** In Settings, Car model, pick yours or **Detect automatically** (BMWs sold in the US from 2019 on). What you pick stays.
 - **M cars** can also be picked by hand: M2, M3, M4, M5, M8, X3 M, X4 M, X5 M, X6 M and XM.
 - **Any other BMW** can use "Other BMW", with dials that suit a wide range of cars.
 - **Manual or automatic**: both are supported.
@@ -44,10 +47,10 @@ The car in the picture is an M3 for everyone, for now.
 
 | Car | Screen | Status |
 |---|---|---|
-| 2024 G80 M3, manual | iDrive 8 | Testing soon |
+| 2024 G80 M3, manual | iDrive 8 | First drive done with 1.3.2, 1.4.0 has the fixes from it |
 | 2021 G82 M4, manual | iDrive 7 | Planned |
 
-So far it has passed its tests on a computer, with a simulated car on both screens. It has not been confirmed in a real car yet.
+So far it has passed its tests on a computer, with a simulated car on both screens, and it has been on one drive in a real M3.
 
 **Tried it in yours?** Open an [issue](https://github.com/KKJatt/M-Power/issues) with your model, year, iDrive version
 and a photo of **Settings > Check page**. Good or bad, it helps the next person. The page doesn't show your VIN.
@@ -65,9 +68,9 @@ Updates show up in the Store.
 
 ## Good to know
 
-- **Read-only.** It never writes, codes or clears anything in the car, and it needs no internet once installed.
+- **Read-only.** It only asks for readings. It never writes, codes or clears anything in the car, and it needs no internet once installed.
 - **No made-up numbers.** Readings come from the car. A missing or old one shows "--".
-- **Horsepower is worked out** from the car's own torque and engine speed, so it's marked EST. It isn't a dyno number.
+- **Horsepower is worked out** from the car's own torque and engine speed, so it's an estimate, not a dyno number.
 - **Boost** is measured pressure from the engine computer, minus the outside air pressure.
 - **Your VIN stays in the car.** It's only used to find your model, and it's never saved, logged or sent.
 - **Demo** in Settings plays a made-up drive, clearly marked, so you can look around while parked.

@@ -8,7 +8,7 @@
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const { shot } = require('./shot');
 const HMI = Number(process.argv[2]), dir = path.resolve(process.argv[3]), ref = process.argv[4];
-const car = { mph: 54, rpm: 4200, nm: 420, oilF: 203, litres: 38, km: 412, odoKm: 24859, gear: '4', psi: 14.2, gLong: 0.42, gLat: -0.18 };
+const car = { mph: 54, rpm: 4200, nm: 420, oilF: 203, litres: 38, km: 412, odoKm: 24859, gear: '4', psi: 14.2, gLong: 0.42, gLat: -0.18 }, fuel = { flow: 11 };
 const jobs = {}, NAMES = ['overview', 'power', 'data'];
 ['fiona', 'kyalami', 'm_blue', 'stealth'].forEach((theme) => {
     [0, 1, 2].forEach((page) => (HMI === 8 ? [0, 1] : [0]).forEach((full) => {
@@ -42,6 +42,18 @@ CARS.forEach(([seats, lights]) => { jobs['overview-seats-' + seats] = { page: 0,
     jobs['colors seats ' + theme] = { theme, car, sets: { seats: ['theme', 'theme', 'yas', 'ivory'][i] }, do: ['settings', 'Seat color'], wait: 400 };
     jobs['colors lights ' + theme] = { theme, car, sets: { lights: ['purple', '#ff7a00', '#ffffff', '#3cb48c'][i] }, do: ['settings', 'Headlight color'], wait: 1200 };
 });
+require('../apps/m_power/app.json').settings.find((s) => s.key === 'paint').options.forEach(([paint]) => { jobs['overview-paint-' + paint] = { page: 0, car, sets: { paint } }; });
+['fiona', 'stealth'].forEach((theme) => { jobs['colors paint ' + theme] = { theme, car, sets: { paint: 'isle' }, do: ['settings', 'Car color'], wait: 400 }; });
+jobs['dial pad'] = { car, sets: { hpmax: '475' }, do: ['settings', 'Horsepower dial'], wait: 300 };
+jobs['dial pad typed'] = { theme: 'm_blue', car, do: ['settings', 'Horsepower dial', { press: [3, 100] }, { press: [2, 100] }, { press: [11, 100] }], wait: 300 };
+// Power near its end, with the wheels spinning, with dials of its own, and in every gear
+const hard = Object.assign({}, car, { rpm: 6400, nm: 640, psi: 24, slip: 0.2 });
+['fiona', 'kyalami', 'm_blue', 'stealth'].forEach((theme) => { jobs['power-hot-' + theme] = { theme, page: 1, car: Object.assign({}, hard, { slip: 0 }), sets: { animations: true, hpmax: '600' }, wait: 1700 }; });
+jobs['power-slip'] = { page: 1, car: hard, sets: { hpmax: '800' } };
+if (HMI === 8) jobs['power-slip-full'] = { page: 1, car: hard, sets: { hpmax: '600', fullscreen: true, theme: 'm_blue' } };
+['350', '475', '1250'].forEach((hpmax) => { jobs['power-dial-' + hpmax] = { page: 1, car, sets: { hpmax, tqmax: '330' } }; });
+['N', '1', '2', '3', '5', '6'].forEach((gear) => { jobs['power-gear-' + gear] = { page: 1, car: Object.assign({}, car, { gear }) }; });
+Object.keys(jobs).forEach((n) => { if (!jobs[n].nocar) jobs[n].ecu = fuel; });
 // (the Data page: until each of the slow readings has been asked for)
 Object.keys(jobs).forEach((n) => { if (jobs[n].page === 2 && !jobs[n].stale) jobs[n].wait = 1800; });
 

@@ -5,12 +5,13 @@
  *   identify(vin)          the car of a VIN from models.json (NHTSA's model codes, tools/make_models.py), or null.
  *                          Nothing of the VIN is kept: only the model found goes further.
  *   named(id)              the car picked in Settings ("Car model")
- *   new Dials(car)         the dials' ends and the tank for a car (null: a safe general range, no tank)
+ *   new Dials(car, gearbox, own)   the dials' ends and the tank for a car (null: a safe general range, no tank); own: numpad.js's { hpmax, tqmax }
  *
  * A car: { title: 'M3', chassis: 'G80' or '', hp, gearbox: 'M' manual, 'A' automatic, '' not certain }.
  * Torque and tank are only here where a source gives them (docs/SOURCES.md); no figure is guessed.
  */
 const fs = require('fs'), path = require('path');
+const { dialEnd } = require('./numpad');
 
 // lb-ft by gearbox, and US gallons
 const TORQUE = { G80: { M: 406, A: 479 }, G82: { M: 406, A: 479 }, G83: { A: 479 }, G87: { M: 406, A: 443 }, G90: { A: 738 }, G99: { A: 738 } };
@@ -66,12 +67,14 @@ const nameOf = (car) => (!car || !car.title ? 'BMW' : car.chassis ? car.chassis 
 /** The next hundred over a stock figure with a quarter to spare (a tune, a warm day); past 1000 the scale goes by 200. */
 const roomy = (x) => { const h = Math.max(300, Math.ceil(x * 1.25 / 100 - 0.001) * 100); return h > 1000 ? Math.ceil(h / 200) * 200 : h; };
 class Dials {
-    constructor(car, gearbox) {
+    constructor(car, gearbox, own) {
         const tq = car && TORQUE[car.chassis] ? TORQUE[car.chassis][gearbox || car.gearbox] || Math.max.apply(null, Object.keys(TORQUE[car.chassis]).map((k) => TORQUE[car.chassis][k])) : 0;
         const hp = car && car.hp || 0, end = (h, t) => ({ hp: hp ? roomy(hp * h) : 800, torque: tq ? roomy(tq * t) : t > 1 ? 1000 : 800 });          // (a torque no source gives: the general range)
         Object.assign(this, end(1, 1), { boost: 30, tank: car && TANK[car.chassis] || 0 });
         // in PS, Nm, bar and liters: ends of their own, so those scales have round numbers too
         this.metric = Object.assign(end(1.01387, 1.355818), { boost: 2, tank: Math.round(this.tank * 3.785411784) });
+        // the car's own ends, and over them the ones set in Settings
+        [this, this.metric].forEach((d, i) => { d.auto = { hp: d.hp, torque: d.torque }; if (own) { d.hp = dialEnd(own.hpmax, 'hpmax', i === 1) || d.hp; d.torque = dialEnd(own.tqmax, 'tqmax', i === 1) || d.torque; } });
     }
     shown(metric) { return metric ? this.metric : this; }
 }
