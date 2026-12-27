@@ -11,7 +11,7 @@
 - **Tank sizes** are unchanged and now cite BMW in docs/SOURCES.md.
 
 **Look: clean and flat**
-- The car picture has a plain seat badge and smooth edges along the roof, pillars and mirrors.
+- The left seat's badge says M3, in the app's own font, in place of the scrambled letters. The car's edges along the roof, pillars and mirrors are smooth.
 - The stitching, glows, red underlines, slanted panels, dial rings and needle stubs are gone, on every page and in every theme.
 - M Blue is the same black and graphite as Fiona, with blue only on gauges, bars and the selected tab.
 - Overview's two sides share their rows, and the miles are under the car's name. Power's dials are about 20% bigger. Settings and the Check page have the same flat style.
