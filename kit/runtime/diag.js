@@ -17,6 +17,7 @@
  * reports sleep or power down the last ignition reading can be stale. With neither signal, keep the link usable.
  */
 const EventEmitter = require('events');
+const { steady } = require('./steady');
 const { watchCondition, isParked, watchPower } = require('./condition');
 const PARKED_GRACE_MS = 60000;
 const INVALID_GRACE_MS = 3001; // the head unit's grace for an unavailable vehicle state
@@ -61,7 +62,7 @@ class Diag extends EventEmitter {
 
     /** The head unit off (nobody using it) or the car locked and left, longer than the grace: nothing is sent. */
     parked() {
-        const now = Date.now();
+        const now = steady();
         if (this.parkedSince && now - this.parkedSince >= PARKED_GRACE_MS) return true;
         return !!this.offSince && now - this.offSince >= PARKED_GRACE_MS && (this.sleeping || now >= this.ignitionUntil);
     }
@@ -78,17 +79,17 @@ class Diag extends EventEmitter {
 
     async init() {
         watchCondition(this.signals, this.log, (n) => {
-            if (n === undefined) { this.ignitionUntil = Date.now() + INVALID_GRACE_MS; return; }
+            if (n === undefined) { this.ignitionUntil = steady() + INVALID_GRACE_MS; return; }
             if (!this.stateSeen) { this.stateSeen = true; this.log.info('diagnostics: sleep guard: the car\'s state ' + n); }
             this.ignitionUntil = n >= 7 ? Infinity : 0;
             const p = isParked(n);
-            if (p && !this.parkedSince) this.parkedSince = Date.now();
+            if (p && !this.parkedSince) this.parkedSince = steady();
             else if (!p && this.parkedSince) { this.parkedSince = 0; if (!this.offSince) this._awake('the car is in use again'); }
         }, { strict: true });
         watchPower(this.signals, this.log, (on, raw, sleeping) => {
             this.sleeping = sleeping;
             this.log.info('diagnostics: sleep guard: the head unit ' + raw);
-            if (!on && !this.offSince) this.offSince = Date.now();
+            if (!on && !this.offSince) this.offSince = steady();
             else if (on && this.offSince) { this.offSince = 0; if (!this.parkedSince) this._awake('the head unit is on again (' + raw + ')'); }
         }, { distinguishSleep: true });
         try {

@@ -16,6 +16,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { steady } = require('./steady');
 
 let someip = null;
 try { someip = require('someip'); } catch (e) { /* host preview / not installed */ }
@@ -99,13 +100,13 @@ async function watch(iface, instance, handlers, log, opts) {
         const next = (f) => {
             const s = st[f];
             if (s.timer) { clearTimeout(s.timer); s.timer = null; }
-            if (s.ms && !down) s.timer = setTimeout(() => { s.timer = null; ask(f); }, Math.max(5, s.t0 + s.ms - Date.now()));
+            if (s.ms && !down) s.timer = setTimeout(() => { s.timer = null; ask(f); }, Math.max(5, s.t0 + s.ms - steady()));
         };
         const ask = (f) => {
             const s = st[f];
             if (down || !res.can(f) || s.busy) return;
-            if (!res.available) { s.t0 = Date.now(); next(f); return; }
-            s.busy = true; s.t0 = Date.now();
+            if (!res.available) { s.t0 = steady(); next(f); return; }
+            s.busy = true; s.t0 = steady();
             let asked;
             try { asked = Promise.resolve(p.getValue(f, ASK_MS)); } catch (e) { asked = Promise.reject(e); }
             asked.then((v) => { res.fails[f] = 0; try { handlers[f](v, true); } catch (e) { if (log) log.warn(iface + '.' + f + ': ' + e); } },

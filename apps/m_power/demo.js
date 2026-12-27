@@ -3,12 +3,13 @@
  * demo.js - a made-up drive, for the Demo setting, the preview and the tests. Always the same: 40 seconds, over again.
  * A manual: neutral, first to sixth flat out, braking, reverse. An automatic: P, R, N, then all its gears.
  */
+const { steady } = require('./kit/steady');
 const LOOP = 44000;
 const RATIO = { M: [0, 40, 66, 96, 126, 156, 190], A: [0, 34, 53, 76, 102, 127, 152, 172, 194] };     // mph at 7200 rpm
 
 class DemoDrive {
     constructor() { this.restart(); }
-    restart(t) { this.t0 = t || Date.now(); }
+    restart(t) { this.t0 = t || steady(); }
 
     at(t, dials, box) {
         const auto = box === 'A', ratios = RATIO[auto ? 'A' : 'M'], top = ratios.length - 1;

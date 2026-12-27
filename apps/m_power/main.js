@@ -16,6 +16,7 @@ const over7 = require('./overview7');
 const pow = require('./power');
 const dat = require('./data');
 const { units } = require('./units');
+const { steady } = require('./kit/steady');
 
 const TABS = ['Overview', 'Power', 'Data'], OVERVIEW = 0, POWER = 1, DATA = 2;
 const MODE = ['overview', 'power', 'data'];
@@ -51,9 +52,9 @@ mgu.run({
         };
 
         /* ---------------- full screen (iDrive 8) ---------------- */
-        const wantFull = () => knowScreen() && !!settings.get('fullscreen') && display.own() && !display.sheet && Date.now() - barsT >= BARS_MS;
-        const bars = () => { barsT = Date.now(); display.fullscreen(false); last = ''; };
-        display.onOutside = () => { barsT = Date.now(); };          // the car's own strips were touched
+        const wantFull = () => knowScreen() && !!settings.get('fullscreen') && display.own() && !display.sheet && steady() - barsT >= BARS_MS;
+        const bars = () => { barsT = steady(); display.fullscreen(false); last = ''; };
+        display.onOutside = () => { barsT = steady(); };          // the car's own strips were touched
         display.onWake = bars;                                      // the controller
         display.beforeSheet = () => { if (display.screen && display.screen.chrome === false) bars(); };
         ctx.onTap(() => { if (knowScreen() && settings.get('fullscreen')) bars(); });
@@ -63,7 +64,7 @@ mgu.run({
             i = Math.max(OVERVIEW, Math.min(DATA, i));
             if (i === page) return;
             page = i; last = '';
-            if (i === POWER && !swept) { swept = true; if (animated()) sweepT = Date.now(); }
+            if (i === POWER && !swept) { swept = true; if (animated()) sweepT = steady(); }
             needles = { hp: null, torque: null, boost: null }; hands = {};
             asks();
             loop.kick();
@@ -71,7 +72,7 @@ mgu.run({
         ctx.onTab((i) => go(i));
         display.onSwipe = (dir) => {
             if (display.sheet) return;
-            if (settings.get('fullscreen') && Date.now() - barsT < BARS_MS) barsT = Date.now();
+            if (settings.get('fullscreen') && steady() - barsT < BARS_MS) barsT = steady();
             // past Data comes Settings, as in the bar
             if (dir > 0 && page === DATA) { if (display.hasSettings()) display._click('BTN_SETTINGS'); return; }
             go(page + dir);
@@ -87,7 +88,7 @@ mgu.run({
 
         /* ---------------- what is asked of the car: only for the page shown ---------------- */
         const asks = () => {
-            const open = !!display.sheet;
+            const open = !!display.sheet && !!display.active('MAIN');         // (without the renderer the page itself is shown)
             feed.mode(!visible ? 'off' : checking() ? 'check' : open ? 'off' : MODE[page]);
         };
         ui.onVisible((name, on) => {
@@ -126,9 +127,9 @@ mgu.run({
         const ease = (x) => (x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x));
 
         const loop = ctx.loop('MAIN', 5, async () => {
-            const now = Date.now();
+            const now = steady();
             display.fullscreen(wantFull(), true);
-            if (display.sheet && display.active('MAIN')) return undefined;
+            if (display.sheet && display.active('MAIN')) { last = ''; return undefined; }        // (the page is drawn anew after it)
             const t = ctx.theme(), U = units(settings.get('units') === 'metric'), d = U.all(feed.now()), peaks = U.peaks(feed.peaks()), gpu = display.active('MAIN');
             // the headlights, then the page: once, on the first open
             let veil = 0, lights = 0;

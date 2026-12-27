@@ -16,6 +16,7 @@ const { units, KIND } = require('./units');
 const { DemoDrive } = require('./demo');
 const { ReadOnlyDiag } = require('./kit/readonly-diag');
 const { watchCondition } = require('./kit/condition');
+const { steady } = require('./kit/steady');
 
 const I = {
     V2: 'de.bmw.infotainment.vehicle.Vehicle2', CDS: 'de.bmw.infotainment.vehicle.CDS', FES: 'de.bmw.infotainment.drivingexcitement.FES',
@@ -40,7 +41,7 @@ const tireP = (r) => {
     return psi >= 5 && psi <= 90 ? psi : null;
 };
 const tireT = (r) => { if (r >= 65532 || r < 0 || !carUnits.temp) return null; const v = r - 40, f = carUnits.temp === 'F' ? v : F(v); return f >= -40 && f <= 300 ? f : null; };
-const G0 = 9.80665, accel = (r) => (r >= 65535 || r < 0 ? null : (r * 0.002 - 65) / G0);
+const G0 = 9.80665, accel = (r) => { const g = r >= 65535 || r < 0 ? null : (r * 0.002 - 65) / G0; return g === null || Math.abs(g) > 3 ? null : g; };      // (no car does 3 g)
 // the car's trip average comes in the unit it is set to -> mpg
 const MPG = { VERBRAUCH_IN_L_S_100KM: (x) => 235.2146 / x, VERBRAUCH_IN_MPG_UK: (x) => x * 0.832674, VERBRAUCH_IN_MPG_US: (x) => x, VERBRAUCH_IN_KM_S_L: (x) => x * 2.352146 };
 [0, 'VERBRAUCH_IN_L_S_100KM', 'VERBRAUCH_IN_MPG_UK', 'VERBRAUCH_IN_MPG_US', 'VERBRAUCH_IN_KM_S_L'].forEach((k, i) => { if (i) MPG[i] = MPG[k]; });
@@ -110,12 +111,12 @@ class Feed {
         if (!this.getVin || this.found || this.vinTries >= 12) return;
         this.vinTries++;
         let done = false;
-        const again = (why) => { if (done) return; done = true; this.vinState = why; const t = setTimeout(() => this._who(), Math.min(60000, 5000 * this.vinTries)); if (t.unref) t.unref(); };
+        const again = (why) => { if (done || this.found) return; done = true; this.vinState = why; const t = setTimeout(() => this._who(), Math.min(60000, 5000 * this.vinTries)); if (t.unref) t.unref(); };
         const guard = setTimeout(() => again('no answer'), 8000);
         if (guard.unref) guard.unref();
         Promise.resolve().then(() => this.getVin()).then((vin) => {
             clearTimeout(guard);
-            if (done) return;
+            if (this.found) return;             // (one that came late still counts)
             const s = typeof vin === 'string' ? vin : vin && typeof vin.vin === 'string' ? vin.vin : '';
             if (!s) { again('no answer'); return; }
             done = true;
@@ -160,12 +161,20 @@ class Feed {
         return r;
     }
     _came(i, f, v) {
-        const now = Date.now();
-        if (i === OWN_UNITS.i && v) { carUnits.press = PRESS[v.unitOfMeasurementAirPressure] || null; carUnits.temp = TEMP[v.unitOfMeasurementTemperature] || null; return; }
+        const now = steady();
+        if (i === OWN_UNITS.i && v) {
+            const p = PRESS[v.unitOfMeasurementAirPressure] || null, c = TEMP[v.unitOfMeasurementTemperature] || null;
+            // changed in the car's own menu: what came in the old unit is not read in the new one, "--" until the car sends it again
+            const drop = (pre) => TIRES.forEach((w) => { delete this.val[pre + w[0]]; });
+            if (carUnits.press && p !== carUnits.press) drop('p');
+            if (carUnits.temp && c !== carUnits.temp) drop('t');
+            carUnits.press = p; carUnits.temp = c;
+            return;
+        }
         Object.keys(NUMBERS).forEach((k) => {
             const s = NUMBERS[k];
             if (s.i !== i || s.f !== f) return;
-            const x = v ? num(typeof v[s.m] === 'string' ? Number(v[s.m]) : v[s.m]) : null;
+            const x = v ? num(typeof v[s.m] === 'string' && v[s.m].trim() ? Number(v[s.m]) : v[s.m]) : null;
             this._count(k, now).v = v ? v[s.m] : null;
             this.val[k] = { v: x === null ? null : s.k(x, v), t: now, x };
             if (k === 'gLong' || k === 'gLat') this._gPeak(this.g, this._get('gLong', now), this._get('gLat', now));
@@ -192,6 +201,9 @@ class Feed {
         void now;
     }
     _peak(k, v) { if (v !== null && v > 0 && (this.peak[k] === null || v > this.peak[k])) this.peak[k] = v; }
+
+    /** The car's horsepower while it is current, else null */
+    power(t) { return this.val.hp && t - this.val.hp.t <= NUMBERS.rpm.old ? this.val.hp.v : null; }
 
     /** A reading while it is current. One the car only sends when it changes stays as long as its sender is there. */
     _get(k, now) {
@@ -223,6 +235,8 @@ class Feed {
         // (its units: only with what comes in them)
         if (want && (check || m === 'data')) add(OWN_UNITS, RARE);
         Object.keys(by).forEach((i) => { const s = this.subs[i]; if (s && s.poll) s.poll(by[i]); });
+        // (a car that does not tell its state by itself: asked now and then, only while a page is shown)
+        if (this.cond && this.cond.poll) this.cond.poll(want ? { VehicleCondition: RARE, vehicleConditionNoCrc: RARE } : {});
         this.asked = box;
         this.boost.more(want && (check || m === 'data'));
         if (want && (check || m === 'data' || m === 'power')) {
@@ -241,14 +255,14 @@ class Feed {
         watchCondition(this.ctx.signals, this.log, (n) => {
             if (n <= 5) ended = true;
             else if (n >= 8 && n <= 10 && ended) { ended = false; this.peak = NO_PEAKS(); this.g = NO_G(); }
-        });
+        }).then((s) => { this.cond = s; this._apply(); });
     }
     peaks() { return this.settings.get('demo') ? this.demoPeak : this.peak; }
     resetPeak(k) { if (k !== 'g') { this.peaks()[k] = null; return; } if (this.settings.get('demo')) this.demoG = NO_G(); else this.g = NO_G(); }
 
     /* ---------------- what the pages show ---------------- */
     now() {
-        const t = Date.now(), demo = !!this.settings.get('demo'), box = this.gearbox();
+        const t = steady(), demo = !!this.settings.get('demo'), box = this.gearbox();
         if (this.asked !== undefined && this.asked !== box) this._apply();
         const base = { demo, name: nameOf(this.car), box, dials: this.dials() };
         if (demo) {
@@ -257,11 +271,10 @@ class Feed {
             this._gPeak(this.demoG, d.gLong, d.gLat);
             return Object.assign(base, d, { gMost: this.demoG });
         }
-        const hp = this.val.hp && t - this.val.hp.t <= NUMBERS.rpm.old ? this.val.hp.v : null;
         const g = this.gear.now((k) => this._gearValue(k, t), box);
         return Object.assign(base, {
             speed: this._get('speed', t), oil: this._get('oil', t), fuel: this._get('fuel', t), range: this._get('range', t), odo: this._get('odo', t), avg: this._get('avg', t),
-            torque: this._get('torque', t), hp, boost: this.boost.value(t),
+            torque: this._get('torque', t), hp: this.power(t), boost: this.boost.value(t),
             gear: g.text, gearFrom: g.from,
         }, this.state === 'data' ? this._rest(t) : null);
     }
@@ -276,7 +289,7 @@ class Feed {
 
     /** For the check page: [{ key, name, answers, raw, value, age ms or null, rate }] */
     signals() {
-        const t = Date.now(), U = units(this.settings.get('units') === 'metric');
+        const t = steady(), U = units(this.settings.get('units') === 'metric');
         const rate = (r) => { const a = r.at.filter((x) => t - x < 3000); return a.length / 3; };
         const has = (i) => { const s = this.subs[i]; return !s ? 'waiting' : s.error ? 'not there' : s.available ? 'yes' : 'no'; };
         return Object.keys(NUMBERS).map((k) => {
@@ -285,7 +298,7 @@ class Feed {
         });
     }
     gears() {
-        const t = Date.now(), { READ, NAMES } = require('./gear');
+        const t = steady(), { READ, NAMES } = require('./gear');
         const used = this.gear.now((k) => this._gearValue(k, t), this.gearbox());
         return {
             used,

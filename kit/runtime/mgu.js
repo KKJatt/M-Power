@@ -156,10 +156,7 @@ class Settings {
         for (const s of this.schema) this.values[s.key] = s.default;
         if (this.memoryOnly) return;
         try { Object.assign(this.values, JSON.parse(fs.readFileSync(this.file, 'utf8'))); } catch (e) {}
-        // "aliases": { old value: new value } - a value saved before the setting's values were renamed
-        for (const s of this.schema) {
-            if (s.aliases && Object.prototype.hasOwnProperty.call(s.aliases, this.values[s.key])) this.values[s.key] = s.aliases[this.values[s.key]];
-        }
+        this._renamed(this.values);
         // a setting with "reset": n in app.json goes back to its default once when n changes
         // (a new default reaches cars that saved the old one); later choices are kept
         let changed = false;
@@ -170,18 +167,27 @@ class Settings {
         if (changed && fs.existsSync(this.file)) try { Settings.writeWhole(this.file, JSON.stringify(this.values, null, 1)); } catch (e) { /* read-only */ }
     }
     get(key) { return this.values[key]; }
+    /** "aliases": { old value: new value } - a value saved before the setting's values were renamed (a file, the history) */
+    _renamed(values) {
+        for (const s of this.schema) {
+            if (s.aliases && Object.prototype.hasOwnProperty.call(s.aliases, values[s.key])) values[s.key] = s.aliases[values[s.key]];
+        }
+        return values;
+    }
     /** Leave memory-only (safe mode, started normally again): the saved settings back. */
     load() {
         this.memoryOnly = false;
         try { Object.assign(this.values, JSON.parse(fs.readFileSync(this.file, 'utf8'))); } catch (e) {}
+        this._renamed(this.values);
     }
     /**
      * by: who made the change, for Settings history: 'user' (a settings screen), 'app' (the app itself, e.g. a value
      * it learned; the default), 'rollback', 'reset' or 'safe'. The settings as they were go to the history first.
+     * more: the same change going on (a bar being moved): it stays one entry in the history.
      */
-    set(key, value, by) {
+    set(key, value, by, more) {
         const from = this.values[key];
-        if (from !== value) this._remember([{ key, from, to: value }], by || 'app');
+        if (from !== value) this._remember([{ key, from, to: value }], by || 'app', more);
         this.values[key] = value;
         this._save();
         this.listeners.forEach((fn) => { try { fn(key, value); } catch (e) { log.error(e); } });
@@ -201,11 +207,11 @@ class Settings {
         if (!Array.isArray(this._hist)) this._hist = [];
         return this._hist;
     }
-    _remember(changes, by) {
+    _remember(changes, by, more) {
         if (this.memoryOnly) return;
         const h = this.history(), now = Date.now(), last = h[0];
         const one = changes.length === 1 && changes[0].key;
-        if (by === 'app' && one && last && last.by === 'app' && last.changes.length === 1 && last.changes[0].key === one && now - last.at < 600000) {
+        if ((by === 'app' || more) && one && last && last.by === by && last.changes.length === 1 && last.changes[0].key === one && (more || now - last.at < 600000)) {
             last.changes[0].to = changes[0].to;     // (its "from" and "before" stay those of the first change)
             last.at = now;
         } else {
@@ -230,7 +236,7 @@ class Settings {
     /** Back to the settings as they were before history entry i (itself kept, so it can be undone). */
     restore(i) {
         const e = this.history()[i];
-        return e ? this._replace(e.before, 'rollback') : [];
+        return e ? this._replace(this._renamed(Object.assign({}, e.before)), 'rollback') : [];
     }
     /** Every setting to its default (the kit's own marks kept). */
     resetDefaults(by) {
