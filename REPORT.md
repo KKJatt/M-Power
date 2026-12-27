@@ -1,5 +1,10 @@
 # M Power: report
 
+## Version 1.4.1: what changed
+
+- The horsepower and torque dials can be set from 100 to 1500 (it was 3000).
+- A new install starts on **Detect automatically**. It shows "BMW" until it knows the car, or when it can't tell. A car that already has saved settings keeps them.
+
 ## Version 1.4.0: what changed after the first drive
 
 - **Overview**: the average MPG is the number on top, and the bar shows the MPG of right now. The total miles are gone; the odometer is on the Data page.
@@ -9,9 +14,9 @@
 - **Wheelspin**: when the rear wheels turn clearly faster than the front ones under power, Power shows a sliding car with its tire marks, and amber light from both sides.
 - **Speed**: it takes the number the cluster itself shows, if the car sends it, and asks twenty times a second instead of ten.
 - **Car color** (Settings): 24 of BMW's own paints. The names are BMW's, the shades are matched by eye.
-- **Horsepower dial** and **Torque dial** (Settings): type the number where the circle ends, from 100 to 3000.
+- **Horsepower dial** and **Torque dial** (Settings): type the number where the circle ends.
 - **Full screen**: the bars go away after 2.5 seconds instead of 5.
-- **First start**: a new install opens as a G80 M3 manual in your look. Whoever installs it picks their own car, colors and dials in Settings, and those stay through restarts and updates.
+- **First start**: a new install opened as a G80 M3. 1.4.1 changed that.
 - **EST.** is gone from horsepower. It is still worked out from torque and engine speed.
 
 What only the car can prove: whether the engine computer tells the gear, whether the car sends the cluster's speed and the wheels' speeds, and whether it answers how much fuel it uses. The Check page has a row for each. What the car doesn't send stays "--", the bar stays empty and the wheelspin sign stays away.
@@ -97,8 +102,8 @@ M Power is built and passes every test I could run without a car, on iDrive 8 an
 - Full screen is left out there, as you asked
 
 **Tests**
-- 1.4.0: iDrive 8, 684 checks passed. iDrive 7, 636 passed, on the old software version BMW's screen uses (Node 8). The new tests fail on the version before it, as they should.
-- The first 31-minute endurance run for 1.3.0 failed on both screens: sliding the headlight color bars slowly used up memory. That is fixed, a test now watches for it, and 1.3.1 passed the run on both screens. 1.3.2 passed it too. The run for 1.4.0 is going.
+- 1.4.1: iDrive 8, 687 checks passed. iDrive 7, 639 passed, on the old software version BMW's screen uses (Node 8). The tests new in 1.4.0 fail on the version before it, as they should.
+- The first 31-minute endurance run for 1.3.0 failed on both screens: sliding the headlight color bars slowly used up memory. That is fixed, a test now watches for it, and 1.3.1 passed the run on both screens. 1.3.2 and 1.4.0 passed it too (1.4.0: memory +0.4 MB in 31 minutes). 1.4.1 only changes a limit and a starting value, so it had no run of its own.
 - The Store's own tools built M Power and installed it on their fake iDrive 7 and fake iDrive 8.
 - Version 1.0.0 only: 38 iDrive 8 pictures were identical to the version marked `id8-ready`, so the iDrive 7 work changed nothing there. One Settings picture first came out different. The cause was how I had taken the reference picture (the list was scrolled differently), so I made the references again from `id8-ready` itself and all 38 matched.
 
@@ -169,21 +174,15 @@ The complete list is in DECISIONS.md.
 
 The project is already in the repository, so there is nothing to upload. The Store has to be in your car first. If it isn't, install it from https://github.com/robertnisipeanu/mgu-store.
 
-**Once, on a computer or phone. KKJatt does steps 1 and 2, because it's his account:**
-1. Open https://github.com/apps/mgu-store, press **Install**, choose **Only select repositories**, pick **M-Power** and confirm.
-2. Open the M-Power repository, then **Settings**, **Collaborators**, **Add people**, and add **jsktut**. On a personal account this also lets jsktut change the repository, so it's his call. If he would rather not, he can sign in himself at step 5 below.
-3. Accept the invitation while signed in to GitHub as jsktut.
+The repository is public, so no sign-in is needed. In the car, parked, with internet:
 
-**In the car, parked, with internet:**
+1. Open the **Store**, then **Sources**. If the project's old address is listed, remove M Power and that source first, or the car installs a second copy beside it.
+2. Press **Add source** and type `KKJatt/M-Power`.
+3. Choose **Branch**, then **main**.
+4. Go to the **Store** page, open **M Power** and press **Install**. The car builds it, so give it a few minutes.
+5. Go to **Settings**, **Restart head unit**. On iDrive 8 the app appears after the restart.
 
-4. Open the **Store**, then **Settings**, **Accounts**, **Sign in with GitHub**.
-5. Scan the code with your phone, type in the code the car shows, and sign in as **jsktut**.
-6. Go to **Sources**, **Add source**, and type `KKJatt/M-Power`.
-7. Choose **Branch**, then **main**.
-8. Go to the **Store** page, open **M Power** and press **Install**. The car builds it, so give it a few minutes.
-9. Go to **Settings**, **Restart head unit**. On iDrive 8 the app appears after the restart.
-
-If the Store can't find the repository, step 1 or 2 is missing. Later updates show up in the Store on their own, but install only when you press Update.
+Later updates show up in the Store on their own, but install only when you press Update.
 
 ## 7. What to check first in the car
 

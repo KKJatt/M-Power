@@ -558,13 +558,14 @@ test('dials with an end of one\'s own', async () => {
     await page(a, 1); await until(() => power(a).hp === '295', 1500, 'there'); ok(seen.HP.max === 600 && seen['LB-FT'].max === 600, 'automatic');
     a.settings(); await wait(100); await a.pick('Horsepower dial'); const sh = D.sheet, key = async (k) => { D._paintSheet(); const q = D.sheetTargets[2 + ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Delete', '0', 'Set'].indexOf(k)]; await poke(a, q.x + q.w / 2, q.y + q.h / 2); };
     for (const k of ['3', '0', '7', 'Delete', '0', 'Set']) await key(k); ok(set.get('hpmax') === '300' && !sh.child, 'typed 300 ' + set.get('hpmax')); ok(sh.rows().find((r) => r.label === 'Horsepower dial').value === '300 hp', 'the row says it');
-    await a.pick('Torque dial'); for (const k of ['0', '9', '9', 'Set']) await key(k); ok(sh.child && set.get('tqmax') === 'auto' && a.said.now.includes('From 100 to 3000'), 'too small: says so'); for (const k of ['0', 'Set']) await key(k); ok(set.get('tqmax') === '990', '990');
+    await a.pick('Torque dial'); for (const k of ['0', '9', '9', 'Set']) await key(k); ok(sh.child && set.get('tqmax') === 'auto' && a.said.now.includes('From 100 to 1500'), 'too small: says so'); for (const k of ['0', 'Set']) await key(k); ok(set.get('tqmax') === '990', '990');
+    await a.pick('Torque dial'); for (const k of ['1', '5', '0', '1', 'Set']) await key(k); ok(sh.child && set.get('tqmax') === '990' && a.said.now.includes('From 100 to 1500'), 'over 1500: says so'); for (const k of ['Delete', '0', 'Set']) await key(k); ok(!sh.child && set.get('tqmax') === '1500', '1500 is the most'); set.set('tqmax', '990', 'user');
     D.closeSheet(); await wait(300); ok(seen.HP.max === 300 && seen['LB-FT'].max === 990 && seen.HP.value > 290, 'the dials ' + seen.HP.max); ok(ends.slice(-3).join() === '300,990,30', 'their scales too ' + ends);
     set.set('units', 'metric'); await wait(300); ok(seen.PS.max === 300 && seen.Nm.max === 1340, 'in PS and Nm ' + seen.PS.max + ' ' + seen.Nm.max); set.set('units', 'us');
     // the controller: 4, 5, 0, Set, and back to automatic
     a.settings(); await wait(100); await a.pick('Horsepower dial'); const s2 = D.sheet, c = s2.child; for (const i of [4, 5, 11, 12]) { while (c.focus < i) c.move(1); while (c.focus > i) c.move(-1); await s2.press(); } ok(set.get('hpmax') === '450' && !s2.child, 'by the controller ' + set.get('hpmax'));
     await a.pick('Horsepower dial'); D._paintSheet(); const q = D.sheetTargets[1]; await poke(a, q.x + 40, q.y + 40); ok(set.get('hpmax') === 'auto', 'automatic again'); D.closeSheet(); a.close();
-    dial.hands = hands; dial.face = face; const { dialEnd } = require(path.join(APP, 'numpad')); ['', 'x', '99', '3001', '0300', null, '-300'].forEach((v) => ok(dialEnd(v, 'hpmax', false) === null || v === '0300', 'junk is automatic: ' + v)); ok(dialEnd('m480', 'hpmax', true) === 480 && dialEnd('m480', 'hpmax', false) === 470, 'typed in PS');
+    dial.hands = hands; dial.face = face; const { dialEnd } = require(path.join(APP, 'numpad')); ['', 'x', '99', '1501', '3000', '0300', null, '-300'].forEach((v) => ok(dialEnd(v, 'hpmax', false) === null || v === '0300', 'junk is automatic: ' + v)); ok(dialEnd('m480', 'hpmax', true) === 480 && dialEnd('m480', 'hpmax', false) === 470, 'typed in PS');
     // no scale writes two numbers into one another
     for (const max of [100, 130, 251, 300, 399, 401, 475, 505, 1001, 1950, 2999]) { const at = []; dial.face({ arc() {}, line() {}, text: (s, x, y) => at.push([x, y, s]) }, { tick: '#ffffff' }, { max }); let least = 99; at.forEach((p, i) => { if (i) least = Math.min(least, Math.hypot(p[0] - at[i - 1][0], p[1] - at[i - 1][1])); }); ok(least > 12 && at[at.length - 1][2] === String(max) && at.length >= 4 && at.length <= 11, max + ': ' + at.map((p) => p[2]) + ' ' + least.toFixed(1)); }
 });
@@ -579,15 +580,15 @@ test('the horsepower dial near its end, and torque with it', async () => {
     const b = await app({ car: { rpm: 5252, nm: 790 }, sets: { hpmax: '600' } }); watch(); await page(b, 1); await until(() => heat[0] === 1 && heat[1] === 1, 1500, 'Animations off: red'); await wait(300); f = b.said.frames; await wait(600); ok(b.said.frames === f, 'and still'); b.close();
 });
 
-test('the first start is the G80 M3, and what is picked stays', async () => {
+test('the first start finds the car by itself, and what is picked stays', async () => {
     const fs = require('fs'), first = (o) => app(Object.assign({ bare: true, saved: {} }, o)), file = (a) => JSON.parse(fs.readFileSync(path.join(a.tmp, 'settings.json'), 'utf8'));
-    const a = await first(); await until(() => a.said.last.includes('G80 M3') && a.said.last.includes('MANUAL'), 3500, 'a G80 M3, manual'); const s = a.hu.settings;
-    ok(['theme', 'paint', 'seats', 'lights', 'model', 'demo'].map((k) => s.get(k)).join() === 'fiona,black,theme,purple,g80,false', 'its look, and no demo'); await page(a, 1); await wait(200); ok(a.said.last.includes('R') && a.said.last.includes('6'), 'with the shifter');
+    const a = await first({ vin: 'WBS53AY02RF000000' }); await until(() => a.said.last.includes('G80 M3') && a.said.last.includes('MANUAL'), 3500, 'found: a G80 M3, manual'); const s = a.hu.settings;
+    ok(['theme', 'paint', 'seats', 'lights', 'model', 'demo'].map((k) => s.get(k)).join() === 'fiona,black,theme,purple,auto,false', 'its look, and no demo'); await page(a, 1); await wait(200); ok(a.said.last.includes('R') && a.said.last.includes('6'), 'with the shifter');
     s.set('model', 'g82', 'user'); s.set('paint', 'isle', 'user'); s.set('hpmax', '700', 'user'); const kept = file(a); a.close();
-    const b = await first({ saved: kept }); await until(() => b.said.last.includes('G82 M4'), 3500, 'started again: still theirs'); ok(b.hu.settings.get('paint') === 'isle' && b.hu.settings.get('hpmax') === '700', 'all of it'); b.hu.settings.set('model', 'auto', 'user'); const auto = file(b); b.close();
-    const c = await first({ saved: auto, vin: 'WBS43AY02RF000000' }); await until(() => c.said.last.includes('AUTOMATIC'), 3500, 'Detect automatically stays too'); c.close();
+    const b = await first({ saved: kept }); await until(() => b.said.last.includes('G82 M4'), 3500, 'started again: still theirs'); ok(b.hu.settings.get('paint') === 'isle' && b.hu.settings.get('hpmax') === '700', 'all of it'); b.close();
+    const c = await first({ vin: 'WBS43AZ02RF000000' }); await until(() => c.said.last.includes('G82 M4') && c.said.last.includes('AUTOMATIC'), 3500, 'another car is found as well'); c.close();
     // a friend's automatic, nothing picked yet: the gearbox is the car's own, and no shifter
-    const d = await first({ carOpts: { manual: false }, car: { gear: '3' } }); await until(() => d.said.last.includes('AUTOMATIC'), 3500, 'its signals'); await page(d, 1); await wait(200); ok(power(d).gear === '3' && !d.said.last.includes('6'), 'no shifter'); d.close();
+    const d = await first({ carOpts: { manual: false }, car: { gear: '3' } }); await until(() => d.said.last.includes('BMW') && !d.said.last.includes('G80 M3') && d.said.last.includes('AUTOMATIC'), 3500, 'not found: BMW, and its signals'); await page(d, 1); await wait(200); ok(power(d).gear === '3' && !d.said.last.includes('6'), 'no shifter'); d.close();
 });
 
 test('wheelspin', async () => {

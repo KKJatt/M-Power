@@ -8,7 +8,7 @@
 const { withAlpha } = require('./kit/canvas');
 const { pill, TOP } = require('./kit/sheet');
 
-const LEAST = 100, MOST = 3000;
+const LEAST = 100, MOST = 1500;
 const PER = { hpmax: 1.01387, tqmax: 1.355818 };              // PS a hp, Nm a lb-ft
 const ink = (t) => t.ink || '#ffffff';
 const BOLD = { font: 'bold' };
