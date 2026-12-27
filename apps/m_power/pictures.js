@@ -62,9 +62,9 @@ const LIGHT = 160;
 
 class Pictures {
     constructor(setImage, log) { this.set = setImage; this.log = log; this.has = {}; this.lit = ''; this.src = {}; this.tinted = ''; }
-    /** Loads the pictures of this iDrive (8 or 7) once; a missing one is left out and the page draws without it. */
-    load(id8) {
-        const want = id8 ? { car8: 'car8.png', full8: 'car8full.png', lights8: 'lights8.png' } : { car7: 'car7.png', lights7: 'lights7.png' };
+    /** Loads the pictures of this iDrive (8 or 7) once, full screen's when it is first used; a missing one is left out. */
+    load(id8, full) {
+        const want = id8 ? Object.assign({ car8: 'car8.png', lights8: 'lights8.png' }, full ? { full8: 'car8full.png' } : null) : { car7: 'car7.png', lights7: 'lights7.png' };
         Object.keys(want).forEach((k) => {
             if (this.has[k] !== undefined) return;
             this.has[k] = null;

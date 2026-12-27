@@ -154,7 +154,7 @@ mgu.run({
 
             const cv = ctx.canvas(1600, 520);
             place(cv);
-            pics.load(L.id8); pics.tint(t); pics.lights(t);
+            pics.load(L.id8, L.h > 800); pics.tint(t); pics.lights(t);
             if (page === POWER) pow.power(pen, t, d, L, shown, high, feed.peaks());
             else {
                 (L.id8 ? over.wide : over7.compact)(pen, t, d, L, pics, { lights: 0 });

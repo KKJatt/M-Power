@@ -3,7 +3,7 @@
 What was unclear, and the safe simple choice made.
 
 **Readings**
-- Fuel: BMW's unit for the tank level is not confirmed anywhere we could read, so it is shown in gallons (taken as liters), never as a percentage. The bar uses the tank's real size (G80: 15.6 gal). A car whose tank size is not confirmed gets an empty bar without a scale.
+- Fuel: BMW's unit for the tank level is not confirmed anywhere we could read, so it is shown in gallons (taken as liters), never as a percentage. The bar uses the tank's real size (G80: 15.6 gal). A car whose tank size is not confirmed gets no bar, as an empty one would look like an empty tank.
 - How old a value may be before it shows "--": 1.5 s for speed, engine, torque, gear and boost, 6 s for oil, 35 s for fuel, range and miles.
 - Below outside air pressure (idling, lifting) boost shows a negative number and the needle rests at zero.
 - The dials end at about 1.25 x the car's stock figure, rounded up to the next 100. G80 M3 manual: 600 hp and 600 lb-ft, which leaves room for a tune. Unknown car: 800 and 800. Boost: 30 psi.
@@ -24,6 +24,7 @@ What was unclear, and the safe simple choice made.
 
 **Look**
 - The fuel bar is right under the fuel number, so it cannot be taken for the gear's.
+- The car is as large and in the same place as on Bishal's page, which is a little left of the middle.
 - The odometer is under the car, small, and there is no page name beside "M POWER".
 - Night turns the car picture red too, so nothing bright is left on the screen.
 - Full screen makes everything on the page larger by the same amount. Nothing is stretched.
