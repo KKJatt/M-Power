@@ -35,6 +35,7 @@ What was unclear, and the safe simple choice made.
 - A model code that vPIC gives to more than one car shows "BMW".
 
 **Look**
+- Overview shows the average MPG in place of the range, which is on the Data page. It is the car's own trip average, the number and its unit as the car sends them; nothing is worked out from fuel or miles, and the engine computer is not asked. In metric it says AVERAGE L/100 KM.
 - The fuel bar is right under the fuel number, so it cannot be taken for the gear's.
 - The car stands exactly in the middle on iDrive 8, in line with the bar below.
 - The odometer is under the car's name with the transmission, small and gray, and there is no page name beside "M POWER".

@@ -4,8 +4,8 @@
  * they may be. A reading that is missing or old is null, and the pages show "--".
  *
  *   feed.mode('overview' | 'power' | 'data' | 'check' | 'off')     what is asked for from now on
- *   feed.now()      { speed mph, oil F, fuel gal, range mi, odo mi, hp, torque lb-ft, boost psi, gear, manual, car, demo,
- *                     and on the Data page rpm, coolant, intake, outside F, air psi, load %, volts, gLong, gLat, avg mpg,
+ *   feed.now()      { speed mph, oil F, fuel gal, range mi, odo mi, hp, torque lb-ft, boost psi, avg mpg, gear, manual, car, demo,
+ *                     and on the Data page rpm, coolant, intake, outside F, air psi, load %, volts, gLong, gLat,
  *                     time, tires: front left, front right, rear left, rear right { p psi, t F } }
  *   feed.signals()  every signal as the check page lists it
  */
@@ -71,7 +71,7 @@ TIRES.forEach(([c, where]) => { NUMBERS['t' + c] = { i: I.TPMS, f: 'statusTyreTe
 const TIRE_KEYS = [].concat(TIRES.map((t) => 'p' + t[0]), TIRES.map((t) => 't' + t[0]));
 const OWN_UNITS = { i: I.VEH, f: 'statusNewCurrentUnitsStatusExt' };
 const PAGE = {
-    overview: ['speed', 'oil', 'fuel', 'range', 'odo'], power: ['rpm', 'torque'],
+    overview: ['speed', 'oil', 'fuel', 'odo', 'avg'], power: ['rpm', 'torque'],
     data: ['speed', 'rpm', 'torque', 'oil', 'coolant', 'outside', 'gLong', 'gLat', 'fuel', 'range', 'odo', 'avg', 'time'].concat(TIRE_KEYS),
 };
 const GEARS = {
@@ -260,7 +260,7 @@ class Feed {
         const hp = this.val.hp && t - this.val.hp.t <= NUMBERS.rpm.old ? this.val.hp.v : null;
         const g = this.gear.now((k) => this._gearValue(k, t), box);
         return Object.assign(base, {
-            speed: this._get('speed', t), oil: this._get('oil', t), fuel: this._get('fuel', t), range: this._get('range', t), odo: this._get('odo', t),
+            speed: this._get('speed', t), oil: this._get('oil', t), fuel: this._get('fuel', t), range: this._get('range', t), odo: this._get('odo', t), avg: this._get('avg', t),
             torque: this._get('torque', t), hp, boost: this.boost.value(t),
             gear: g.text, gearFrom: g.from,
         }, this.state === 'data' ? this._rest(t) : null);
@@ -269,7 +269,7 @@ class Feed {
     /** What only the Data page shows. */
     _rest(t) {
         const o = { gMost: this.g, gLong: this._get('gLong', t), gLat: this._get('gLat', t), air: this.boost.outside(t), intake: this.boost.extra('intake', t), load: this.boost.extra('load', t), volts: this.boost.extra('volts', t) };
-        ['rpm', 'coolant', 'outside', 'avg', 'time'].forEach((k) => { o[k] = this._get(k, t); });
+        ['rpm', 'coolant', 'outside', 'time'].forEach((k) => { o[k] = this._get(k, t); });
         o.tires = TIRES.map((c) => ({ p: this._get('p' + c[0], t), t: this._get('t' + c[0], t) }));
         return o;
     }

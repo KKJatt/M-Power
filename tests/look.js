@@ -24,7 +24,7 @@ const jobs = {}, NAMES = ['overview', 'power', 'data'];
     jobs[n + '-old'] = { page, car, stale: page === 1 ? 7000 : 36000 };
     jobs[n + '-automatic'] = { page, car, carOpts: { manual: false }, sets: { gearbox: 'A', model: 'f90' } };
     jobs[n + '-other'] = { page, car, sets: { model: 'bmw' } };
-    jobs[n + '-long'] = { page, car: { mph: 620, rpm: 16000, nm: 1020, gLong: -2.95, gLat: 2.4, oilF: 392, litres: 120, km: 2500, odoKm: 1609340, gear: 'R', psi: 39 } };
+    jobs[n + '-long'] = { page, car: { mph: 620, rpm: 16000, nm: 1020, gLong: -2.95, gLat: 2.4, oilF: 392, litres: 120, km: 2500, odoKm: 1609340, avg: 99.9, gear: 'R', psi: 39 } };
     jobs[n + '-reverse'] = { page, car: Object.assign({}, car, { gear: 'R', psi: -8 }) };
 });
 ['Theme', 'Units', 'Car model', 'Transmission', 'Demo', 'Check page'].forEach((r) => { jobs['settings ' + r.toLowerCase()] = { car, do: ['settings', r], wait: 1800 }; });

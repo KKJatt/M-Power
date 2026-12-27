@@ -1,8 +1,8 @@
 'use strict';
 /**
- * overview.js - the car at a glance: the car in the middle, its name, speed and oil on the left, fuel, gear and range on
- * the right.
- * Everything on a side starts at one edge, and the two sides share their rows: speed with gear, oil with range.
+ * overview.js - the car at a glance: the car in the middle, its name, speed and oil on the left, fuel, gear and the car's
+ * average MPG on the right.
+ * Everything on a side starts at one edge, and the two sides share their rows: speed with gear, oil with MPG.
  *
  *   wide(pen, theme, data, L, pics, fx)   L: { w, h, id8, left }; fx: { lights 0..1 } while it lights up
  */
@@ -18,10 +18,10 @@ const LABEL = { font: 'bold', spacing: 1 };
 function texts(d) {
     return {
         name: d.name, box: d.box === 'M' ? 'MANUAL' : d.box === 'A' ? 'AUTOMATIC' : '',
-        speed: int(d.speed), oil: int(d.oil), fuel: d.fuel === null ? '--' : d.fuel.toFixed(d.units.places('gal')), range: int(d.range),
+        speed: int(d.speed), oil: int(d.oil), fuel: d.fuel === null ? '--' : d.fuel.toFixed(d.units.places('gal')), avg: d.avg === null || d.avg === undefined ? '--' : d.avg.toFixed(d.units.places('mpg')),
         odo: commas(int(d.odo)), gear: d.gear === null ? '--' : d.gear,
         part: d.fuel !== null && d.dials.tank ? Math.round(Math.min(1, d.fuel / d.dials.tank) * 500) / 500 : null, tank: d.dials.tank || 0,
-        u: { speed: d.units.name('mph'), oil: d.units.name('\u00b0F'), fuel: d.units.name('gal'), way: d.units.name('mi') },
+        u: { speed: d.units.name('mph'), oil: d.units.name('\u00b0F'), fuel: d.units.name('gal'), way: d.units.name('mi'), avg: 'AVERAGE ' + d.units.name('mpg').toUpperCase() },
     };
 }
 
@@ -90,7 +90,7 @@ function wide(p, t, d, L, pics, fx) {
     reading(r, t, q, 72, 'FUEL REMAINING', s.fuel, s.u.fuel, 84, 94);
     fuelBar(r, t, q, 192, M.bar, 10, s);
     reading(r, t, q, 330, 'GEAR', s.gear, '', 118, 104);
-    reading(r, t, q, 530, 'ESTIMATED RANGE', s.range, s.u.way, 84, 80);
+    reading(r, t, q, 530, s.u.avg, s.avg, '', 84, 80);
     if (d.demo) demoTag(r, t, -SIDE, 72, 36, 'right');
 }
 

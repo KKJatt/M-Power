@@ -32,7 +32,7 @@ function compact(p, t, d, L, pics, fx) {
     reading(r, t, A, 312, 'VEHICLE SPEED', s.speed, s.u.speed, 104, 92);
     reading(r, t, B, 312, 'GEAR', s.gear, '', 104, 92);
     reading(r, t, A, 490, 'ENGINE OIL', s.oil, s.u.oil, 72, 70);
-    reading(r, t, B, 490, 'ESTIMATED RANGE', s.range, s.u.way, 72, 70);
+    reading(r, t, B, 490, s.u.avg, s.avg, '', 72, 70);
 }
 
 /** The headlights alone, where they are on the page: while the rest is still dark. */
