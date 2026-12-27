@@ -1,8 +1,8 @@
 'use strict';
 /**
- * overview.js - the car at a glance: the car in the middle, its name, speed and oil on the left, fuel, gear and the car's
- * average MPG on the right.
- * Everything on a side starts at one edge, and the two sides share their rows: speed with gear, oil with MPG.
+ * overview.js - the car at a glance: the car in the middle, its name, speed and oil on the left, the car's average MPG
+ * with a bar, gear and range on the right.
+ * Everything on a side starts at one edge, and the two sides share their rows: speed with gear, oil with range.
  *
  *   wide(pen, theme, data, L, pics, fx)   L: { w, h, id8, left }; fx: { lights 0..1 } while it lights up
  */
@@ -12,16 +12,18 @@ const { commas } = require('./units');
 const { backdrop, demoTag } = require('./backdrop');
 
 const int = (v) => (v === null || v === undefined ? '--' : String(Math.round(v)));
+const MOST = { us: 40, metric: 25 };                  // the end of the MPG bar, in mpg and in L/100 km
 const LABEL = { font: 'bold', spacing: 1 };
 
 /** The texts of the page (main.js draws again only when one changes). */
 function texts(d) {
+    const most = d.units.metric ? MOST.metric : MOST.us;
     return {
         name: d.name, box: d.box === 'M' ? 'MANUAL' : d.box === 'A' ? 'AUTOMATIC' : '',
-        speed: int(d.speed), oil: int(d.oil), fuel: d.fuel === null ? '--' : d.fuel.toFixed(d.units.places('gal')), avg: d.avg === null || d.avg === undefined ? '--' : d.avg.toFixed(d.units.places('mpg')),
+        speed: int(d.speed), oil: int(d.oil), range: int(d.range), avg: d.avg === null || d.avg === undefined ? '--' : d.avg.toFixed(d.units.places('mpg')),
         odo: commas(int(d.odo)), gear: d.gear === null ? '--' : d.gear,
-        part: d.fuel !== null && d.dials.tank ? Math.round(Math.min(1, d.fuel / d.dials.tank) * 500) / 500 : null, tank: d.dials.tank || 0,
-        u: { speed: d.units.name('mph'), oil: d.units.name('\u00b0F'), fuel: d.units.name('gal'), way: d.units.name('mi'), avg: 'AVERAGE ' + d.units.name('mpg').toUpperCase() },
+        part: d.avg === null || d.avg === undefined ? null : Math.round(Math.min(1, d.avg / most) * 500) / 500, most,
+        u: { speed: d.units.name('mph'), oil: d.units.name('\u00b0F'), way: d.units.name('mi'), avg: 'AVERAGE ' + d.units.name('mpg').toUpperCase() },
     };
 }
 
@@ -42,13 +44,12 @@ function reading(p, t, x, y, label, value, unit, size, gap) {
     if (unit) p.text(unit, x + w + size * 0.2, y + gap, Math.max(34, size * 0.36), t.dim, { font: 'label' });
 }
 
-/** The fuel bar: plain and gray, no warning. Only where the tank's size is known: an empty bar would say an empty tank. */
-function fuelBar(p, t, x, y, w, h, s) {
-    if (!s.tank) return;
+/** The average MPG as a bar, plain and gray; empty while the car says nothing. */
+function mpgBar(p, t, x, y, w, h, s) {
     p.rect(x, y, w, h, t.ring);
     if (s.part !== null && s.part > 0) p.rect(x, y, w * s.part, h, t.tick);
     flush(p, '0', x, y + h + 28, 24, t.dim, { font: 'label' });
-    p.text(String(s.tank), x + w, y + h + 28, 24, t.dim, { font: 'label', align: 'right' });
+    p.text(String(s.most), x + w, y + h + 28, 24, t.dim, { font: 'label', align: 'right' });
 }
 
 /** What the car is: its name, and under it, small, the transmission and the miles. */
@@ -87,10 +88,10 @@ function wide(p, t, d, L, pics, fx) {
     reading(l, t, x, 330, 'VEHICLE SPEED', s.speed, s.u.speed, 118, 104);
     reading(l, t, x, 530, 'ENGINE OIL', s.oil, s.u.oil, 84, 80);
 
-    reading(r, t, q, 72, 'FUEL REMAINING', s.fuel, s.u.fuel, 84, 94);
-    fuelBar(r, t, q, 192, M.bar, 10, s);
+    reading(r, t, q, 72, s.u.avg, s.avg, '', 84, 94);
+    mpgBar(r, t, q, 192, M.bar, 10, s);
     reading(r, t, q, 330, 'GEAR', s.gear, '', 118, 104);
-    reading(r, t, q, 530, s.u.avg, s.avg, '', 84, 80);
+    reading(r, t, q, 530, 'ESTIMATED RANGE', s.range, s.u.way, 84, 80);
     if (d.demo) demoTag(r, t, -SIDE, 72, 36, 'right');
 }
 
@@ -101,4 +102,4 @@ function lightsOnly(p, t, L, pics, a) {
     p.alpha(a * t.lights); p.image(li.id, M.mid - M.car / 2, M.carY, M.car, M.car * pic.h / pic.w); p.alpha(1);
 }
 
-module.exports = { lightsOnly, wide, texts, reading, fuelBar, title, flush, car };
+module.exports = { lightsOnly, wide, texts, reading, mpgBar, title, flush, car };

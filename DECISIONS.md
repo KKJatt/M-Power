@@ -3,7 +3,7 @@
 What was unclear, and the safe simple choice made.
 
 **Readings**
-- Fuel: BMW's unit for the tank level is not confirmed anywhere we could read, so it is shown in gallons (taken as liters), never as a percentage. The bar uses the tank's real size (G80: 15.6 gal). A car whose tank size is not confirmed gets no bar, as an empty one would look like an empty tank.
+- Fuel: BMW's unit for the tank level is not confirmed anywhere we could read, so it is shown in gallons (taken as liters), never as a percentage. Only the Data page shows it.
 - How old a value may be before it shows "--": 1.5 s for speed, engine, torque, gear and boost, 6 s for oil, 35 s for fuel, range and miles.
 - Below outside air pressure (idling, lifting) boost shows a negative number and the scale stays empty.
 - The dials end at about 1.25 x the car's stock figure, rounded up to the next 100. G80 M3 manual: 600 hp and 600 lb-ft, which leaves room for a tune. Unknown car: 800 and 800. A car whose torque no source gives: 800 lb-ft or 1000 Nm, not worked out from its horsepower. Boost: 30 psi.
@@ -35,8 +35,8 @@ What was unclear, and the safe simple choice made.
 - A model code that vPIC gives to more than one car shows "BMW".
 
 **Look**
-- Overview shows the average MPG in place of the range, which is on the Data page. It is the car's own trip average, the number and its unit as the car sends them; nothing is worked out from fuel or miles, and the engine computer is not asked. In metric it says AVERAGE L/100 KM.
-- The fuel bar is right under the fuel number, so it cannot be taken for the gear's.
+- Overview shows the average MPG with a bar where the fuel in gallons was; the fuel is on the Data page. It is the car's own trip average, the number and its unit as the car sends them; nothing is worked out from fuel or miles, and the engine computer is not asked. In metric it says AVERAGE L/100 KM.
+- The MPG bar runs from 0 to 40 mpg (0 to 25 L/100 km in metric, where less is better). The ends are only a scale; a higher average fills it.
 - The car stands exactly in the middle on iDrive 8, in line with the bar below.
 - The odometer is under the car's name with the transmission, small and gray, and there is no page name beside "M POWER".
 - No theme tints the whole screen. Fiona is neutral charcoal with red only in the scales, bars and the selected tab. M Blue is the same black with blue. Night is black and dim, and the car picture is only darkened.

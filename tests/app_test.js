@@ -58,7 +58,7 @@ test('overview', async () => {
     const a = await app({ car: { mph: 54, oilF: 198, litres: 41, km: 380, odoKm: 24859, gear: 4 } });
     await until(() => after(a, 'VEHICLE SPEED') === '54', 1500, 'speed');
     await wait(200);
-    ok(after(a, 'ENGINE OIL') === '198' && after(a, 'FUEL REMAINING') === '10.8' && after(a, 'GEAR') === '4' && after(a, 'AVERAGE MPG') === '19.4' && !a.said.last.includes('ESTIMATED RANGE'), 'the readings ' + a.said.last);
+    ok(after(a, 'ENGINE OIL') === '198' && after(a, 'AVERAGE MPG') === '19.4' && a.said.last.includes('40') && after(a, 'GEAR') === '4' && after(a, 'ESTIMATED RANGE') === '236' && !a.said.last.includes('FUEL REMAINING'), 'the readings ' + a.said.last);
     ok(a.said.last.includes('15,447 mi') && a.said.last.includes('G80 M3') && a.said.last.includes('MANUAL'), 'miles and car');
     ok(!/ethanol|balkan|bishal/i.test(a.said.last.join()), 'nothing that does not belong');
     ok(!a.said.last.includes('DEMO'), 'no DEMO on real values');
@@ -145,10 +145,16 @@ test('data: nothing, missing, refused, a metric car', async () => {
     a = await app({ car: CAR, carOpts: { manual: true, bar: true } }); await wait(500); ok(Math.abs(Number(after(a, 'AVERAGE MPG')) - 19.4) <= 0.1, 'Overview: mpg from a car set to l/100 km ' + a.said.last); await page(a, 2); await wait(900); ok(a.said.last.includes('36') && a.said.last.includes('95\u00b0F') && Math.abs(Number(cell(a, 'Average')) - 19.4) <= 0.1, 'a car set to bar, C and l/100 km ' + a.said.last); a.close();
 });
 
+test('the MPG bar', async () => {
+    const { texts } = require(path.join(APP, 'overview')), { units } = require(path.join(APP, 'units')), dials = { shown: () => ({}) };
+    const part = (avg, metric) => texts(units(metric).all({ name: '', box: '', speed: 0, oil: 0, range: 0, odo: 0, gear: null, avg, dials })).part;
+    ok(part(20) === 0.5 && part(0) === 0 && part(99.9) === 1 && part(null) === null && Math.abs(part(18.8, true) - 0.5) < 0.002, 'a share of 40 mpg, or of 25 L/100 km');
+});
+
 test('metric', async () => {
     const a = await app({ car: Object.assign({}, CAR, { mph: 62.1371 }), sets: { units: 'metric' } }); await wait(300);
-    ok(after(a, 'VEHICLE SPEED') === '100' && after(a, 'ENGINE OIL') === '95' && after(a, 'FUEL REMAINING') === '41' && after(a, 'AVERAGE L/100 KM') === '12.1', 'Overview ' + a.said.last);
-    ['km/h', '\u00b0C', 'L', 'km', '59'].forEach((x) => ok(a.said.last.some((y) => y === x || y.endsWith(' ' + x)), 'its units ' + x)); ok(a.said.last.includes('24,859 km'), 'km'); ok(!a.said.last.some((x) => /^(mph|mi|gal|\u00b0F)$/.test(x)), 'none of the others');
+    ok(after(a, 'VEHICLE SPEED') === '100' && after(a, 'ENGINE OIL') === '95' && after(a, 'ESTIMATED RANGE') === '380' && after(a, 'AVERAGE L/100 KM') === '12.1' && a.said.last.includes('25'), 'Overview ' + a.said.last);
+    ['km/h', '\u00b0C', 'km'].forEach((x) => ok(a.said.last.some((y) => y === x || y.endsWith(' ' + x)), 'its units ' + x)); ok(a.said.last.includes('24,859 km'), 'km'); ok(!a.said.last.some((x) => /^(mph|mi|gal|\u00b0F)$/.test(x)), 'none of the others');
     await page(a, 1); await until(() => a.said.last.includes('1.27'), 2500, 'bar ' + a.said.last); const l = a.said.last; ok(l[l.indexOf('Nm') - 1] === '400' && l[l.indexOf('PS') - 1] === '299' && l.includes('BAR'), 'Power ' + l);
     await page(a, 2); await wait(1500); const w = { Horsepower: ['299', 'PS'], Torque: ['400', 'Nm'], Boost: ['1.27', 'bar'], 'Engine oil': ['95', '\u00b0C'], Speed: ['100', 'km/h'], Fuel: ['41', 'L'], Range: ['380', 'km'], Average: ['12.1', 'L/100 km'], Odometer: ['24,859', 'km'], 'Air pressure': ['0.99', 'bar'] };
     Object.keys(w).forEach((k) => ok(cell(a, k) === w[k][0] && cell(a, k, 1) === w[k][1], k + ': ' + cell(a, k) + ' ' + cell(a, k, 1))); ok(a.said.last.includes('2.5') && a.said.last.includes('35\u00b0C'), 'tires');
@@ -186,12 +192,12 @@ test('automatic gears', async () => {
 test('nothing, one missing, old', async () => {
     const a = await app({ nocar: true, ecu: { mode: 'none' } });
     await wait(500);
-    ['VEHICLE SPEED', 'ENGINE OIL', 'FUEL REMAINING', 'GEAR', 'AVERAGE MPG'].forEach((l) => ok(after(a, l) === NONE, l + ' ' + after(a, l)));
+    ['VEHICLE SPEED', 'ENGINE OIL', 'ESTIMATED RANGE', 'GEAR', 'AVERAGE MPG'].forEach((l) => ok(after(a, l) === NONE, l + ' ' + after(a, l)));
     await page(a, 1); await wait(1300); const p = power(a); ok(p.hp === NONE && p.torque === NONE && p.boost === NONE && p.gear === NONE, JSON.stringify(p));
     a.close();
     for (const m of [I.V2, I.CDS, I.FES, I.KOMBI, I.INFO, I.PT, I.DDS, I.DDS2, I.COND]) {
         const b = await app({ missing: [m], car: { mph: 54, nm: 300, rpm: 4000, gear: 4 } }); await wait(450);
-        ok(after(b, 'VEHICLE SPEED') === (m === I.V2 ? NONE : '54') && after(b, 'ENGINE OIL') === (m === I.CDS ? NONE : '199') && after(b, 'GEAR') === '4' && after(b, 'FUEL REMAINING') === (m === I.KOMBI ? NONE : '10.6') && after(b, 'AVERAGE MPG') === (m === I.KOMBI ? NONE : '19.4'), 'without ' + m + ' ' + b.said.last);
+        ok(after(b, 'VEHICLE SPEED') === (m === I.V2 ? NONE : '54') && after(b, 'ENGINE OIL') === (m === I.CDS ? NONE : '199') && after(b, 'GEAR') === '4' && after(b, 'ESTIMATED RANGE') === (m === I.KOMBI ? NONE : '236') && after(b, 'AVERAGE MPG') === (m === I.KOMBI ? NONE : '19.4'), 'without ' + m + ' ' + b.said.last);
         await page(b, 1); await wait(300); const q = power(b); ok((q.torque === NONE) === (m === I.FES) && (q.hp === NONE) === (m === I.FES || m === I.CDS), 'power without ' + m + JSON.stringify(q));
         b.close();
     }
