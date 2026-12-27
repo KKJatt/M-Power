@@ -37,15 +37,15 @@ function fromRgb(c) {
 
 const X = 610, RIGHT = 1560, BOLD = { font: 'bold' };
 const ink = (t) => t.ink || '#ffffff';
-/** A colour as this theme shows the car: darker at night. As numbers: the kit keeps every '#rrggbb' it has ever met (record.js pack). */
-const seen = (c, t) => c.map((v) => Math.round(v * (t.bright || 1))).concat(255);
+/** A colour to draw with, as numbers: the kit keeps every '#rrggbb' it has ever met (record.js pack). */
+const solid = (c) => c.map(Math.round).concat(255);
 
 /** The setting's name and the car in its colours, on the left. */
 function left(r, t, title, pics, id8, colors) {
     r.clear(t.bg);
     r.text(title, 44, TOP + 40, 32, t.text, BOLD);
     const k = id8() ? 'car8' : 'car7', pic = pics.has[k];
-    pics.tint(t, colors, [k]);
+    pics.tint(colors, [k]);
     if (!pic) return 0;
     const w = Math.min(500, pic.w / (r.textScale || 1)), h = w * pic.h / pic.w, y = TOP + 84 + (512 - TOP - 84 - 40 - h) / 2;
     r.image(pic.id, 44 + (500 - w) / 2, y, w, h);
@@ -57,9 +57,9 @@ function patch(r, t, x, y, w, h, c, on, focus) {
     if (focus) r.roundRect(x - 7, y - 7, w + 14, h + 14, 8, t.sel || t.accent);
     if (focus) r.roundRect(x - 3, y - 3, w + 6, h + 6, 7, t.bg);
     r.roundRect(x - 1.5, y - 1.5, w + 3, h + 3, 6, withAlpha(ink(t), 0.3));
-    r.roundRect(x, y, w, h, 5, seen(c, t));
+    r.roundRect(x, y, w, h, 5, solid(c));
     if (!on) return;
-    const m = (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) > 140 ? '#000000' : t.bright ? ink(t) : '#ffffff', cx = x + w / 2, cy = y + h / 2;
+    const m = (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) > 140 ? '#000000' : '#ffffff', cx = x + w / 2, cy = y + h / 2;
     r.line(cx - 12, cy, cx - 3, cy + 9, 5, m); r.line(cx - 3, cy + 9, cx + 13, cy - 9, 5, m);
 }
 
@@ -131,7 +131,7 @@ function lightSheet(o) {
                 const pw = BAR_W / PARTS;
                 for (let k = 0; k < PARTS; k++) {
                     const v = b.max * (k + 0.5) / PARTS;
-                    r.fillRect(BAR_X + k * pw, y, k < PARTS - 1 ? pw + 0.5 : pw, H, seen(toRgb(b.k === 'hue' ? { hue: v, white: 0, bright: 1 } : Object.assign({}, h, { [b.k]: v })), t));
+                    r.fillRect(BAR_X + k * pw, y, k < PARTS - 1 ? pw + 0.5 : pw, H, solid(toRgb(b.k === 'hue' ? { hue: v, white: 0, bright: 1 } : Object.assign({}, h, { [b.k]: v }))));
                 }
                 const x = BAR_X + BAR_W * h[b.k] / b.max, g = big ? 12 : 7;
                 r.roundRect(x - g - 3, y - 9, g * 2 + 6, H + 18, 6, t.bg); r.roundRect(x - g, y - 6, g * 2, H + 12, 5, ink(t));

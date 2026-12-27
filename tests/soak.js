@@ -14,7 +14,7 @@ const minutes = Number(process.argv[2]) || 31;
     const drive = new DemoDrive(), t0 = Date.now(), marks = [];
     let frames = 0, spent = 0, worst = 0, step = 0;
     const own = a.hu.loopFn; a.hu.loopFn = async () => { const t = process.hrtime(); const r = await own(); const d = process.hrtime(t), ms = d[0] * 1e3 + d[1] / 1e6; frames++; spent += ms; worst = Math.max(worst, ms); return r; };
-    const themes = ['fiona', 'kyalami', 'm_blue', 'stealth', 'night'];
+    const themes = ['fiona', 'kyalami', 'm_blue', 'stealth'];
     while (Date.now() - t0 < minutes * 60000) {
         const d = drive.at(Date.now(), { hp: 600, torque: 600 }, 'M');
         a.car.set({ mph: d.speed, rpm: d.rpm, gLong: d.gLong, gLat: d.gLat, coolF: d.coolant, nm: d.torque / 0.737562, psi: d.boost, gear: d.gear, litres: 40 - Math.floor((Date.now() - t0) / 120000) });
@@ -27,7 +27,7 @@ const minutes = Number(process.argv[2]) || 31;
             d._touch(1, 800, 276); for (let x = 800; x < 1500; x += 10) { d._touch(2, x, 276); await wait(15); } d._touch(3, 800 + n % 700, 276); await wait(200);
             d.closeSheet(); a.settings(); await a.pick('Seat color'); await wait(200); const q = d.sheetTargets[1 + n % 9]; await q.act(); await wait(300); d.closeSheet();
         }
-        if (step % 1200 === 0) a.hu.settings.set('theme', themes[(step / 1200) % 5]);
+        if (step % 1200 === 0) a.hu.settings.set('theme', themes[(step / 1200) % 4]);
         if (step % 1500 === 0) { a.visible(false); await wait(2000); a.visible(true); }
         if (step % 600 === 0) {
             if (global.gc) { global.gc(); global.gc(); }

@@ -1,10 +1,15 @@
 # M Power: report
 
+## Version 1.3.1: what changed
+
+- There are four themes now: Fiona, Kyalami, M Blue and Stealth. A car that had the removed one saved starts in Fiona.
+- The credit names KKJatt, his name on GitHub.
+
 ## Version 1.3.0: what changed
 
 - **Seat color** (Settings): Black, Silverstone, Ivory White, Fiona Red, Kyalami Orange, Tartufo, Yas Marina Blue or Fjord Blue. These are the leathers BMW has offered for this M3 and M4. The shades on screen are matched by eye. "Same as the theme" is how it was before: orange with Kyalami, red with the rest.
 - **Headlight color** (Settings): eight ready colors, or any color at all with three bars (color, white, brightness). The lights that come on when the app opens have it too.
-- Both show the car as you pick, by touch or with the controller. Your badge, the BMW emblem and the paint never change color, and Night dims it all.
+- Both show the car as you pick, by touch or with the controller. Your badge, the BMW emblem and the paint never change color.
 - **Average MPG** is on Overview with a bar (0 to 40), where the fuel in gallons was; the gallons are on the Data page. It is the car's own trip average, not something M Power works out.
 
 ## Version 1.2.0: what changed
@@ -46,7 +51,7 @@ M Power is built and passes every test I could run without a car, on iDrive 8 an
 ## 1. What's done and what isn't
 
 **iDrive 8: done**
-- Overview, Power, Data, and all five themes: Fiona, Kyalami, M Blue, Stealth and Night
+- Overview, Power, Data, and all four themes: Fiona, Kyalami, M Blue and Stealth
 - Full screen, Settings and the Check page
 - The extra touches: headlights lighting up, the dials sweeping up and back once, and peak markers
 
@@ -55,8 +60,8 @@ M Power is built and passes every test I could run without a car, on iDrive 8 an
 - Full screen is left out there
 
 **Tests**
-- iDrive 8: 393 checks passed. iDrive 7: 369 passed. Both were run on the old software version BMW's screen uses (Node 8) and on a current one.
-- The first 31-minute endurance run for 1.3.0 failed on both screens: sliding the headlight color bars slowly used up memory. That is fixed, a test now watches for it, and the run is going again (1.2.0 passed it).
+- iDrive 8: 397 checks passed. iDrive 7: 374 passed. Both were run on the old software version BMW's screen uses (Node 8) and on a current one.
+- The first 31-minute endurance run for 1.3.0 failed on both screens: sliding the headlight color bars slowly used up memory. That is fixed, a test now watches for it, and the run is going again on 1.3.1 (1.2.0 passed it).
 - The Store's own tools built M Power and installed it on their fake iDrive 7 and fake iDrive 8.
 - Version 1.0.0 only: 38 iDrive 8 pictures were identical to the version marked `id8-ready`, so the iDrive 7 work changed nothing there. One Settings picture first came out different. The cause was how I had taken the reference picture (the list was scrolled differently), so I made the references again from `id8-ready` itself and all 38 matched.
 
@@ -64,7 +69,7 @@ Section 5 lists what only your car can prove.
 
 ## 2. Screenshots
 
-iDrive 8, Full screen off (top to bottom: Fiona, Kyalami, M Blue, Stealth, Night):
+iDrive 8, Full screen off (top to bottom: Fiona, Kyalami, M Blue, Stealth):
 
 ![iDrive 8](docs/screens/idrive8.jpg)
 

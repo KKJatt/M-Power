@@ -105,17 +105,16 @@ class Pictures {
         });
     }
     /**
-     * The pictures in the theme's light (t.bright: how much of it they keep), with the seats and headlights chosen
-     * (look: colors.js; null: as they are). only: these pictures and no others, for a page that shows one.
+     * The pictures with the seats and headlights chosen (look: colors.js; null: as they are). only: these pictures and no others, for a page that shows one.
      */
-    tint(t, look, only) {
-        const f = t.bright || 1, seats = look && look.seats, lights = look && look.lights, key = [f, seats ? seats.rgb : '', lights || ''].join('|');
+    tint(look, only) {
+        const seats = look && look.seats, lights = look && look.lights, key = [seats ? seats.rgb : '', lights || ''].join('|');
         (only || Object.keys(this.src)).forEach((k) => {
             const p = this.src[k], b = BADGE[FILE[k]];
             if (!p || this.tinted[k] === key) return;
             this.tinted[k] = key;
             let d = p.data;
-            if (f !== 1 || seats || lights) {
+            if (seats || lights) {
                 d = new Uint8ClampedArray(p.data);
                 const each = (q, fn) => {
                     const x0 = Math.round(q[0] * p.w), x1 = Math.round((q[0] + q[2]) * p.w), y1 = Math.round((q[1] + q[3]) * p.h);
@@ -123,7 +122,6 @@ class Pictures {
                 };
                 if (seats && FILE[k]) each(CABIN, (i) => { if (!inside(b, i >> 2, p.w)) reseat(d, i, seats); });
                 if (lights) (FILE[k] ? LAMPS : [[0, 0, 1, 1]]).forEach((q) => each(q, (i) => relight(d, i, lights)));
-                if (f !== 1) for (let i = 0; i < d.length; i += 4) { d[i] *= f; d[i + 1] *= f; d[i + 2] *= f; }
                 d = new Uint8Array(d.buffer);
             }
             this.set(ID[k], p.w, p.h, d);

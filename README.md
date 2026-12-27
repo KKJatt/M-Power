@@ -19,7 +19,7 @@ For BMWs with **iDrive 7 or iDrive 8**, installed from the [MGU Store](https://g
 
 | Setting | Choices |
 |---|---|
-| Theme | Fiona, Kyalami, M Blue, Stealth, Night |
+| Theme | Fiona, Kyalami, M Blue, Stealth |
 | Seat color | Black, Silverstone, Ivory White, Fiona Red, Kyalami Orange, Tartufo, Yas Marina Blue, Fjord Blue |
 | Headlight color | 8 ready colors, or mix any color you like |
 | Units | US (mph, °F, gal, lb-ft, psi) or metric (km/h, °C, L, Nm, bar) |
@@ -76,7 +76,7 @@ Keep your eyes on the road. Leave the gauges to your passenger.
 
 ## Themes
 
-![Overview and Power in all five themes](docs/screens/themes.jpg)
+![Overview and Power in all four themes](docs/screens/themes.jpg)
 
 ## For developers
 

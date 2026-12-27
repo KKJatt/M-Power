@@ -65,7 +65,7 @@ function car(p, t, x, y, w, pic, lights, on) {
     p.alpha(t.lightA); p.image(ID.light, x - w * 0.42, y - h * 0.44, w * 1.84, h * 1.75); p.alpha(1);
     p.alpha(t.lightA * 0.8); p.image(ID.light, x + w * 0.02, y - h * 0.32, w * 0.96, h * 0.95); p.alpha(1);
     p.image(pic.id, x, y, w, h);
-    if (lights && on > 0) { p.alpha(on * t.lights); p.image(lights.id, x, y, w, h); }
+    if (lights && on > 0) { p.alpha(on); p.image(lights.id, x, y, w, h); }
     p.alpha(1);
 }
 
@@ -99,7 +99,7 @@ function wide(p, t, d, L, pics, fx) {
 function lightsOnly(p, t, L, pics, a) {
     const M = layout(L), pic = pics.has.car8, li = pics.has.lights8;
     if (!pic || !li || !(a > 0)) return;
-    p.alpha(a * t.lights); p.image(li.id, M.mid - M.car / 2, M.carY, M.car, M.car * pic.h / pic.w); p.alpha(1);
+    p.alpha(a); p.image(li.id, M.mid - M.car / 2, M.carY, M.car, M.car * pic.h / pic.w); p.alpha(1);
 }
 
 module.exports = { lightsOnly, wide, texts, reading, mpgBar, title, flush, car };
