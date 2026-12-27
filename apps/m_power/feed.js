@@ -71,7 +71,7 @@ TIRES.forEach(([c, where]) => { NUMBERS['t' + c] = { i: I.TPMS, f: 'statusTyreTe
 const TIRE_KEYS = [].concat(TIRES.map((t) => 'p' + t[0]), TIRES.map((t) => 't' + t[0]));
 const OWN_UNITS = { i: I.VEH, f: 'statusNewCurrentUnitsStatusExt' };
 const PAGE = {
-    overview: ['speed', 'oil', 'fuel', 'odo', 'avg'], power: ['rpm', 'torque'],
+    overview: ['speed', 'oil', 'range', 'odo', 'avg'], power: ['rpm', 'torque'],
     data: ['speed', 'rpm', 'torque', 'oil', 'coolant', 'outside', 'gLong', 'gLat', 'fuel', 'range', 'odo', 'avg', 'time'].concat(TIRE_KEYS),
 };
 const GEARS = {

@@ -11,7 +11,7 @@ For BMWs with **iDrive 7 or iDrive 8**, installed from the [MGU Store](https://g
 
 ## What it shows
 
-- **Overview**: your car's model and transmission, speed, gear, oil temperature, fuel, average MPG and miles.
+- **Overview**: your car's model and transmission, speed, gear, oil temperature, average MPG with a bar, range and miles.
 - **Power**: big horsepower and torque dials, a boost gauge and the gear, with a mark at the highest reading of the drive.
 - **Data**: everything on one page. Engine, temperatures, fuel, battery, all four tires and a live g-force circle.
 

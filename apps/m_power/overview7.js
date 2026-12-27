@@ -4,7 +4,7 @@
  * beside BMW's back arrow, everything there is to read is on the right, in two columns that share their rows.
  */
 const { backdrop, demoTag } = require('./backdrop');
-const { texts, reading, fuelBar, title, flush, car } = require('./overview');
+const { texts, reading, mpgBar, title, flush, car } = require('./overview');
 
 const H = 636;                      // the page's height it is laid out for; a lower one gets all of it smaller
 const A = -976, B = -500;           // the two columns, from the screen's right side
@@ -26,13 +26,13 @@ function compact(p, t, d, L, pics, fx) {
     flush(r, 'M POWER', A, 116, 32, t.text, { font: 'bold', spacing: 3 });
     if (d.demo) demoTag(r, t, B - 60, 116, 30, 'right');
     title(r, t, A, 186, 52, s, 60);
-    reading(r, t, B, 116, 'FUEL REMAINING', s.fuel, s.u.fuel, 72, 70);
-    fuelBar(r, t, B, 203, 434, 8, s);
+    reading(r, t, B, 116, s.u.avg, s.avg, '', 72, 70);
+    mpgBar(r, t, B, 203, 434, 8, s);
 
     reading(r, t, A, 312, 'VEHICLE SPEED', s.speed, s.u.speed, 104, 92);
     reading(r, t, B, 312, 'GEAR', s.gear, '', 104, 92);
     reading(r, t, A, 490, 'ENGINE OIL', s.oil, s.u.oil, 72, 70);
-    reading(r, t, B, 490, s.u.avg, s.avg, '', 72, 70);
+    reading(r, t, B, 490, 'ESTIMATED RANGE', s.range, s.u.way, 72, 70);
 }
 
 /** The headlights alone, where they are on the page: while the rest is still dark. */

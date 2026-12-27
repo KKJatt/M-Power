@@ -5,7 +5,7 @@
 - **Seat color** (Settings): Black, Silverstone, Ivory White, Fiona Red, Kyalami Orange, Tartufo, Yas Marina Blue or Fjord Blue. These are the leathers BMW has offered for this M3 and M4. The shades on screen are matched by eye. "Same as the theme" is how it was before: orange with Kyalami, red with the rest.
 - **Headlight color** (Settings): eight ready colors, or any color at all with three bars (color, white, brightness). The lights that come on when the app opens have it too.
 - Both show the car as you pick, by touch or with the controller. Your badge, the BMW emblem and the paint never change color, and Night dims it all.
-- **Average MPG** is on Overview in place of the range. It is the car's own trip average, not something M Power works out.
+- **Average MPG** is on Overview with a bar (0 to 40), where the fuel in gallons was; the gallons are on the Data page. It is the car's own trip average, not something M Power works out.
 
 ## Version 1.2.0: what changed
 
@@ -21,7 +21,7 @@
 - The left seat has your real badge, from your own photo, in place of the scrambled letters. The car's edges along the roof, pillars and mirrors are smooth.
 - The stitching, glows, red underlines, slanted panels, dial rings and needle stubs are gone, on every page and in every theme.
 - M Blue is the same black and graphite as Fiona, with blue only on gauges, bars and the selected tab.
-- Overview's two sides share their rows, and the miles are under the car's name. Average MPG is where the range was; the range is on the Data page. Power's dials are about 20% bigger. Settings and the Check page have the same flat style.
+- Overview's two sides share their rows, and the miles are under the car's name. Power's dials are about 20% bigger. Settings and the Check page have the same flat style.
 
 ## Values that still rest on something unconfirmed
 
@@ -55,7 +55,7 @@ M Power is built and passes every test I could run without a car, on iDrive 8 an
 - Full screen is left out there, as you asked
 
 **Tests**
-- iDrive 8: 394 checks passed. iDrive 7: 370 passed. Both were run on the old software version BMW's screen uses (Node 8) and on a current one.
+- iDrive 8: 393 checks passed. iDrive 7: 369 passed. Both were run on the old software version BMW's screen uses (Node 8) and on a current one.
 - The first 31-minute endurance run for 1.3.0 failed on both screens: sliding the headlight color bars slowly used up memory. That is fixed, a test now watches for it, and the run is going again (1.2.0 passed it).
 - The Store's own tools built M Power and installed it on their fake iDrive 7 and fake iDrive 8.
 - Version 1.0.0 only: 38 iDrive 8 pictures were identical to the version marked `id8-ready`, so the iDrive 7 work changed nothing there. One Settings picture first came out different. The cause was how I had taken the reference picture (the list was scrolled differently), so I made the references again from `id8-ready` itself and all 38 matched.
@@ -86,7 +86,7 @@ That is best done in the car: turn on **Demo** in Settings and it plays a made-u
 
 **Readings**
 - Fuel shows in gallons. BMW's unit for this signal isn't confirmed anywhere, so I took it as liters. **Check this against your gauge first.**
-- The fuel bar uses the G80's real 15.6-gallon tank. Cars whose tank size I couldn't confirm show gallons without a bar.
+- The MPG bar on Overview runs from 0 to 40 mpg (0 to 25 L/100 km). Those ends are my choice.
 - Speed, gear, torque and boost turn to "--" after 1.5 seconds without a new value, oil after 6, and fuel, range and miles after 35.
 - Boost can go below zero at idle. The number shows it and the scale stays empty.
 - Your horsepower and torque dials end at 600, which leaves room for a tune. Boost ends at 30 psi. An unknown car gets 800 and 800, and so does the torque of a car with no confirmed figure.
@@ -123,7 +123,7 @@ The complete list is in DECISIONS.md.
 - Signing in to GitHub from the Store, and the install itself. I used the Store's own tools with its fake iDrive 7 and iDrive 8, not a real head unit.
 - iDrive 7 in any real car
 
-## 6. Installing it in your M3 from KKJatt/m-power
+## 6. Installing it in your M3 from KKJatt/M-Power
 
 The project is already in the repository, so there is nothing to upload. The Store has to be in your car first. If it isn't, install it from https://github.com/robertnisipeanu/mgu-store.
 
@@ -136,7 +136,7 @@ The project is already in the repository, so there is nothing to upload. The Sto
 
 4. Open the **Store**, then **Settings**, **Accounts**, **Sign in with GitHub**.
 5. Scan the code with your phone, type in the code the car shows, and sign in as **jsktut**.
-6. Go to **Sources**, **Add source**, and type `KKJatt/m-power`.
+6. Go to **Sources**, **Add source**, and type `KKJatt/M-Power`.
 7. Choose **Branch**, then **main**.
 8. Go to the **Store** page, open **M Power** and press **Install**. The car builds it, so give it a few minutes.
 9. Go to **Settings**, **Restart head unit**. On iDrive 8 the app appears after the restart.
