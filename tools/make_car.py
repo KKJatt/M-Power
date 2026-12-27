@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""make_car.py - cuts the car out of its green picture and makes the pictures the app shows.
+
+    python3 tools/make_car.py [picture.png]      (default art/car-source.png; needs Pillow, numpy, scipy)
+
+To use another car: put its picture on a plain green (0,255,0) background, front view, in place of
+art/car-source.png, run this, and build again. Headlights that are lit in purple are found by themselves for the
+light-up when the app opens; a car without them simply has no light-up.
+
+Writes apps/m_power/car8.png, car8full.png and car7.png (the car at the sizes drawn), lights8.png and lights7.png."""
+import os, sys
+import numpy as np
+from PIL import Image, ImageFilter
+from scipy import ndimage as ni
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP = os.path.join(ROOT, 'apps', 'm_power')
+WIDTH = {'8': 864, '8full': 1124, '7': 760}     # as wide as they are drawn: iDrive 8, its full screen, iDrive 7
+
+src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'art', 'car-source.png')
+a = np.asarray(Image.open(src).convert('RGB')).astype(np.float64)
+bg = np.median(np.concatenate([a[:12].reshape(-1, 3), a[-12:].reshape(-1, 3)]), axis=0)
+R, G, B = a[..., 0], a[..., 1], a[..., 2]
+full = bg[1] - max(bg[0], bg[2])
+excess = G - np.maximum(R, B)                       # how much more green than anything else
+t = np.clip(excess / full, 0, 1)                    # share of the background in a pixel
+
+# the background: strongly green areas that reach the picture's edge, and holes in the outline (mirror stalks)
+strong = t > 0.55
+lab, n = ni.label(strong)
+edge = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
+sizes = ni.sum(strong, lab, range(1, n + 1))
+keep = [i for i in range(1, n + 1) if i in edge or sizes[i - 1] > 12]
+outside = np.isin(lab, keep)
+near = ni.binary_dilation(outside, iterations=5)    # only here a pixel can be part car, part background
+alpha = np.where(outside, 0, np.where(near, 1 - t, 1.0))
+alpha = np.where(alpha < 0.06, 0, alpha)
+alpha = np.where(alpha > 0.94, 1, alpha)
+
+# take the background's share out of the edge pixels, then any green left (its reflection on paint and glass)
+with np.errstate(divide='ignore', invalid='ignore'):
+    f = np.where(alpha[..., None] > 0, (a - (1 - alpha[..., None]) * bg) / np.maximum(alpha[..., None], 1e-3), 0)
+f = np.clip(f, 0, 255)
+f[..., 1] = np.minimum(f[..., 1], (f[..., 0] + f[..., 2]) / 2 * 1.0 + 0.0 * f[..., 1]) * (f[..., 1] > (f[..., 0] + f[..., 2]) / 2) \
+    + f[..., 1] * (f[..., 1] <= (f[..., 0] + f[..., 2]) / 2)
+# edge pixels take the colour of the solid car beside them, so no bright or dark fringe is left
+solid = ni.binary_erosion(alpha >= 1, iterations=1)
+idx = ni.distance_transform_edt(~solid, return_distances=False, return_indices=True)
+soft = (alpha < 1)
+f[soft] = f[idx[0], idx[1]][soft]
+# the outline's last two pixels are speckled in the picture: evened out along the edge
+rim = ni.binary_dilation(alpha <= 0, iterations=3) & (alpha > 0)
+wgt = ni.gaussian_filter((alpha > 0).astype(float), 1.6)
+for k in range(3):
+    f[..., k] = np.where(rim, ni.gaussian_filter(np.where(alpha > 0, f[..., k], 0), 1.6) / np.maximum(wgt, 1e-3), f[..., k])
+
+ys, xs = np.where(alpha > 0)
+x0, x1, y0, y1 = xs.min() - 2, xs.max() + 3, ys.min() - 2, ys.max() + 3
+rgba = np.dstack([f, alpha * 255])[y0:y1, x0:x1]
+car = Image.fromarray(np.round(rgba).astype(np.uint8), 'RGBA')
+print('car', car.size, 'background', bg, 'pieces', len(keep))
+
+
+def scaled(im, w):
+    """resized with the alpha taken into account (no dark edge)"""
+    if im.width == w:
+        return im
+    p = np.asarray(im).astype(np.float64)
+    p[..., :3] *= p[..., 3:] / 255
+    h = round(im.height * w / im.width)
+    ch = [Image.fromarray(p[..., i].astype(np.float32), 'F').resize((w, h), Image.LANCZOS) for i in range(4)]
+    q = np.dstack([np.asarray(c) for c in ch])
+    q[..., :3] /= np.maximum(q[..., 3:], 1) / 255
+    return Image.fromarray(np.clip(np.round(q), 0, 255).astype(np.uint8), 'RGBA')
+
+
+# the purple headlights: lit pixels, and a soft glow round them
+c = np.asarray(car).astype(np.float64)
+seed = (np.minimum(c[..., 0], c[..., 2]) - c[..., 1] > 40) & (c[..., 2] > 110) & (c[..., 3] > 250)
+seed = ni.binary_closing(seed, iterations=3)
+lab2, m = ni.label(seed)
+big = [i + 1 for i, q in enumerate(ni.sum(seed, lab2, range(1, m + 1))) if q > 250]     # the lit tubes, not stray pixels
+tube = np.isin(lab2, big) & (c[..., 2] > 90)
+soften = lambda r: np.asarray(Image.fromarray((tube * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r))).astype(np.float64) / 255
+core = soften(0.8)
+la = np.clip(np.maximum(core, soften(7) * 0.9 + soften(26) * 1.5), 0, 1)
+col = c[..., :3] * core[..., None] + np.array([150, 60, 255.0]) * (1 - core[..., None])
+lights = Image.fromarray(np.round(np.dstack([col, la * 255])).astype(np.uint8), 'RGBA')
+
+for k, w in WIDTH.items():
+    im = scaled(car, w)
+    if w > car.width:                               # larger than the picture: its edges a little crisper again
+        im = im.filter(ImageFilter.UnsharpMask(radius=1.6, percent=60, threshold=0))
+    im.save(os.path.join(APP, 'car%s.png' % k), optimize=True)
+    print('car' + k, im.size, os.path.getsize(os.path.join(APP, 'car%s.png' % k)) // 1024, 'KiB')
+    if k != '8full':                                # the lights at half size: they are soft, and only shown for a moment
+        scaled(lights, w // 2).save(os.path.join(APP, 'lights%s.png' % k), optimize=True)
