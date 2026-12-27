@@ -143,9 +143,9 @@ mgu.run({
                         NEEDLES.forEach((n) => { shown[n] = Math.max(f * d.dials[n], needles[n] || 0); });
                     }
                 }
-                if (animated() && shown.hp !== null && !sweepT) high = ease((shown.hp / d.dials.hp - 0.62) / 0.3);
+                if (animated() && needles.hp !== null) high = ease((needles.hp / d.dials.hp - 0.62) / 0.3);
                 const s = pow.texts(d), pk = feed.peaks();
-                key = [s.hp, s.torque, s.boost, s.gear].concat(NEEDLES.map((n) => (shown[n] === null ? '-' : (shown[n] / d.dials[n]).toFixed(4))), NEEDLES.map((n) => (pk[n] === null ? '-' : (pk[n] / d.dials[n]).toFixed(4)))).join();
+                key = [s.hp, s.torque, s.boost, s.gear, high.toFixed(3)].concat(NEEDLES.map((n) => (shown[n] === null ? '-' : (shown[n] / d.dials[n]).toFixed(4))), NEEDLES.map((n) => (pk[n] === null ? '-' : (pk[n] / d.dials[n]).toFixed(4)))).join();
             } else key = JSON.stringify(over.texts(d));
             const all = [page, t.name, key, d.demo, d.dials.hp, d.dials.torque, d.dials.tank, veil.toFixed(3), lights.toFixed(3), gpu, display.place && display.place.h, display.whole].join('|');
             // nothing new: nothing is drawn (a frame now and then without the renderer, whose picture the HMI may drop)

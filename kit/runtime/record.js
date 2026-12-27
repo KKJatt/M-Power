@@ -429,7 +429,7 @@ function play(words, real) {
             i += k * 8; break;
         }
         case OP.LAYER: { const L = layerById.get(u[i]); if (L) cv.blit(softLayer(L), f[i + 1], f[i + 2]); i += 3; break; }
-        case OP.IMAGE: { const im = imageById.get(u[i + 5]); if (im && im.data && cv.drawImage) cv.drawImage(im.data, im.w, im.h, f[i], f[i + 1], f[i + 2], f[i + 3]); i += 6; break; }
+        case OP.IMAGE: { const im = imageById.get(u[i + 5]); if (im && im.data && cv.drawImage) cv.drawImage(im.data, im.w, im.h, f[i], f[i + 1], f[i + 2], f[i + 3], alpha); i += 6; break; }
         case OP.CLIP: clip = [f[i], f[i + 1], f[i + 2], f[i + 3]]; i += 4; break;     // (software path: ignored)
         case OP.NOCLIP: clip = null; break;
         case OP.ALPHA: alpha = f[i]; i += 1; break;

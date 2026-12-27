@@ -6,6 +6,8 @@
   "vendor": "jsktut",
   "loggingId": "MPWR",
   "mguHmi": ["ID7", "ID8"],
+  "requires": { "mgu-render": "0.8.0" },
+  "needs": ["renderer"],
   "screens": [
     { "name": "MAIN", "kind": "canvas", "title": "M Power", "buttons": [["BTN_SETTINGS", "Settings"]] }
   ],

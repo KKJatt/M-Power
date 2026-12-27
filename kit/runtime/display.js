@@ -1063,7 +1063,7 @@ class Display {
         }
         if (HMI.status.h) c.clip(this.headEnd, 0, W - this.headEnd, HMI.status.h).clear(0).noclip();
         // the app fading in (0 .. 1: how much is still dark)
-        if (this.veil > 0 && !this.sheet) c.fillRect(0, by - 1, W, bh + 1, G.withAlpha(t.bg1 || t.bg, this.veil));
+        if (this.veil > 0 && !this.sheet) { c.fillRect(0, by - 1, W, bh + 1, G.withAlpha(t.bg1 || t.bg, this.veil)); if (t.stitch) c.fillRect(0, by - 9, W, 5, G.withAlpha(t.bg1 || t.bg, this.veil)); }
         if (hx > 0) c.clip(0, 0, hx, HMI.colEnd - pl.y).clear(0).noclip();
         r.xf(1, 0, 0).append(c).xf();
     }
