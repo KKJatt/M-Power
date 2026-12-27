@@ -46,12 +46,11 @@ function checkSheet(feed, info) {
         rows.push(['Outside air pressure', b.air === null ? '--' : 'yes', b.air === null ? '--' : String(b.air) + ' kPa', b.air === null ? '--' : (b.air * 0.1450377).toFixed(1) + ' psi', age(b.airT ? now - b.airT : null), '']);
         feed.gears().list.forEach((g) => rows.push(['Gear: ' + g.name, g.answers, g.raw, g.means + (g.used ? '  (used)' : ''), age(g.age), g.rate.toFixed(1)]));
         const H = 40, y1 = top + 36;
-        most = Math.max(0, rows.length * H - (bottom - y1));
+        most = Math.max(0, rows.length - Math.floor((bottom - y1) / H)) * H;
         y0 = Math.max(0, Math.min(most, y0));
+        const from = Math.round(y0 / H) * H;                 // whole rows only: nothing is cut off at the edges
         rows.forEach((c, i) => {
-            const y = y1 + i * H - y0;
-            if (y < y1 - H + 4 || y + H > bottom + H) return;
-            // (the software picture knows no clipping: a row half over the edge is left out)
+            const y = y1 + i * H - from;
             if (y < y1 - 1 || y + H > bottom + 1) return;
             if (i % 2 === 0) r.roundRect(LEFT, y, RIGHT - LEFT, H - 3, 8, withAlpha(ink(t), 0.045));
             c.forEach((v, k) => {

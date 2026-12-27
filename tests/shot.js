@@ -15,7 +15,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** One running app: { hu, car, frame(), tap(x, y) in the page's pixels, close() } */
 async function open(job) {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mp-')), stream = path.join(tmp, 'stream');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mp-')), stream = job.stream || path.join(tmp, 'stream');
     process.env.MGU_RENDERD_FILE = stream;
     process.env.MGU_RENDERD_SCREEN = job.hmi === 7 ? '1920x720' : '2880x960';
     Object.keys(require.cache).forEach((k) => { if (k.indexOf(APP) === 0 || /hu-stub/.test(k)) delete require.cache[k]; });
@@ -77,6 +77,7 @@ async function open(job) {
 
 async function shot(out, job) {
     const a = await open(job);
+    if (job.early) { await wait(job.early); a.shoot(out); a.close(); return; }
     await wait(500);
     if (job.page) { a.hu.display.onTab(job.page); await wait(500); }
     if (job.car) { a.car.set(job.car); await wait(450); }

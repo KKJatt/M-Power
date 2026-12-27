@@ -63,8 +63,9 @@ class Canvas {
     }
 
     /** Draw an opaque RGBA image (sw x sh bytes) scaled into x, y, w, h, nearest pixel. */
-    drawImage(src, sw, sh, x, y, w, h) {
-        // src: premultiplied RGBA, drawn over what is there, bilinear
+    drawImage(src, sw, sh, x, y, w, h, alpha) {
+        // src: premultiplied RGBA, drawn over what is there, bilinear; alpha: 0..1, how much of it
+        const part = alpha === undefined ? 1 : alpha;
         const x0 = Math.max(0, Math.round(x)), y0 = Math.max(0, Math.round(y));
         const x1 = Math.min(this.w, Math.round(x + w)), y1 = Math.min(this.h, Math.round(y + h));
         if (x1 <= x0 || y1 <= y0) return this;
@@ -75,7 +76,7 @@ class Canvas {
             for (let px = x0; px < x1; px++, di += 4) {
                 const u = Math.max(0, Math.min(sw - 1, (px - x + 0.5) * fx - 0.5)), u0 = u | 0, u1 = Math.min(sw - 1, u0 + 1), fu = u - u0;
                 const a = (v0 * sw + u0) * 4, b = (v0 * sw + u1) * 4, c = (v1 * sw + u0) * 4, e = (v1 * sw + u1) * 4;
-                const wa = (1 - fu) * (1 - fv), wb = fu * (1 - fv), wc = (1 - fu) * fv, we = fu * fv;
+                const wa = (1 - fu) * (1 - fv) * part, wb = fu * (1 - fv) * part, wc = (1 - fu) * fv * part, we = fu * fv * part;
                 const al = src[a + 3] * wa + src[b + 3] * wb + src[c + 3] * wc + src[e + 3] * we;
                 if (al <= 0) continue;
                 const k = 1 - al / 255;
@@ -632,7 +633,7 @@ class ScaledCanvas {
     polyline(pts, width, c) { this.canvas.polyline(this._pts(pts), width * this.k, c); return this; }
     stroke(pts, width, c) { this.canvas.stroke(this._pts(pts), width * this.k, c); return this; }
     fillUnder(pts, baseY, c) { this.canvas.fillUnder(this._pts(pts), baseY * this.k, c); return this; }
-    drawImage(src, sw, sh, x, y, w, h) { const k = this.k; this.canvas.drawImage(src, sw, sh, x * k, y * k, w * k, h * k); return this; }
+    drawImage(src, sw, sh, x, y, w, h, alpha) { const k = this.k; this.canvas.drawImage(src, sw, sh, x * k, y * k, w * k, h * k, alpha); return this; }
     blit(src, x, y) { return this.drawImage(src.d, src.w, src.h, x, y, src.w, src.h); }
     text(str, x, y, size, c, opts) {
         const k = this.k, o = opts && opts.spacing ? Object.assign({}, opts, { spacing: opts.spacing * k }) : opts;
