@@ -24,6 +24,12 @@ https://turnermotorsport.com/t-BMW-Chassis-Codes
 **Kyalami Orange** (the seats' name): https://www.edmunds.com/bmw/m3/2024/features-specs and
 https://www.bmw-m.com/en/topics/magazine-article-pool/bmw-m3-m4-seats.html
 
+**Seat colors** (BMW's Merino leathers for the G80 M3 and G82 M4; BMW's own pages could not be opened from where this was
+built, so these were read as quoted by a web search)
+- Black, Silverstone, Kyalami Orange, Yas Marina Blue: https://www.bmw-m.com/en/topics/magazine-article-pool/bmw-m3-m4-seats.html
+- Ivory White, Fiona Red, Fjord Blue, Tartufo (BMW Individual): https://www.bmwblog.com/2020/09/23/g80-m3-g82-m4-bmw-individual
+- All eight for the 2025 M3: https://www.bmwblog.com/2024/07/13/2025-bmw-m3-build-your-own-model/
+
 **Signals**: the names and scales in the owner's instructions, read with the kit's `car.js` and `signals.js`.
 The Data page's g forces, tires, average, driving time and outside temperature: names and scales as in idrive7-apps (MIT).
 The g forces are BMW's own scale, raw x 0.002 - 65 in m/s2, with nothing taken off.

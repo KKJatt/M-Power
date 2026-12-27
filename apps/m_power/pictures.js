@@ -58,12 +58,22 @@ function softLight(size, rgb, power) {
     return out;
 }
 
-/** One pixel of Fiona Red leather (red well over green and blue alike, so the purple headlights are left alone) in another colour, as light as it was. */
+/**
+ * One pixel of Fiona Red leather (red well over green and blue alike) in another colour, as light and shaded as it was.
+ * c: colors.js SEATS { rgb, lift }. Leather at the edge of something else, or in deep shade, takes part of it.
+ */
 function reseat(d, i, c) {
     const r = d[i], g = d[i + 1], b = d[i + 2], over = r - Math.max(g, b);
-    if (over < 14 || b > r * 0.6) return;
-    const w = Math.min(1, (over - 14) / 14), v = Math.min(1, r * 1.12 / 255) * 255 / c[0];
-    d[i] = r + (Math.min(255, c[0] * v) - r) * w; d[i + 1] = g + (Math.max(g, c[1] * v) - g) * w; d[i + 2] = b + (Math.min(b, c[2] * v) - b) * w;
+    if (over < 4 || b > r * 0.75) return;
+    const w = Math.min(1, (over - 3) / 5, over / r / 0.35), v = r * c.lift / Math.max(c.rgb[0], c.rgb[1], c.rgb[2]);
+    for (let k = 0; k < 3; k++) d[i + k] += (Math.min(255, c.rgb[k] * v) - d[i + k]) * w;
+}
+
+/** One pixel of purple headlight (red or blue over green) in the colour c [r, g, b]; its white core stays light. */
+function relight(d, i, c) {
+    const g = d[i + 1], e = Math.max(d[i], d[i + 2]) - g, w = Math.min(1, (e - 4) / 10);
+    if (w <= 0) return;
+    for (let k = 0; k < 3; k++) d[i + k] += (g * (c[k] + 255) / 510 + e * c[k] / 255 - d[i + k]) * w;
 }
 
 /** Is pixel n of a picture w wide in this box [x, y, width, height]: the seat's badge, whose red stripe is not leather. */
@@ -76,9 +86,11 @@ function inside(b, n, w) {
 const FILE = { car8: 'car8', full8: 'car8full', car7: 'car7' };       // (BADGE has them by the file's name)
 const ID = { car8: 1, lights8: 2, full8: 3, car7: 4, lights7: 5, light: 6 };
 const LIGHT = 160;
+// in parts of the car picture's width and height: the cabin, and the lamps (x, y, width, height)
+const CABIN = [0.2, 0.05, 0.6, 0.3], LAMPS = [[0.035, 0.41, 0.25, 0.18], [0.715, 0.41, 0.25, 0.18]];
 
 class Pictures {
-    constructor(setImage, log) { this.set = setImage; this.log = log; this.has = {}; this.lit = ''; this.src = {}; this.tinted = ''; }
+    constructor(setImage, log) { this.set = setImage; this.log = log; this.has = {}; this.lit = ''; this.src = {}; this.tinted = {}; }
     /** Loads the pictures of this iDrive (8 or 7) once, full screen's when it is first used; a missing one is left out. */
     load(id8, full) {
         const want = id8 ? Object.assign({ car8: 'car8.png', lights8: 'lights8.png' }, full ? { full8: 'car8full.png' } : null) : { car7: 'car7.png', lights7: 'lights7.png' };
@@ -87,25 +99,32 @@ class Pictures {
             this.has[k] = null;
             try {
                 const p = readPng(fs.readFileSync(path.join(__dirname, want[k])));
-                this.src[k] = p; this.tinted = null;
+                this.src[k] = p; this.tinted[k] = null;
                 this.has[k] = { id: ID[k], w: p.w, h: p.h };
             } catch (e) { this.log.warn('picture ' + want[k] + ': ' + (e && e.message || e)); }
         });
     }
-    /** The car's pictures in the theme's light (t.bright: how much of it they keep) and with its seats (t.seats: their colour, else as they are). */
-    tint(t) {
-        const f = t.bright || 1, seats = t.seats || null, key = f + (seats ? seats.join() : '');
-        if (key === this.tinted) return;
-        this.tinted = key;
-        Object.keys(this.src).forEach((k) => {
+    /**
+     * The pictures in the theme's light (t.bright: how much of it they keep), with the seats and headlights chosen
+     * (look: colors.js; null: as they are). only: these pictures and no others, for a page that shows one.
+     */
+    tint(t, look, only) {
+        const f = t.bright || 1, seats = look && look.seats, lights = look && look.lights, key = [f, seats ? seats.rgb : '', lights || ''].join('|');
+        (only || Object.keys(this.src)).forEach((k) => {
             const p = this.src[k], b = BADGE[FILE[k]];
+            if (!p || this.tinted[k] === key) return;
+            this.tinted[k] = key;
             let d = p.data;
-            if (f !== 1 || seats) {
-                d = new Uint8Array(p.data);
-                for (let i = 0; i < d.length; i += 4) {
-                    if (seats && !inside(b, i >> 2, p.w)) reseat(d, i, seats);
-                    if (f !== 1) { d[i] *= f; d[i + 1] *= f; d[i + 2] *= f; }
-                }
+            if (f !== 1 || seats || lights) {
+                d = new Uint8ClampedArray(p.data);
+                const each = (q, fn) => {
+                    const x0 = Math.round(q[0] * p.w), x1 = Math.round((q[0] + q[2]) * p.w), y1 = Math.round((q[1] + q[3]) * p.h);
+                    for (let y = Math.round(q[1] * p.h); y < y1; y++) for (let x = x0, i = (y * p.w + x0) * 4; x < x1; x++, i += 4) if (d[i + 3]) fn(i);
+                };
+                if (seats && FILE[k]) each(CABIN, (i) => { if (!inside(b, i >> 2, p.w)) reseat(d, i, seats); });
+                if (lights) (FILE[k] ? LAMPS : [[0, 0, 1, 1]]).forEach((q) => each(q, (i) => relight(d, i, lights)));
+                if (f !== 1) for (let i = 0; i < d.length; i += 4) { d[i] *= f; d[i + 1] *= f; d[i + 2] *= f; }
+                d = new Uint8Array(d.buffer);
             }
             this.set(ID[k], p.w, p.h, d);
         });

@@ -325,8 +325,8 @@ test('demo', async () => {
 });
 
 test('the seat badge keeps its colours', async () => {
-    const { Pictures } = require(path.join(APP, 'pictures')), BOX = require(path.join(APP, 'badge')), { theme } = require(path.join(APP, 'kit', 'themes'));
-    const draw = (id) => { const out = {}, p = new Pictures((i, w, h, d) => { out[i] = { w, h, d }; }, log); p.load(HMI === 8, true); p.tint(theme(id)); return out; };
+    const { look } = require(path.join(APP, 'colors')), { Pictures } = require(path.join(APP, 'pictures')), BOX = require(path.join(APP, 'badge')), { theme } = require(path.join(APP, 'kit', 'themes'));
+    const draw = (id) => { const out = {}, p = new Pictures((i, w, h, d) => { out[i] = { w, h, d }; }, log); p.load(HMI === 8, true); p.tint(theme(id), look({ get: () => 'theme' }, theme(id))); return out; };
     const plain = draw('fiona'), orange = draw('kyalami'), night = draw('night');
     (HMI === 8 ? [[1, 'car8'], [3, 'car8full']] : [[4, 'car7']]).forEach(([id, file]) => {
         const a = plain[id], b = orange[id], c = night[id], [x, y, w, h] = BOX[file];
@@ -343,6 +343,63 @@ test('the seat badge keeps its colours', async () => {
         ok(red >= 4 && blue >= 8, file + ': its red and blue are there ' + red + ' ' + blue);
         ok(badge === 0 && seats > 500, file + ': Kyalami colours the seats only ' + badge + ' ' + seats); ok(lit === 0, file + ': Night dims it with the car ' + lit);
     });
+});
+
+test('seat and headlight colours change nothing else', async () => {
+    const { Pictures } = require(path.join(APP, 'pictures')), { SEATS } = require(path.join(APP, 'colors')), BOX = require(path.join(APP, 'badge')), { theme } = require(path.join(APP, 'kit', 'themes'));
+    const p = new Pictures((i, w, h, d) => { out[i] = { w, h, d }; }, log); let out = {}; p.load(HMI === 8, true);
+    const draw = (look) => { out = {}; p.tint(theme('fiona'), look); return out; };
+    const cars = HMI === 8 ? [1, 3] : [4], tubes = HMI === 8 ? 2 : 5, plain = draw(null), parts = (id, now) => {
+        const a = plain[id], b = now[id].d, q = BOX[{ 1: 'car8', 3: 'car8full', 4: 'car7' }[id]], n = { cabin: 0, lamps: 0, badge: 0, rest: 0 };
+        for (let i = 0; i < b.length; i += 4) if (a.d[i] !== b[i] || a.d[i + 1] !== b[i + 1] || a.d[i + 2] !== b[i + 2]) { const px = i / 4 % a.w, py = Math.floor(i / 4 / a.w), x = px / a.w, y = py / a.h; n[px >= q[0] && px < q[0] + q[2] && py >= q[1] && py < q[1] + q[3] ? 'badge' : y < 0.35 && x > 0.2 && x < 0.8 ? 'cabin' : y > 0.4 && y < 0.6 && (x < 0.29 || x > 0.71) ? 'lamps' : 'rest']++; }
+        return n;
+    };
+    Object.keys(SEATS).filter((k) => k !== 'fiona').forEach((k) => {
+        const now = draw({ seats: SEATS[k], lights: null });
+        cars.forEach((id) => { const n = parts(id, now); ok(n.cabin > 500 && !n.lamps && !n.badge && !n.rest, k + ' seats only ' + JSON.stringify(n)); });
+    });
+    [[255, 255, 255], [255, 30, 30], [30, 255, 60]].forEach((c) => {
+        const now = draw({ seats: null, lights: c }), top = [0, 0, 0], k = c.indexOf(255); let odd = 0;
+        cars.forEach((id) => { const n = parts(id, now); ok(n.lamps > 3000 && !n.cabin && !n.badge && !n.rest, c + ' lamps only ' + JSON.stringify(n)); });
+        const d = now[tubes].d; for (let i = 0; i < d.length; i += 4) { for (let j = 0; j < 3; j++) { top[j] = Math.max(top[j], d[i + j]); if (d[i + j] > d[i + 3] + 1) odd++; } }
+        ok(top[k] > 200 && !odd, c + ' the intro\'s headlights too ' + top + ' ' + odd);
+    });
+    ok(plain[cars[0]].d.length && Object.keys(draw(null)).length === (HMI === 8 ? 3 : 2) && Object.keys(draw(null)).length === 0, 'back as in the photo, and nothing sent twice');
+});
+
+// a tap on a sheet, in the sheet's own places
+const poke = async (a, x, y) => { a.hu.display._touch(1, x, y); a.hu.display._touch(3, x, y); await wait(40); };
+
+test('the seat colour page', async () => {
+    const a = await app({}), set = a.hu.settings; await until(() => a.said.last.length > 5, 2500, 'drawn');
+    ok(set.get('seats') === 'theme' && set.get('lights') === 'purple', 'as in the photo until chosen');
+    a.settings(); await wait(100); await a.pick('Seat color'); await wait(150);
+    const sh = a.hu.display.sheet, names = set.item('seats').options;
+    ok(a.said.now.includes('Kyalami') && a.said.now.includes('Silverstone') && a.hu.display.sheetTargets.length === 1 + names.length, 'every leather is there');
+    const q = a.hu.display.sheetTargets[1 + names.findIndex((n) => n[0] === 'yas')]; await poke(a, q.x + q.w / 2, q.y + q.h / 2); await wait(80);
+    ok(set.get('seats') === 'yas' && sh.child, 'a tap picks it and the page stays');
+    sh.move(-1); await sh.press(); await wait(50); ok(set.get('seats') === 'tartufo', 'the controller too: ' + set.get('seats'));
+    for (let i = 0; i < 12; i++) sh.move(1); ok(sh.end(), 'down to the tabs'); for (let i = 0; i < 12; i++) sh.move(-1); ok(sh.top(), 'up to Back');
+    await sh.press(); await wait(50); ok(!sh.child && sh.rows().find((r) => r.label === 'Seat color').value === 'Tartufo', 'Back, and its name in the list'); a.close();
+});
+
+test('the headlight colour page', async () => {
+    const a = await app({}), set = a.hu.settings, D = a.hu.display; let saves = 0; await until(() => a.said.last.length > 5, 2500, 'drawn'); set.onChange((k) => { if (k === 'lights') saves++; });
+    a.settings(); await wait(100); await a.pick('Headlight color'); await wait(150);
+    const sh = D.sheet; let q = D.sheetTargets[2]; await poke(a, q.x + q.w / 2, q.y + 40); await wait(80); ok(set.get('lights') === '#ffffff', 'white in one tap');
+    q = D.sheetTargets[5]; await poke(a, q.x + q.w / 2, q.y + 40); await wait(80); ok(set.get('lights') === '#ff1e1e' && saves === 2, 'red');
+    // a finger along the colour bar: the whole gesture is the bar's, saved once when it lets go
+    const y = 46 + 212 + 18; D._touch(1, 800, y); for (let x = 800; x <= 1200; x += 20) { D._touch(2, x, y + (x - 800) / 3); await wait(5); } ok(saves === 2, 'not saved while moving'); D._touch(3, 1200, y); await wait(60);
+    const c = set.get('lights'); ok(/^#[0-9a-f]{6}$/.test(c) && saves === 3 && sh.child, 'any colour ' + c); ok(a.said.now.some((x) => x.indexOf('R ' + parseInt(c.substr(1, 2), 16) + ' ') === 0), 'its red, green and blue are written');
+    D._touch(1, 1000, y + 88); D._touch(3, 5000, y + 88); await wait(50); ok(/^#(ffffff|fefefe)$/.test(set.get('lights')), 'past the end is the end: white ' + set.get('lights'));
+    D._touch(1, 900, y); D._touch(3, 900, y); await wait(50); ok(parseInt(set.get('lights').substr(5, 2), 16) < 40 && set.get('lights') !== '#ffffff', 'a colour picked on white shows ' + set.get('lights'));
+    D._touch(1, 1000, y + 176); D._touch(3, 0, y + 176); await wait(50); ok(set.get('lights') === '#000000', 'brightness down to nothing');
+    q = D.sheetTargets[1]; await poke(a, q.x + q.w / 2, q.y + 40); await wait(60); ok(set.get('lights') === 'purple', 'and back to the photo\'s purple');
+    // the controller: press on a bar, turn, press again
+    for (let i = 0; i < 8; i++) sh.move(1); await sh.press(); saves = 0; for (let i = 0; i < 5; i++) sh.move(2); ok(!sh.end() && saves === 0, 'the knob turns the bar'); await sh.press(); await wait(50);
+    ok(saves === 1 && set.get('lights') !== 'purple', 'saved ' + set.get('lights')); await sh.press(); sh.move(1); await sh.back(); ok(sh.child, 'back leaves the bar first'); await sh.back(); await wait(30);
+    ok(!sh.child && sh.rows().find((r) => r.label === 'Headlight color').value === 'Custom', 'then the page'); a.close();
+    const b = await app({ sets: { lights: 'junk', seats: 'nothing' } }); await until(() => b.said.last.length > 5, 2500, 'a value it does not know: as in the photo'); n++; b.close();
 });
 
 test('the VIN stays inside', async () => {

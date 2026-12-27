@@ -35,6 +35,13 @@ jobs['check nodata'] = { nocar: true, do: ['settings', 'Check page', { press: [2
 jobs['check gear used'] = { theme: 'm_blue', car: Object.assign({}, car, { gear: 'R' }), do: ['settings', 'Check page', { press: [3, 900] }] };
 jobs['settings end'] = { car, do: ['settings', { scroll: 400 }], wait: 1200 };
 jobs['settings help'] = { car, do: ['settings', { press: [1, 300] }] };
+// the car's own colours: Overview in each, and the two pages that choose them
+const CARS = [['black', '#ffffff'], ['silverstone', '#1e64ff'], ['ivory', '#ffd800'], ['fiona', '#1eff3c'], ['kyalami', '#ff7a00'], ['tartufo', '#ff1e1e'], ['yas', '#1ee6ff'], ['fjord', 'purple']];
+CARS.forEach(([seats, lights]) => { jobs['overview-seats-' + seats] = { page: 0, car, sets: { seats, lights } }; });
+['fiona', 'kyalami', 'm_blue', 'stealth', 'night'].forEach((theme, i) => {
+    jobs['colors seats ' + theme] = { theme, car, sets: { seats: ['theme', 'theme', 'yas', 'ivory', 'black'][i] }, do: ['settings', 'Seat color'], wait: 400 };
+    jobs['colors lights ' + theme] = { theme, car, sets: { lights: ['purple', '#ff7a00', '#ffffff', '#3cb48c', '#ffd800'][i] }, do: ['settings', 'Headlight color'], wait: 1200 };
+});
 // (the Data page: until each of the slow readings has been asked for)
 Object.keys(jobs).forEach((n) => { if (jobs[n].page === 2 && !jobs[n].stale) jobs[n].wait = 1800; });
 

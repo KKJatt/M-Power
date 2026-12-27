@@ -10,7 +10,7 @@
  *   edge      the thin lines between things
  *   ring, tick, num     a scale: empty, its ticks, its numbers (tick is the fuel bar's colour too)
  *   arc       a filled scale or bar     peak  the mark at its highest reading        needle  the dot in the g circle
- *   bright    how much of its light the car picture keeps       seats  the colour of the car's seats, where it is not Fiona Red
+ *   bright    how much of its light the car picture keeps       seats  the car's seats (colors.js SEATS), where they are not Fiona Red
  * The rest are the kit's own (sheet.js, display.js, gauges.js).
  */
 const BLACK = {
@@ -24,7 +24,7 @@ const THEMES = {
     // Fiona Red, as the seats, and a little purple as in the headlights
     fiona: make({ name: 'Fiona', arc: '#dc2632', needle: '#ff3340', peak: '#b98cff', accent: '#dc2632', accent2: '#8b3dff', sel: '#dc2632' }),
     // the same car with BMW's Kyalami Orange seats
-    kyalami: make({ name: 'Kyalami', arc: '#e8661f', needle: '#ff7a33', peak: '#ffe0c4', accent: '#e8661f', accent2: '#ffb070', sel: '#e8661f', seats: [224, 96, 31] }),
+    kyalami: make({ name: 'Kyalami', arc: '#e8661f', needle: '#ff7a33', peak: '#ffe0c4', accent: '#e8661f', accent2: '#ffb070', sel: '#e8661f', seats: 'kyalami' }),
     m_blue: make({ name: 'M Blue', arc: '#2f8cff', needle: '#5ba6ff', peak: '#ffffff', accent: '#2f8cff', accent2: '#5ba6ff', sel: '#2f8cff' }),
     // almost all black and grey, white numbers, one thin red line (the page shown, in the bar)
     stealth: make({
