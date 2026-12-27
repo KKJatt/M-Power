@@ -5,19 +5,20 @@ What was unclear, and the safe simple choice made.
 **Readings**
 - Fuel: BMW's unit for the tank level is not confirmed anywhere we could read, so it is shown in gallons (taken as liters), never as a percentage. The bar uses the tank's real size (G80: 15.6 gal). A car whose tank size is not confirmed gets no bar, as an empty one would look like an empty tank.
 - How old a value may be before it shows "--": 1.5 s for speed, engine, torque, gear and boost, 6 s for oil, 35 s for fuel, range and miles.
-- Below outside air pressure (idling, lifting) boost shows a negative number and the needle rests at zero.
-- The dials end at about 1.25 x the car's stock figure, rounded up to the next 100. G80 M3 manual: 600 hp and 600 lb-ft, which leaves room for a tune. Unknown car: 800 and 800. Boost: 30 psi.
-- "Car's sport display" boost is read as 0.1 psi a step, as one car set to psi sent it. It is marked not confirmed.
+- Below outside air pressure (idling, lifting) boost shows a negative number and the scale stays empty.
+- The dials end at about 1.25 x the car's stock figure, rounded up to the next 100. G80 M3 manual: 600 hp and 600 lb-ft, which leaves room for a tune. Unknown car: 800 and 800. A car whose torque no source gives: 800 lb-ft or 1000 Nm, not worked out from its horsepower. Boost: 30 psi.
+- Boost is only ever the engine computer's. The sport display's number has no confirmed scale, so it is on the Check page only, raw. An old saved "Boost source" is ignored.
+- Boost also shows "--" when the last outside air reading is too old to subtract.
 
 **Units**
 - Settings, Units: US (default) or metric, on every page. Metric: km/h, km, C, L, L/100 km, Nm, bar, and horsepower as PS, as BMW gives it in Europe. The metric dials have ends of their own, so the numbers on them are round.
-- What the car itself is set to does not matter: its tire pressures, tire temperatures and average are read with the unit it reports. Without a reported unit the tire temperature shows "--".
+- What the car itself is set to does not matter: its tire pressures, tire temperatures and average are read with the unit it reports. Without a reported unit both show "--"; the size of a number is never used to tell its unit.
 
 **Data page**
 - Engine speed, horsepower, torque and boost have a bar; engine load is a number only. The engine speed's bar ends at 8000, the others end where the Power page's dials do. The marks are the same peaks as on the Power page.
 - The g circle: up is pulling away, down is braking, left and right are the bends. Its rings are 0.5 and 1 g. The four numbers around it are the highest each way; holding the circle starts them over, and so does a new drive.
-- The g sensors are only zeroed after the car has stood still for 2 seconds with the app open on that page. Until then g shows "--", because an unzeroed sensor would show a wrong number.
-- Engine load, intake air and battery voltage are asked from the engine computer only while the Data or Check page is open, one at a time, between the boost readings. The Power page asks for nothing but its own pressure.
+- G is the car's own value, from the first reading. No zero is taken: it would take off the slope the car happens to stand on.
+- Engine load, intake air and battery voltage are asked from the engine computer only while the Data or Check page is open, one of the three about every 0.6 seconds; every other request is for boost. One refused three times is not asked again, which now takes about 6 seconds. The Power page asks for nothing but its own pressure.
 - Not confirmed on a real M3: g forces, tires, average, driving time, outside temperature.
 
 **Gear**
@@ -36,10 +37,15 @@ What was unclear, and the safe simple choice made.
 **Look**
 - The fuel bar is right under the fuel number, so it cannot be taken for the gear's.
 - The car stands exactly in the middle on iDrive 8, in line with the bar below.
-- The odometer is under the car, small, and there is no page name beside "M POWER".
-- No theme tints the whole screen. Fiona is neutral charcoal with red only in the arcs, needles and stitches. Night is black and dim, and the car picture is only darkened.
+- The odometer is under the car's name with the transmission, small and gray, and there is no page name beside "M POWER".
+- No theme tints the whole screen. Fiona is neutral charcoal with red only in the scales, bars and the selected tab. M Blue is the same black with blue. Night is black and dim, and the car picture is only darkened.
 - Kyalami is BMW's name for the orange seats (Kyalami Orange). That theme also shows the car's seats in orange.
 - Full screen makes everything on the page larger by the same amount. Nothing is stretched.
+- The panel lines on Overview are gone altogether: the page is cleaner with its two sides standing free.
+- Every number is moved by the same amount to its left edge, so it stands still when its first digit changes. A 1 at the front therefore starts a few pixels further in.
+- Power on Full screen: the dials are 1.2 times as large, not more, so they stay clear of the gear.
+- The highest reading's mark is purple in Fiona, white in M Blue and Stealth, pale orange in Kyalami, gray in Night.
+- Settings lists rest on whole rows, so none is cut off at the bottom.
 - Past the Data page a swipe opens Settings, as the bar's order suggests.
 
 **Settings**
@@ -47,7 +53,7 @@ What was unclear, and the safe simple choice made.
 - JattTube's translations are left out: M Power is in English.
 
 **iDrive 7**
-- The car stands on the left, and every reading is in two columns on one panel on the right. The odometer is one of them, as there is no room under the car.
+- The car stands on the left, and every reading is in two columns on the right, sharing their rows. The odometer is under the car's name there too.
 - Nothing is drawn where BMW keeps its back arrow (left) and its clock and status icons (top right).
 
 **Store**

@@ -24,10 +24,19 @@ const jobs = {}, NAMES = ['overview', 'power', 'data'];
     jobs[n + '-old'] = { page, car, stale: page === 1 ? 7000 : 36000 };
     jobs[n + '-automatic'] = { page, car, carOpts: { manual: false }, sets: { gearbox: 'A', model: 'f90' } };
     jobs[n + '-other'] = { page, car, sets: { model: 'bmw' } };
-    jobs[n + '-long'] = { page, car: { mph: 1999, rpm: 9999, nm: 1500, oilF: 392, litres: 120, km: 2500, odoKm: 1609340, gear: 'R', psi: 39 } };
+    jobs[n + '-long'] = { page, car: { mph: 620, rpm: 16000, nm: 1020, gLong: -2.95, gLat: 2.4, oilF: 392, litres: 120, km: 2500, odoKm: 1609340, gear: 'R', psi: 39 } };
     jobs[n + '-reverse'] = { page, car: Object.assign({}, car, { gear: 'R', psi: -8 }) };
 });
-['Theme', 'Units', 'Car model', 'Transmission', 'Boost source', 'Demo', 'Check page'].forEach((r) => { jobs['settings ' + r.toLowerCase()] = { car, do: ['settings', r], wait: 1200 }; });
+['Theme', 'Units', 'Car model', 'Transmission', 'Demo', 'Check page'].forEach((r) => { jobs['settings ' + r.toLowerCase()] = { car, do: ['settings', r], wait: 1800 }; });
+
+// the Check page's other parts (its targets: Back, then the parts), the list's end, a help page, and the settings by the controller
+['boost', 'gear'].forEach((k, i) => { jobs['check ' + k] = { car, do: ['settings', 'Check page', { press: [2 + i, 1500] }] }; });
+jobs['check nodata'] = { nocar: true, do: ['settings', 'Check page', { press: [2, 900] }] };
+jobs['check gear used'] = { theme: 'm_blue', car: Object.assign({}, car, { gear: 'R' }), do: ['settings', 'Check page', { press: [3, 900] }] };
+jobs['settings end'] = { car, do: ['settings', { scroll: 400 }], wait: 1200 };
+jobs['settings help'] = { car, do: ['settings', { press: [1, 300] }] };
+// (the Data page: until each of the slow readings has been asked for)
+Object.keys(jobs).forEach((n) => { if (jobs[n].page === 2 && !jobs[n].stale) jobs[n].wait = 1800; });
 
 (async () => {
     fs.mkdirSync(dir, { recursive: true });

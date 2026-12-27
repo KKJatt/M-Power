@@ -1029,7 +1029,8 @@ class Display {
             c.fillRect(hx, 0, this.headEnd - hx, this.headH(), t.bg);
             c.text(this.sheet.title || this.screen.title, hx + 40, this.headH() / 2 + 13, 36, t.text, { font: 'bold' });
         }
-        c.gradientRect(0, by, W, bh, [[0, t.barTop || t.panelTop], [1, t.barBottom || t.panelBottom]]);
+        // flat: the page's own black, a hairline, and a thin line in the theme's colour over the page shown
+        c.fillRect(0, by, W, bh, t.bg1 || t.bg);
         c.fillRect(0, by, W, 2, t.line || G.withAlpha(ink, 0.16));
         c.tabRects = [];
         const names = tb.tabs.map((n) => String(n)), size = 34 * k, pad = 96 * k;
@@ -1037,12 +1038,9 @@ class Display {
         const gap = 16 * k, total = ws.reduce((a, b) => a + b, 0) + gap * (names.length - 1);
         let x = Math.round(hx + (W - hx - total) / 2);
         names.forEach((n, i) => {
-            const w = ws[i], on = i === tb.sel, sl = 14 * k;
+            const w = ws[i], on = i === tb.sel, tw = c.textWidth(n, size, { font: 'bold', spacing: 1 }) + 24 * k;
             c.tabRects.push({ i, x: x - gap / 2, y: by, w: w + gap, h: bh });
-            if (on) {
-                c.quad([[x + sl, by + 2], [x + w, by + 2], [x + w - sl, H - 10 * k], [x, H - 10 * k]], t.tabFill || G.withAlpha(ink, 0.09));
-                c.fillRect(x + sl, by, w - sl, 5 * k, S);
-            }
+            if (on) c.fillRect(x + (w - tw) / 2, by, tw, 4 * k, S);
             if (this.focusTab === i && (!this.sheet || this.sheetHead)) {
                 c.strokeRoundRect(x + 2, by + 9 * k, w - 4, bh - 22 * k, 10 * k, 6 * k, G.withAlpha(S, 0.45));
                 c.strokeRoundRect(x + 5, by + 12 * k, w - 10, bh - 28 * k, 8 * k, 2.5 * k, ink);
@@ -1050,7 +1048,6 @@ class Display {
             c.text(n, x + w / 2, by + bh / 2 + size * 0.34 - 1, size, on ? t.text : t.dim, { align: 'center', font: 'bold', spacing: 1 });
             x += w + gap;
         });
-        if (t.stitch) G.stitch(c, 0, by - 7, W, by - 7, t.stitch);
         const tag = this.sheet && this.tag ? this.tag() : null;
         if (tag) c.text(tag, W - 60 * k, by + bh / 2 + size * 0.34 - 1, size, t.warn, { align: 'right', font: 'bold', spacing: 3 });
         // the page target the controller is on, and one just pressed
@@ -1063,7 +1060,7 @@ class Display {
         }
         if (HMI.status.h) c.clip(this.headEnd, 0, W - this.headEnd, HMI.status.h).clear(0).noclip();
         // the app fading in (0 .. 1: how much is still dark)
-        if (this.veil > 0 && !this.sheet) { c.fillRect(0, by - 1, W, bh + 1, G.withAlpha(t.bg1 || t.bg, this.veil)); if (t.stitch) c.fillRect(0, by - 9, W, 5, G.withAlpha(t.bg1 || t.bg, this.veil)); }
+        if (this.veil > 0 && !this.sheet) { c.fillRect(0, by - 1, W, bh + 1, G.withAlpha(t.bg1 || t.bg, this.veil)); }
         if (hx > 0) c.clip(0, 0, hx, HMI.colEnd - pl.y).clear(0).noclip();
         r.xf(1, 0, 0).append(c).xf();
     }

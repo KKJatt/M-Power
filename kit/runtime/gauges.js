@@ -72,11 +72,10 @@ function halo(cv, x, y, w, h, r, c, a, spread) {
 }
 /** A rounded box lit from below: colour c rising from alpha a0 at the top to a1 at the bottom. */
 function litUp(cv, x, y, w, h, r, c, a0, a1) { cv.card(x, y, w, h, r, [[0, withAlpha(c, a0)], [1, withAlpha(c, a1)]]); }
-/** The selected tab: lit from below, its line under the name glowing. */
+/** The selected tab: a thin line under its name. */
 function tabLit(cv, S, x, y, w, h, lw, lh, ly) {
-    litUp(cv, x + 1, y + 6, w - 2, h - 8, 6, S, 0, 0.3);
-    halo(cv, x + w / 2 - lw / 2, ly, lw, lh, lh / 2, S, 0.5, 8);
-    cv.roundRect(x + w / 2 - lw / 2, ly, lw, lh, lh / 2, S);
+    void y; void h;
+    cv.fillRect(x + w / 2 - lw / 2, ly, lw, lh, S);
 }
 
 const isNum = (x) => typeof x === 'number' && isFinite(x);
@@ -1006,19 +1005,6 @@ function fit(cv, s, size, w, opt) {
     return s.slice(0, n) + '…';
 }
 
-/** A row of stitches from (x0, y0) to (x1, y1): short thin dashes, as on a leather seat. */
-function stitch(cv, x0, y0, x1, y1, c, len, gap, width) {
-    len = len || 13; gap = gap || 9;
-    const L = Math.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)), n = Math.floor((L + gap) / (len + gap));
-    if (n < 1) return;
-    const ux = (x1 - x0) / L, uy = (y1 - y0) / L, off = (L - n * (len + gap) + gap) / 2, w = width || 2;
-    for (let i = 0; i < n; i++) {
-        const a = off + i * (len + gap);
-        if (uy === 0) cv.fillRect(x0 + ux * a, y0 - w / 2, len, w, c);
-        else cv.line(x0 + ux * a, y0 + uy * a, x0 + ux * (a + len), y0 + uy * (a + len), w, c);
-    }
-}
-
 /** Accent stripes (M-style) under a header. */
 function stripes(cv, t, x, y, w) {
     const s = t.stripes || [t.accent];
@@ -1028,6 +1014,6 @@ function stripes(cv, t, x, y, w) {
 
 module.exports = {
     BAR_H, TOP, BOTTOM, pageBottom, MARGIN, toMargin, frame, header, layer, onLayerDrop, panel, segBar, radial, needle, ring, bar, stat, readout,
-    shiftLights, gear, chart, table, pill, tyres, gmeter, menuBar, stripes, stitch, button, segment, chip, nameCase, picked, halo, glyph, onColour, onConfirm, smooth, hold, niceStep,
+    shiftLights, gear, chart, table, pill, tyres, gmeter, menuBar, stripes, button, segment, chip, nameCase, picked, halo, glyph, onColour, onConfirm, smooth, hold, niceStep,
     fmt, isNum, clamp, mix, zoneColor, withAlpha, ramp,
 };

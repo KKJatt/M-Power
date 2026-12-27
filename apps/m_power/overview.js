@@ -1,12 +1,15 @@
 'use strict';
 /**
- * overview.js - the car at a glance: the car in the middle, its speed and oil on the left, fuel, gear and range on the
- * right. The layout follows the Overview of bdangal/g80-apps (a look, not its code).
+ * overview.js - the car at a glance: the car in the middle, its name, speed and oil on the left, fuel, gear and range on
+ * the right. The arrangement follows the Overview of bdangal/g80-apps (a look, not its code).
+ * Everything on a side starts at one edge, and the two sides share their rows: speed with gear, oil with range.
  *
- *   overview(pen, theme, data, L, pics, fx)   L: { w, h, id8, left, top, statusX }; fx: { lights 0..1 } while it lights up
+ *   wide(pen, theme, data, L, pics, fx)   L: { w, h, id8, left }; fx: { lights 0..1 } while it lights up
  */
+const fonts = require('./kit/fonts');
 const { ID } = require('./pictures');
-const { backdrop, panel, demoTag } = require('./backdrop');
+const { commas } = require('./units');
+const { backdrop, demoTag } = require('./backdrop');
 
 const int = (v) => (v === null || v === undefined ? '--' : String(Math.round(v)));
 const LABEL = { font: 'bold', spacing: 1 };
@@ -16,37 +19,43 @@ function texts(d) {
     return {
         name: d.name, box: d.box === 'M' ? 'MANUAL' : d.box === 'A' ? 'AUTOMATIC' : '',
         speed: int(d.speed), oil: int(d.oil), fuel: d.fuel === null ? '--' : d.fuel.toFixed(d.units.places('gal')), range: int(d.range),
-        odo: d.odo === null ? '--' : int(d.odo), gear: d.gear === null ? '--' : d.gear,
+        odo: commas(int(d.odo)), gear: d.gear === null ? '--' : d.gear,
         part: d.fuel !== null && d.dials.tank ? Math.round(Math.min(1, d.fuel / d.dials.tank) * 500) / 500 : null, tank: d.dials.tank || 0,
         u: { speed: d.units.name('mph'), oil: d.units.name('\u00b0F'), fuel: d.units.name('gal'), way: d.units.name('mi') },
     };
 }
 
-/** A label over its number; y: the label's baseline. */
-function reading(p, t, x, y, label, value, unit, size, gap) {
-    const font = /[A-Z]/.test(value) ? 'bold' : 'num';                // (the number font has no letters: P, R, N)
-    p.text(label, x, y, 30, t.dim, LABEL);
-    const vy = y + gap, w = p.text(value, x - size * 0.04, vy, size, value === '--' ? t.dim : t.text, { font });
-    if (unit) p.text(unit, x + w + size * 0.2, vy, Math.max(34, size * 0.36), t.dim, { font: 'label' });
-    return vy;
+/**
+ * A text whose first letter's own edge is at x (letters stand a little inside their box, the more the larger they are).
+ * Every number is moved as far as one that starts with a 0, so it stands still when its first digit changes. -> its width
+ */
+function flush(p, s, x, y, size, c, o) {
+    const f = fonts.get((o && o.font) || 'label', size, s), g = f && f.glyphs[(/^\d/.test(s) ? '0' : s).codePointAt(0)], in_ = g ? (g[4] + 1) * size / f.size : 0;
+    return p.text(s, x - in_, y, size, c, o) - in_;
 }
 
-/** The fuel bar: slanted, with fine ticks. Only where the tank's size is known: an empty bar would say an empty tank. */
+/** A label over its number; y: the label's baseline, y + gap: the number's. */
+function reading(p, t, x, y, label, value, unit, size, gap) {
+    const font = /[A-Z]/.test(value) ? 'bold' : 'num';                // (the number font has no letters: P, R, N)
+    flush(p, label, x, y, 30, t.dim, LABEL);
+    const w = flush(p, value, x, y + gap, size, value === '--' ? t.dim : t.text, { font });
+    if (unit) p.text(unit, x + w + size * 0.2, y + gap, Math.max(34, size * 0.36), t.dim, { font: 'label' });
+}
+
+/** The fuel bar: plain and gray, no warning. Only where the tank's size is known: an empty bar would say an empty tank. */
 function fuelBar(p, t, x, y, w, h, s) {
     if (!s.tank) return;
-    const sl = h * 0.42, body = (a, b, c) => p.quad([[x + sl + a, y], [x + sl + b, y], [x + b, y + h], [x + a, y + h]], c);
-    const W = w - sl;
-    body(0, W, t.edge);
-    p.quad([[x + sl + 2.2, y + 2], [x + w - 2.8, y + 2], [x + W - 2.2, y + h - 2], [x + 2.8, y + h - 2]], t.bg);
-    if (s.part !== null && s.part > 0) {
-        const f = 6 + (W - 12) * s.part, i = 6;
-        const at = (a, q) => x + sl * (1 - q) + a;
-        p.quad([[at(6, i / h), y + i], [at(f, i / h), y + i], [at(f, 1 - i / h), y + h - i], [at(6, 1 - i / h), y + h - i]], t.arc);
-        p.line(at(f, -0.12), y - h * 0.12, at(f, 1.12), y + h * 1.12, 4, t.ink);
-    }
-    for (let i = 0; i <= 10; i++) p.rect(x + W * i / 10 - 1, y + h + 6, 2, i % 5 ? 6 : 10, t.dim);
-    p.text('0', x, y + h + 40, 24, t.dim, { font: 'label' });
-    p.text(String(s.tank), x + W, y + h + 40, 24, t.dim, { font: 'label', align: 'right' });
+    p.rect(x, y, w, h, t.ring);
+    if (s.part !== null && s.part > 0) p.rect(x, y, w * s.part, h, t.tick);
+    flush(p, '0', x, y + h + 28, 24, t.dim, { font: 'label' });
+    p.text(String(s.tank), x + w, y + h + 28, 24, t.dim, { font: 'label', align: 'right' });
+}
+
+/** What the car is: its name, and under it, small, the transmission and the miles. */
+function title(p, t, x, y, gap, s, size) {
+    flush(p, s.name, x, y, size, t.text, { font: 'bold', spacing: 1 });
+    const small = { font: 'bold', spacing: 1 }, w = s.box ? flush(p, s.box, x, y + gap, 30, t.dim, small) + 34 : 0;
+    (w ? p.text.bind(p) : (...a) => flush(p, ...a))(s.odo + ' ' + s.u.way, x + w, y + gap, 30, t.dim, small);
 }
 
 function car(p, t, x, y, w, pic, lights, on) {
@@ -61,36 +70,28 @@ function car(p, t, x, y, w, pic, lights, on) {
 
 /** Sizes and places: the page's normal height, or the whole screen (more height: all of it larger, nothing stretched). */
 function layout(L) {
-    const tall = L.h > 800;
-    // k: the two side blocks' scale; car: the picture's width; x, bar: the right block's left edge and its bar's width;
-    // mid: the car's middle, the screen's own; edge: how far the side
-    // panels' edges are from it at the top, slanted by lean
-    return tall ? { k: 1.22, car: 1060, carY: 118, mid: L.w / 2, x: -640, bar: 556, edge: 509, lean: 0.1, odo: 836 } : { k: 1, car: 864, carY: 84, mid: L.w / 2, x: -732, bar: 640, edge: 510, lean: 0.16, odo: 646 };
+    // k: the two sides' scale; car: the picture's width; bar: the right side's width, its right edge as far in as the left's
+    return L.h > 800 ? { k: 1.22, car: 1060, carY: 128, mid: L.w / 2, bar: 574 } : { k: 1, car: 864, carY: 62, mid: L.w / 2, bar: 640 };
 }
+const SIDE = 66;
 
 function wide(p, t, d, L, pics, fx) {
-    const s = texts(d), M = layout(L), k = M.k, oy = Math.max(0, Math.round((L.h - 676 * k) / 2) - (k > 1 ? 6 : 0));
+    const s = texts(d), M = layout(L), k = M.k, oy = Math.max(0, Math.round((L.h - 676 * k) / 2));
     backdrop(p, t, L);
-    // the two sides, each its own block from the screen's edge; the car in the middle
-    const l = p.at(0, oy, k), r = p.at(L.w, oy, k), e = (y) => M.edge + y * M.lean, a = (y) => M.mid - e(y), b = (y) => M.mid + e(y);
-    panel(p, t, [[0, 0], [a(0), 0], [a(L.h), L.h], [0, L.h]], [[a(0), 0], [a(L.h), L.h]], -12);
-    panel(p, t, [[b(0), 0], [L.w, 0], [L.w, L.h], [b(L.h), L.h]], [[b(0), 0], [b(L.h), L.h]], 12);
+    const l = p.at(0, oy, k), r = p.at(L.w, oy, k), x = SIDE, q = -SIDE - M.bar;
     const pic = (k > 1 && pics.has.full8) || pics.has.car8;
     if (pic) car(p, t, M.mid - M.car / 2, M.carY, M.car, pic, pics.has.lights8, fx.lights);
 
-    l.text('M POWER', 48, 60, 46, t.text, { font: 'bold', spacing: 3 });
-    l.rect(48, 84, 502, 3, t.rule);
-    l.text(s.name, 66, 184, 72, t.text, { font: 'bold', spacing: 1 });
-    if (s.box) l.text(s.box, 68, 236, 32, t.dim, { font: 'bold', spacing: 2 });
-    reading(l, t, 68, 314, 'VEHICLE SPEED', s.speed, s.u.speed, 118, 104);
-    reading(l, t, 68, 506, 'ENGINE OIL', s.oil, s.u.oil, 84, 78);
+    flush(l, 'M POWER', x, 72, 38, t.text, { font: 'bold', spacing: 3 });
+    title(l, t, x, 166, 64, s, 76);
+    reading(l, t, x, 330, 'VEHICLE SPEED', s.speed, s.u.speed, 118, 104);
+    reading(l, t, x, 530, 'ENGINE OIL', s.oil, s.u.oil, 84, 80);
 
-    reading(r, t, M.x, 132, 'FUEL REMAINING', s.fuel, s.u.fuel, 84, 78);
-    fuelBar(r, t, M.x, 232, M.bar, 32, s);
-    reading(r, t, M.x, 362, 'GEAR', s.gear, '', 84, 78);
-    reading(r, t, M.x, 506, 'ESTIMATED RANGE', s.range, s.u.way, 84, 78);
-    if (d.demo) { demoTag(r, t, -60, 60, 36, 'right'); r.rect(-550, 84, 490, 3, t.rule); }
-    p.text('ODO  ' + s.odo + ' ' + s.u.way, M.mid, M.odo, 28 * k, t.dim, { font: 'bold', align: 'center', spacing: 1 });
+    reading(r, t, q, 72, 'FUEL REMAINING', s.fuel, s.u.fuel, 84, 94);
+    fuelBar(r, t, q, 192, M.bar, 10, s);
+    reading(r, t, q, 330, 'GEAR', s.gear, '', 118, 104);
+    reading(r, t, q, 530, 'ESTIMATED RANGE', s.range, s.u.way, 84, 80);
+    if (d.demo) demoTag(r, t, -SIDE, 72, 36, 'right');
 }
 
 /** The headlights alone, where they are on the page: while the rest is still dark. */
@@ -100,4 +101,4 @@ function lightsOnly(p, t, L, pics, a) {
     p.alpha(a * t.lights); p.image(li.id, M.mid - M.car / 2, M.carY, M.car, M.car * pic.h / pic.w); p.alpha(1);
 }
 
-module.exports = { lightsOnly, wide, texts, reading, fuelBar, car, int, LABEL };
+module.exports = { lightsOnly, wide, texts, reading, fuelBar, title, flush, car };

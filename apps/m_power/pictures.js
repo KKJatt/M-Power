@@ -1,7 +1,7 @@
 'use strict';
 /**
  * pictures.js - the app's pictures, read once and handed to the kit (record.js setImage): the car, its lit headlights,
- * and the soft light behind the car and the dials (worked out here, not a file).
+ * and the soft light behind the car (worked out here, not a file).
  * To use another car picture see tools/make_car.py.
  */
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
@@ -65,7 +65,7 @@ function reseat(d, i, c) {
     d[i] = r + (Math.min(255, c[0] * v) - r) * w; d[i + 1] = g + (Math.max(g, c[1] * v) - g) * w; d[i + 2] = b + (Math.min(b, c[2] * v) - b) * w;
 }
 
-const ID = { car8: 1, lights8: 2, full8: 3, car7: 4, lights7: 5, light: 6, glow: 7, high: 8 };
+const ID = { car8: 1, lights8: 2, full8: 3, car7: 4, lights7: 5, light: 6 };
 const LIGHT = 160;
 
 class Pictures {
@@ -101,15 +101,12 @@ class Pictures {
             this.set(ID[k], p.w, p.h, d);
         });
     }
-    /** The soft lights in the theme's colours. */
+    /** The soft light in the theme's colour. */
     lights(t) {
-        const key = t.light + t.glow + t.high;
-        if (key === this.lit) return;
-        this.lit = key;
+        if (t.light === this.lit) return;
+        this.lit = t.light;
         const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.substr(i, 2), 16));
         this.set(ID.light, LIGHT, LIGHT, softLight(LIGHT, rgb(t.light), 2.2));
-        this.set(ID.glow, LIGHT, LIGHT, softLight(LIGHT, rgb(t.glow), 1.6));
-        this.set(ID.high, LIGHT, LIGHT, softLight(LIGHT, rgb(t.high), 1.6));
     }
 }
 

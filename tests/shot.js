@@ -71,7 +71,7 @@ async function open(job) {
                 { env: Object.assign({}, process.env, { EGL_PLATFORM: 'surfaceless', LIBGL_ALWAYS_SOFTWARE: '1' }), stdio: 'pipe' });
             execFileSync('python3', ['-I', '-c', 'import sys\nfrom PIL import Image\nd=open(sys.argv[1],"rb").read()\ne=d.index(b"ENDHDR\\n")+7\nh=dict(l.split(b" ",1) for l in d[:e].split(b"\\n") if b" " in l)\nw,hh=int(h[b"WIDTH"]),int(h[b"HEIGHT"])\nim=Image.frombytes("RGBA",(w,hh),d[e:])\nb=Image.new("RGBA",im.size,(0,0,0,255));b.alpha_composite(im);b.convert("RGB").save(sys.argv[2])', pam, out]);
         },
-        close() { clearInterval(timer); if (said.blank.length) throw new Error('no drawing for: ' + Array.from(new Set(said.blank)).join(', ')); hu.display.gpu && hu.display.gpu.close && hu.display.gpu.close(); fs.rmSync ? fs.rmSync(tmp, { recursive: true, force: true }) : 0; },
+        close() { clearInterval(timer); if (hu.display.sheet) hu.display.closeSheet(); if (said.blank.length) throw new Error('no drawing for: ' + Array.from(new Set(said.blank)).join(', ')); hu.display.gpu && hu.display.gpu.close && hu.display.gpu.close(); fs.rmSync ? fs.rmSync(tmp, { recursive: true, force: true }) : 0; },
     };
 }
 

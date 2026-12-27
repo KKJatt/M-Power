@@ -25,11 +25,10 @@ function fit(r, s, size, w, o) { const x = r.textWidth(s, size, o); return x > w
 
 function tile(r, t, x, y, w, h, label, value, o) {
     o = o || {};
-    r.roundRect(x, y, w, h, 12, withAlpha(o.on ? t.sel : ink(t), o.on ? 0.22 : 0.05));
-    if (o.on) r.strokeRoundRect(x, y, w, h, 12, 2.5, t.sel);
-    r.text(label, x + 18, y + 32, 21, t.dim, BOLD);
-    const size = fit(r, value, o.size || 38, w - 36, BOLD);
-    r.text(value, x + 18, y + h - 20, size, value === '--' ? t.dim : t.text, BOLD);
+    r.fillRect(x, y, w, 1.5, t.line);
+    r.text(label, x, y + 33, 21, t.dim, BOLD);
+    const size = fit(r, value, o.size || 38, w - 12, BOLD);
+    r.text(value, x, y + h - 20, size, value === '--' ? t.dim : t.text, BOLD);
 }
 
 const hex = (b) => b.map((x) => ('0' + x.toString(16).toUpperCase()).slice(-2)).join(' ');
@@ -58,7 +57,7 @@ function checkSheet(feed, info) {
         rows.forEach((c, i) => {
             const y = y1 + i * H - from;
             if (y < y1 - 1 || y + H > bottom + 1) return;
-            if (i % 2 === 0) r.roundRect(LEFT, y, RIGHT - LEFT, H - 3, 8, withAlpha(ink(t), 0.045));
+            r.fillRect(LEFT, y, RIGHT - LEFT, 1.5, t.line);
             c.forEach((v, k) => {
                 const w = (X[k + 1] || RIGHT) - X[k] - 16, s = String(v), bad = k === 1 && s !== 'yes';
                 r.text(s, X[k], y + 28, fit(r, s, 24, w), bad || s === '--' ? t.dim : t.text);
@@ -74,12 +73,13 @@ function checkSheet(feed, info) {
         const b = feed.boost, now = Date.now(), v = b.value(now), sport = feed.signals().find((s) => s.key === 'sport');
         const g = 16, w = (RIGHT - LEFT - g * 2) / 3, h = Math.min(150, (bottom - top - g * 2) / 3.1), h2 = Math.min(110, (bottom - top - h - g * 2) / 2);
         const avg = b.average();
-        tile(r, t, LEFT, top, w, h, 'Boost from the engine computer', psi(v), { size: 62 });
-        tile(r, t, LEFT + w + g, top, w, h, 'Car\'s sport display (not confirmed)', sport.value, { size: 62 });
-        tile(r, t, LEFT + (w + g) * 2, top, w, h, 'Sport display, raw number', sport.raw, { size: 62 });
+        tile(r, t, LEFT, top, w, h, 'Boost from the engine computer', psi(v), { size: 50 });
+        tile(r, t, LEFT + w + g, top, w, h, 'Car\'s sport display, raw number', sport.raw, { size: 50 });
+        r.text('scale not known', LEFT + (w + g) * 2 - g - 16, top + h - 20, 24, t.dim, { align: 'right' });
+        tile(r, t, LEFT + (w + g) * 2, top, w, h, 'Sport display: how old, how often', age(sport.age) + '  \u00b7  ' + sport.rate.toFixed(1) + ' a second', { size: 36 });
         const small = [['In use', b.pid === null ? b.status() : PID(b.pid)], ['Readings a second', b.rate(now).toFixed(1)], ['Average answer time', avg === null ? '--' : Math.round(avg) + ' ms'],
             ['Slowest answer', b.slow ? Math.round(b.slow) + ' ms' : '--'], ['Missed answers', b.missed + ' of ' + b.sent], ['Refused', String(b.errors)],
-            ['Measured pressure', b.kpa === null ? '--' : b.kpa.toFixed(1) + ' kPa'], ['Outside air', b.air === null ? '--' : b.air + ' kPa'], ['Sport display a second', sport.rate.toFixed(1)]];
+            ['Measured pressure', b.kpa === null ? '--' : b.kpa.toFixed(1) + ' kPa'], ['Outside air', b.air === null ? '--' : b.air + ' kPa']];
         const cols = 5, w2 = (RIGHT - LEFT - g * (cols - 1)) / cols;
         small.forEach((s, i) => tile(r, t, LEFT + (i % cols) * (w2 + g), top + h + g + Math.floor(i / cols) * (h2 + g), w2, h2, s[0], s[1], { size: 32 }));
         const bx = LEFT + 4 * (w2 + g), by = top + h + g + h2 + g;
@@ -92,8 +92,9 @@ function checkSheet(feed, info) {
         const x = feed.gears(), g = 16, n = x.list.length, w = (RIGHT - LEFT - g * (n - 1)) / n, h = bottom - top - 74;
         x.list.forEach((s, i) => {
             const X = LEFT + i * (w + g), cx = X + w / 2;
-            r.roundRect(X, top, w, h, 14, withAlpha(s.used ? t.sel : ink(t), s.used ? 0.22 : 0.05));
-            if (s.used) r.strokeRoundRect(X, top, w, h, 14, 3, t.sel);
+            // the one in use: lighter, with the theme's line over it, as the page shown in the bar
+            r.fillRect(X, top, w, h, withAlpha(ink(t), s.used ? 0.1 : 0.04));
+            if (s.used) r.fillRect(X, top, w, 4, t.sel);
             const C = { align: 'center', font: 'bold' };
             r.text(s.name, cx, top + 36, 25, t.text, C);
             r.text('raw value', cx, top + 72, 19, t.dim, { align: 'center' });
@@ -116,15 +117,17 @@ function checkSheet(feed, info) {
             drawnT = Date.now();
             r.clear(t.bg);
             const targets = [], bottom = 512 + (r.extra || 0);
-            let x = LEFT;
+            let x = LEFT - 12;
             PARTS.forEach((p, i) => {
-                const w = 210;
-                pill(r, t, x, TOP + 8, w, 46, p, i === part);
-                if (hand && focus === i) r.strokeRoundRect(x - 5, TOP + 3, w + 10, 56, 28, 2.5, ink(t));
+                // the parts as the bar's pages: bright, with a thin line, the one shown
+                const w = Math.round(r.textWidth(p, 26, BOLD)) + 44, on = i === part;
+                if (hand && focus === i) r.roundRect(x, TOP + 6, w, 50, 6, withAlpha(ink(t), 0.12));
+                r.text(p, x + w / 2, TOP + 40, 26, on ? t.text : t.dim, { font: 'bold', align: 'center' });
+                if (on) r.fillRect(x + 12, TOP + 54, w - 24, 4, t.sel);
                 targets.push({ x: x - 8, y: TOP - 4, w: w + 16, h: 66, act: () => { choose(i); focus = i; return null; } });
-                x += w + 18;
+                x += w + 8;
             });
-            if (hand && focus === -1) r.strokeRoundRect(W - 40 - 150 - 5, TOP + 3, 160, 56, 28, 2.5, ink(t));
+            if (hand && focus === -1) r.strokeRoundRect(W - 40 - 150 - 5, TOP + 3, 160, 56, 8, 2.5, ink(t));
             const n = feed.now(), eight = info.id8();
             const line = ['iDrive ' + (eight ? '8' : '7'), n.name + ' (' + feed.carFrom + ')', 'Transmission: ' + box[feed.gearbox()] + ' (' + feed.gearboxFrom() + ')', 'M Power ' + info.version].join('   \u00b7   ');
             r.text(line, LEFT + 4, TOP + 92, fit(r, line, 25, W - 100, BOLD), t.text, BOLD);
