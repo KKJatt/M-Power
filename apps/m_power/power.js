@@ -17,10 +17,11 @@ function layout(L) {
             gear: { x: L.w - (L.h > 700 ? 190 : 280), y: L.h > 700 ? 340 : 300, size: L.h > 700 ? 330 : 330 }, demo: { x: 60, y: 60 * (L.h > 700 ? 2 : 1), size: 36 },
         };
     }
-    const cx = L.left + (L.w - L.left) * 0.455, cy = L.h / 2 + 22;
+    // iDrive 7: the dials right of BMW's back arrow and under its status corner, the gear in the free side on the right
+    const k = Math.min(1, L.h / 636), cx = L.left + (L.w - L.left) * 0.455, cy = L.h / 2 + 22 * k;
     return {
-        hp: { x: cx - 352, y: cy, r: 268 }, torque: { x: cx + 352, y: cy, r: 268 }, boost: { x: cx, y: cy + 172, r: 112 },
-        gear: { x: L.w - 142, y: 330, size: 270 }, demo: { x: L.left + 36, y: 56, size: 30 },
+        hp: { x: cx - 352 * k, y: cy, r: 268 * k }, torque: { x: cx + 352 * k, y: cy, r: 268 * k }, boost: { x: cx, y: cy + 172 * k, r: 112 * k },
+        gear: { x: L.w - 142 * k, y: 330 * k, size: 270 * k }, demo: { x: L.left + 36, y: 56, size: 30 },
     };
 }
 

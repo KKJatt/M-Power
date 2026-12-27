@@ -48,7 +48,7 @@ class DemoDrive {
         const trip = (t - this.t0) / 1000;
         return {
             speed: mph, oil: 212 + 6 * Math.sin(trip / 30), fuel: Math.max(2, (dials && dials.tank || 14) * 0.68 - trip * 0.0004), range: Math.max(20, 231 - trip * 0.012), odo: 15447 + trip * 0.012,
-            torque, hp: torque * rpm / 5252, boost, gear, gearFrom: 'demo',
+            torque, rpm, hp: torque * rpm / 5252, boost, gear, gearFrom: 'demo',
         };
     }
 }

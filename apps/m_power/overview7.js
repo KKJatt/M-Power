@@ -1,26 +1,46 @@
 'use strict';
 /**
- * overview7.js - Overview for iDrive 7's smaller screen: its own arrangement of the same readings.
+ * overview7.js - Overview for iDrive 7's screen: its own arrangement of the same readings. The car stands on the left
+ * beside BMW's back arrow, everything there is to read is on one panel on the right, in two columns.
  */
-const { backdrop, demoTag } = require('./backdrop');
+const { backdrop, panel, demoTag } = require('./backdrop');
 const { texts, reading, fuelBar, car } = require('./overview');
 
-function spot(L, pics) { const w = 760, pic = pics.has.car7; return pic ? { x: L.left + 30, y: (L.h - w * pic.h / pic.w) / 2 + 30, w, h: w * pic.h / pic.w } : null; }
+const H = 636;                      // the page's height it is laid out for; a lower one gets all of it smaller
+const EDGE = -1022, LEAN = 0.07;    // the panel's left edge at the top, from the screen's right side, and its slant
+const A = -940, B = -500;           // the two columns
+const scale = (L) => Math.min(1, L.h / H);
+
+/** The car's place: in the middle between the back arrow and the panel. */
+function spot(L, pics) {
+    const pic = pics.has.car7, k = scale(L), w = 748 * k;
+    return pic ? { x: L.left + (L.w - 1012 * k - L.left - w) / 2, y: (L.h - w * pic.h / pic.w) / 2 + 20 * k, w, h: w * pic.h / pic.w } : null;
+}
 
 function compact(p, t, d, L, pics, fx) {
-    const s = texts(d);
+    const s = texts(d), k = scale(L), r = p.at(L.w, 0, k), h = L.h / k, e = (y) => EDGE + y * LEAN;
     backdrop(p, t, L);
+    panel(r, t, [[e(0), 0], [0, 0], [0, h], [e(h), h]], [[e(0), 0], [e(h), h]], 12);
     const c = spot(L, pics);
     if (c) car(p, t, c.x, c.y, c.w, pics.has.car7, pics.has.lights7, fx.lights);
-    p.text(s.name, 960, 140, 54, t.text, { font: 'bold' });
-    reading(p, t, 960, 230, 'VEHICLE SPEED', s.speed, 'mph', 92, 84);
-    reading(p, t, 960, 400, 'ENGINE OIL', s.oil, '\u00b0F', 64, 60);
-    reading(p, t, 1420, 230, 'FUEL REMAINING', s.fuel, 'gal', 64, 60);
-    fuelBar(p, t, 1420, 310, 440, 26, s);
-    reading(p, t, 1420, 400, 'GEAR', s.gear, '', 64, 60);
-    reading(p, t, 1420, 520, 'ESTIMATED RANGE', s.range, 'mi', 64, 60);
-    if (d.demo) demoTag(p, t, 1300, 56, 30, 'right');
+
+    // the title stays left of BMW's status corner
+    r.text('M POWER', A, 52, 36, t.text, { font: 'bold', spacing: 3 });
+    r.rect(A, 71, 340, 3, t.rule);
+    if (d.demo) demoTag(r, t, A + 340, 52, 30, 'right');
+    const w = r.text(s.name, A, 144, 58, t.text, { font: 'bold', spacing: 1 });
+    if (s.box) r.text(s.box, A + w + 26, 144, 30, t.dim, { font: 'bold', spacing: 2 });
+
+    reading(r, t, A, 210, 'VEHICLE SPEED', s.speed, 'mph', 112, 98);
+    reading(r, t, A, 400, 'ENGINE OIL', s.oil, '\u00b0F', 66, 62);
+    reading(r, t, A, 526, 'ODOMETER', s.odo, 'mi', 66, 62);
+    reading(r, t, B, 210, 'FUEL REMAINING', s.fuel, 'gal', 66, 62);
+    fuelBar(r, t, B, 292, 440, 26, s);
+    reading(r, t, B, 400, 'GEAR', s.gear, '', 66, 62);
+    reading(r, t, B, 526, 'ESTIMATED RANGE', s.range, 'mi', 66, 62);
 }
+
+/** The headlights alone, where they are on the page: while the rest is still dark. */
 function lightsOnly(p, t, L, pics, a) {
     const c = spot(L, pics), li = pics.has.lights7;
     if (c && li && a > 0) { p.alpha(a * t.lights); p.image(li.id, c.x, c.y, c.w, c.h); p.alpha(1); }
