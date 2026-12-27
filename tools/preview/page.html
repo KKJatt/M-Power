@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M Power preview</title>
+<!--
+  M Power, Copyright (C) 2026 jsktut. GPL-3.0-or-later. See NOTICE.
+  This file holds the app's own code as it runs in the car, a stand-in for the head unit, and a made-up car.
+  Notices and licenses are at the end of the file.
+-->
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: #17181b; color: #e9eaed; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 20px clamp(12px, 2.5vw, 40px) 32px; }
+header { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+h1 { font-size: 20px; font-weight: 650; margin: 0; }
+h1 span { font-weight: 400; color: #a4a8b0; font-size: 15px; margin-left: 10px; }
+#screen { display: block; width: 100%; height: auto; background: #000; border-radius: 10px; touch-action: none; cursor: pointer; }
+.bar { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; margin-top: 18px; }
+.set { display: flex; gap: 8px; align-items: center; }
+.grow { flex: 1 1 320px; }
+button { font: inherit; color: inherit; background: #2a2c31; border: 1px solid #3c3f46; border-radius: 8px; padding: 9px 16px; min-height: 44px; cursor: pointer; }
+button:hover { background: #34373d; }
+button:focus-visible, input:focus-visible { outline: 2px solid #c9ccd3; outline-offset: 2px; }
+button[aria-pressed="true"] { background: #e9eaed; color: #17181b; border-color: #e9eaed; }
+input[type="range"] { flex: 1; min-width: 120px; accent-color: #d3202c; height: 44px; }
+#at { font-variant-numeric: tabular-nums; color: #a4a8b0; min-width: 6.5em; text-align: right; }
+.name { color: #a4a8b0; }
+p { color: #a4a8b0; margin: 18px 0 0; max-width: 72ch; }
+</style>
+</head>
+<body>
+<header>
+  <h1>M Power preview <span>made-up car, not live data</span></h1>
+  <div class="set" role="group" aria-label="Which screen">
+    <button id="i8" aria-pressed="true">iDrive 8</button>
+    <button id="i7" aria-pressed="false">iDrive 7</button>
+  </div>
+</header>
+<canvas id="screen" width="2880" height="960" aria-label="The car's screen running M Power"></canvas>
+<div class="bar">
+  <div class="set grow">
+    <button id="play">Pause</button>
+    <input id="time" type="range" min="0" max="44000" value="0" step="10" aria-label="Moment of the drive">
+    <span id="at">0:00</span>
+  </div>
+  <button id="dead" aria-pressed="false">Car stops answering</button>
+  <div class="set" role="group" aria-label="iDrive controller">
+    <span class="name">Controller</span>
+    <button id="left" aria-label="Turn left">&#8630;</button>
+    <button id="push">Press</button>
+    <button id="right" aria-label="Turn right">&#8631;</button>
+    <button id="back">Back</button>
+  </div>
+</div>
+<p>Tap and swipe the screen as you would in the car. Themes, Full screen, Transmission and Demo are in the app's own Settings.</p>
+<script>/*CODE*/</script>
+</body>
+</html>
