@@ -45,7 +45,7 @@ The car in the picture is an M3 for everyone, for now.
 | Car | Screen | Status |
 |---|---|---|
 | 2024 G80 M3, manual | iDrive 8 | Testing soon |
-| 2021 BMW, manual | iDrive 7 | Planned |
+| 2021 G82 M4, manual | iDrive 7 | Planned |
 
 So far it has passed its tests on a computer, with a simulated car on both screens. It has not been confirmed in a real car yet.
 
