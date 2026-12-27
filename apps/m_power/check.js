@@ -8,12 +8,13 @@ const { withAlpha } = require('./kit/canvas');
 const { pill, TOP } = require('./kit/sheet');
 const { units } = require('./units');
 const { MORE } = require('./boost');
+const { steady } = require('./kit/steady');
 
 const W = 1600, LEFT = 40, RIGHT = 1560;
 const PARTS = ['Signals', 'Boost test', 'Gear test'];
 let drawnT = 0;
 /** The check page is open now. */
-const checking = () => Date.now() - drawnT < 700;
+const checking = () => steady() - drawnT < 700;
 
 const ink = (t) => t.ink || '#ffffff';
 const box = { M: 'manual', A: 'automatic', '': '--' };
@@ -42,10 +43,10 @@ function checkSheet(feed, info) {
     const drawSignals = (r, t, top, bottom) => {
         const X = [LEFT + 16, 420, 640, 900, 1190, 1390], head = ['Signal', 'Car answers', 'Raw value', 'Converted', 'Age', 'Per second'];
         head.forEach((h, i) => r.text(h, X[i], top + 22, 21, t.dim, BOLD));
-        const b = feed.boost, now = Date.now(), live = b.value(now);
+        const b = feed.boost, now = steady(), live = b.value(now);
         const rows = feed.signals().map((s) => [s.name, s.answers, s.raw, s.value, age(s.age), s.rate.toFixed(1)]);
-        const n = feed.now();
-        rows.splice(3, 0, ['Horsepower (EST.)', n.hp === null ? '--' : 'yes', 'torque x rpm', n.hp === null ? '--' : U().text('hp', n.hp) + ' ' + U().name('hp'), '', '']);
+        const hp = feed.power(now);           // (the car's own, in demo mode too)
+        rows.splice(3, 0, ['Horsepower (EST.)', hp === null ? '--' : 'yes', 'torque x rpm', hp === null ? '--' : U().text('hp', hp) + ' ' + U().name('hp'), '', '']);
         rows.push(['Boost, engine computer', b.pid === null ? (b.on ? b.status() : 'off') : 'yes', b.raw ? hex(b.raw) : '--', psi(live), age(b.t ? now - b.t : null), b.rate(now).toFixed(1)]);
         rows.push(['Outside air pressure', b.air === null ? '--' : 'yes', b.air === null ? '--' : String(b.air) + ' kPa', b.air === null ? '--' : psi(b.air * 0.1450377), age(b.airT ? now - b.airT : null), '']);
         Object.keys(MORE).forEach((k) => { const x = b.got[k], v = b.extra(k, now), u = { load: '%', intake: '\u00b0F', volts: 'V' }[k]; rows.push([MORE[k].name, x ? 'yes' : b.no[k] >= 3 ? 'refused' : b.on ? 'looking' : 'off', x ? hex(x.raw) : '--', v === null ? '--' : (k === 'intake' ? U().text(u, v) : v.toFixed(k === 'volts' ? 1 : 0)) + ' ' + U().name(u), age(x ? now - x.t : null), '']); });
@@ -70,7 +71,7 @@ function checkSheet(feed, info) {
     };
 
     const drawBoost = (r, t, top, bottom, targets) => {
-        const b = feed.boost, now = Date.now(), v = b.value(now), sport = feed.signals().find((s) => s.key === 'sport');
+        const b = feed.boost, now = steady(), v = b.value(now), sport = feed.signals().find((s) => s.key === 'sport');
         const g = 16, w = (RIGHT - LEFT - g * 2) / 3, h = Math.min(150, (bottom - top - g * 2) / 3.1), h2 = Math.min(110, (bottom - top - h - g * 2) / 2);
         const avg = b.average();
         tile(r, t, LEFT, top, w, h, 'Boost from the engine computer', psi(v), { size: 50 });
@@ -114,7 +115,7 @@ function checkSheet(feed, info) {
     return {
         title: 'Check page',
         draw(r, t) {
-            drawnT = Date.now();
+            drawnT = steady();
             r.clear(t.bg);
             const targets = [], bottom = 512 + (r.extra || 0);
             let x = LEFT - 12;

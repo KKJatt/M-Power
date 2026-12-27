@@ -426,6 +426,79 @@ test('the VIN stays inside', async () => {
     let k = 0; const b = await app({ sets: { model: 'auto', gearbox: 'auto' }, getVin: () => { k++; return new Promise(() => {}); } }); await until(() => b.said.last.includes('BMW'), 3000, 'no answer: BMW'); ok(k === 1, 'asked once, waiting'); b.close();
 });
 
+/* ---------------- found by the walkthrough of 1.3.1 ---------------- */
+const said = (a, label) => { const l = a.said.last, i = l.indexOf(label) + 1; return l.slice(i, i + 3).find((x) => /^-?[\d,.:]+$|^--$/.test(x)); };
+const tilt = (a, df) => { const m = (x) => ({ frontRotaryEncoderOperation: 500, frontRotaryEncoderPushButton: 0, frontRotaryEncoderDeflection: x }); a.hu.display.ccuLast = null; a.hu.display._ccu(m(0)); a.hu.display._ccu(m(df)); a.hu.display._ccu(m(0)); };
+
+test('the car sets its clock back', async () => {
+    const real = Date.now, a = await app({ car: { mph: 54, rpm: 3000, psi: 5 } }); await page(a, 2); await until(() => said(a, 'Speed') === '54' && said(a, 'Boost') === '5.0', 3000, 'readings');
+    try {
+        Date.now = () => real() - 3600000; a.car.set({ mph: 80, psi: 12 });
+        await wait(600); ok(said(a, 'Speed') === '80' && said(a, 'Boost') === '12.0', 'the numbers go on: ' + said(a, 'Speed') + ' ' + said(a, 'Boost'));
+        a.car.off = true; a.car.ecu.mode = 'none'; await wait(2600); ok(said(a, 'Speed') === NONE && said(a, 'Boost') === NONE, 'and an old one still goes: ' + said(a, 'Speed') + ' ' + said(a, 'Boost'));
+        a.car.off = false; a.car.ecu.mode = 'ok'; Date.now = () => real() + 9e9; a.car.set({ mph: 61 }); await wait(500); ok(said(a, 'Speed') === '61', 'set ahead: on with the newest');
+    } finally { Date.now = real; }
+    const { steady } = require(path.join(APP, 'kit', 'steady')); const t = steady(); await wait(200); near(steady() - t, 200, 40, 'keeps time');
+    a.close();
+});
+
+test('a headlight colour let go of in no usual way is kept', async () => {
+    const a = await app({}), set = a.hu.settings, D = a.hu.display, y = 46 + 212 + 18; await until(() => a.said.last.length > 5, 2500, 'started');
+    a.settings(); await wait(100); await a.pick('Headlight color'); await wait(100); const n0 = set.history().length;
+    D._touch(1, 800, y); D._touch(2, 900, y); a.visible(false); await wait(500); const c = set.get('lights'); ok(/^#/.test(c), 'the app hidden under the finger: ' + c);
+    a.visible(true); D._touch(2, 1000, y); D.closeSheet(); await wait(500); ok(set.get('lights') !== c && /^#/.test(set.get('lights')), 'the page closed under it');
+    D._touch(3, 1000, y); ok(set.history().length === n0 + 1, 'one visit is one entry in the history, not ' + (set.history().length - n0)); ok(set.history()[0].before.lights === 'purple', 'to what it was before'); a.close();
+});
+
+test('settings history', async () => {
+    const a = await app({}), set = a.hu.settings; set.set('theme', 'stealth', 'user'); set.history()[0].before.theme = 'night'; set.restore(0);
+    ok(set.get('theme') === 'fiona', 'does not bring Night back: ' + set.get('theme')); a.close();
+});
+
+test('the check page in demo mode shows the car\'s own horsepower', async () => {
+    const a = await app({ car: { mph: 0, rpm: 0, nm: 0 }, sets: { demo: true } }); await until(() => a.said.last.length > 5, 2500, 'started'); a.settings(); await wait(100); await a.pick('Check page');
+    for (let i = 0; i < 45; i++) { await wait(200); const l = a.said.now, k = l.lastIndexOf('Horsepower (EST.)'); ok(k < 0 || /^(0 hp|--)$/.test(l[k + 3]), 'not the demo\'s: ' + l[k + 3]); }
+    ok(a.said.now.includes('Horsepower (EST.)'), 'there at all'); a.close();
+});
+
+test('a VIN that comes late still counts', async () => {
+    const a = await app({ sets: { model: 'auto', gearbox: 'auto' }, getVin: () => wait(8600).then(() => 'WBS53AY02RF012345') });
+    await wait(8200); ok(a.said.last.includes('BMW'), 'not yet'); await until(() => a.said.last.includes('G80 M3'), 2500, 'then the model'); a.close();
+});
+
+test('tires while the car\'s units change', async () => {
+    const a = await app({ carOpts: { notify: true } }); await page(a, 2); const deg = () => a.said.last.filter((x) => /\u00b0F$/.test(x) && x.length > 2); await until(() => deg().length === 4, 3000, 'four temperatures'); const was = deg().join();
+    a.car.raw(I.VEH, 'statusNewCurrentUnitsStatusExt', { unitOfMeasurementAirPressure: 'BAR', unitOfMeasurementTemperature: 'C' }); await wait(120);
+    ok(deg().length === 0, 'the old numbers are not read in the new unit: ' + deg()); a.car.o.bar = true; a.car.set({ tires: a.car.s.tires, tireF: a.car.s.tireF }); await wait(150);
+    ok(deg().length === 4 && Math.abs(parseInt(deg()[0], 10) - parseInt(was, 10)) <= 2, 'the same tires in the new one: ' + deg()); a.close();
+});
+
+test('the state of a car that only answers when asked', async () => {
+    const a = await app({ car: { rpm: 4000, nm: 500 }, carOpts: { notify: false } }); await page(a, 1); await until(() => a.hu.display && power(a).hp !== NONE, 2500, 'readings');
+    a.car.set({ rpm: 800, nm: 20 }); await wait(300); a.car.asks = {}; await wait(10500); const k = Object.keys(a.car.asks).filter((x) => /VehicleCondition/.test(x)); ok(k.length === 1, 'its state is asked for');
+    ok(a.car.asks[k[0]] <= 2, 'rarely: ' + a.car.asks[k[0]]); a.visible(false); await wait(50); a.car.asks = {}; await wait(300); ok(!Object.keys(a.car.asks).length, 'never while hidden'); a.close();
+});
+
+test('an engine computer that takes three seconds', async () => {
+    const a = await app({ car: { psi: 8 }, ecu: { delay: 3000 } }); await page(a, 1); await wait(9500); ok(a.car.most === 1 && a.car.requests.length >= 3, 'one request at a time: ' + a.car.most + ' of ' + a.car.requests.length); a.close();
+});
+
+test('help pages with the controller', async () => {
+    const a = await app({}), D = a.hu.display; await until(() => a.said.last.length > 5, 2500, 'started'); a.settings(); await wait(80); const sh = D.sheet, rows = sh.rows(), items = a.hu.ctx.spec.settings; let seen = 0;
+    for (let i = 0; i < rows.length; i++) {
+        sh.focus = i; tilt(a, 4); await wait(20);
+        if (!rows[i].help) { ok(!sh.child, rows[i].label + ' has none'); continue; }
+        ok(sh.child && sh.child.title === rows[i].label, 'pushed right: what ' + rows[i].label + ' does'); seen++; a.knob(0, true); await wait(20); ok(!sh.child && D.sheet === sh, 'pressed: back to the settings');
+    }
+    ok(seen >= 5 && items.length, 'help pages: ' + seen); a.close();
+});
+
+test('impossible raw values', async () => {
+    const a = await app({}); await page(a, 2); await until(() => said(a, 'G force') === '0.00', 2500, 'at rest');
+    a.car.raw(I.CDS2, 'statusLongitudinalAccelerationMassCenter', { longitudinalAccelerationCentreOfGravity: 0 }); a.car.raw(I.V2, 'statusCarSpeed2', { speedVehicleCentreOfGravity: '' }); await wait(200);
+    ok(said(a, 'G force') === NONE && said(a, 'Highest G') === '0.00' && said(a, 'Speed') === NONE, 'shown as none: ' + [said(a, 'G force'), said(a, 'Highest G'), said(a, 'Speed')]); a.close();
+});
+
 (async () => {
     const only = process.argv[2], part = (process.env.MP_PART || '1/1').split('/').map(Number);
     for (const [i, [name, fn]] of tests.entries()) {

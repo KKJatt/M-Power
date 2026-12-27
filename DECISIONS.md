@@ -71,3 +71,9 @@ What was unclear, and the safe simple choice made.
 
 **Preview**
 - It runs the app's own code with a made-up car and a made-up vehicle number. BMW's own bars around the app are plain black there.
+
+**1.3.2**
+- Ages and pauses use a time that never goes back (kit/runtime/steady.js). A step ahead of the clock still makes old readings old.
+- An engine computer that has been answering quickly and then misses one has lost it, and the next request goes after a second. One not heard yet, or slow, gets up to five seconds, so two requests never wait at once.
+- The car's own state is asked for every 10 seconds, only while a page is shown.
+- Pushing the controller right opens a setting's help, because left and up belong to the car on iDrive 8.

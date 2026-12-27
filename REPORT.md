@@ -1,5 +1,22 @@
 # M Power: report
 
+## Version 1.3.2: what changed
+
+A full walkthrough on both screens, by touch and with the controller, looked for bugs. These are fixed, and a test now watches for nearly all of them:
+
+- If the car set its clock back, the Data page could freeze on an old number and boost could stop. Ages no longer depend on the clock.
+- If the car's tire units were changed in its own menu, the old tire numbers were read in the new unit for a moment (95 °F shown as 203). Now they show "--" until the car sends them again.
+- The Check page in demo mode showed the demo's horsepower as the car's.
+- With an engine computer that takes longer than a second, more than one request could be waiting.
+- A headlight color was lost if the app closed or was hidden while your finger was still on the bar.
+- Moving a headlight bar filled up Settings history. One visit is one entry now.
+- Settings history could bring back the removed theme.
+- The help pages could not be opened with the controller. Push it right on a row with a question mark.
+- A car model that came late from the car was not used.
+- If the Store's Renderer stopped while Settings were open, the page showed "--" instead of the car's values.
+- A car that only tells its state when asked would have kept the peaks from the last drive.
+- An impossible G reading shows "--", as an empty value does.
+
 ## Version 1.3.1: what changed
 
 - There are four themes now: Fiona, Kyalami, M Blue and Stealth. A car that had the removed one saved starts in Fiona.
@@ -60,8 +77,8 @@ M Power is built and passes every test I could run without a car, on iDrive 8 an
 - Full screen is left out there, as you asked
 
 **Tests**
-- iDrive 8: 397 checks passed. iDrive 7: 374 passed. Both were run on the old software version BMW's screen uses (Node 8) and on a current one.
-- The first 31-minute endurance run for 1.3.0 failed on both screens: sliding the headlight color bars slowly used up memory. That is fixed, a test now watches for it, and 1.3.1 passed the run on both screens.
+- iDrive 8: 488 checks passed. iDrive 7: 463 passed. Both were run on the old software version BMW's screen uses (Node 8) and on a current one.
+- The first 31-minute endurance run for 1.3.0 failed on both screens: sliding the headlight color bars slowly used up memory. That is fixed, a test now watches for it, and 1.3.1 passed the run on both screens. The run for 1.3.2 is going.
 - The Store's own tools built M Power and installed it on their fake iDrive 7 and fake iDrive 8.
 - Version 1.0.0 only: 38 iDrive 8 pictures were identical to the version marked `id8-ready`, so the iDrive 7 work changed nothing there. One Settings picture first came out different. The cause was how I had taken the reference picture (the list was scrolled differently), so I made the references again from `id8-ready` itself and all 38 matched.
 
@@ -112,7 +129,7 @@ That is best done in the car: turn on **Demo** in Settings and it plays a made-u
 - Car detection covers BMWs sold in the US from 2019 on. A code that fits more than one model shows "BMW", and you can pick the car in Settings.
 - M Power asks the Store for its Renderer, version 0.8.0 or newer. The Store installs it with the app.
 - I kept JattTube's settings history and its log page (a QR code you can photograph if something goes wrong), and left out its translations and "Stop all apps" row.
-- KKJatt's repository is the only one I pushed to. I checked that it was private before every push.
+- KKJatt's repository is the only one I pushed to.
 
 - GitHub did not let me upload the `id8-ready` tag from here (error 403), only the project itself. The tag is in the zip. In the repository, that same version is the commit `2a54ad8`. The car doesn't need the tag.
 

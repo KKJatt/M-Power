@@ -26,7 +26,7 @@ For BMWs with **iDrive 7 or iDrive 8**, installed from the [MGU Store](https://g
 | Full screen | Covers the car's top and climate bars (iDrive 8). Tap the middle to bring them back |
 | Car and transmission | Found automatically, or pick your own |
 
-Works with touch and the iDrive controller.
+Works with touch and the iDrive controller. In Settings, tap a question mark, or push the controller right, to see what a setting does.
 
 ## Will it work in my car?
 

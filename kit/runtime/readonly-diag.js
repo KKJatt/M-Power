@@ -35,6 +35,7 @@
  *   link.cancel()                                // drop what is still queued (page left)
  */
 const { Diag, hex, NRC, ALL } = require('./diag');
+const { steady } = require('./steady');
 
 const READ = Object.freeze({ 0x22: 'ReadDataByIdentifier', 0x01: 'OBD current data', 0x06: 'OBD monitoring test results', 0x09: 'OBD vehicle information' });
 const MAX_DIDS = 8;                   // identifiers in one 22 request
@@ -103,14 +104,14 @@ class ReadOnlyDiag {
         if (this.silent(target)) return Promise.resolve(null);
         return this.queue(async () => {
             this.stats.sent++;
-            const t0 = Date.now();
+            const t0 = steady();
             let uds;
             if (this.via && !this.parked) {
                 uds = await this.via(target, [sid].concat(d), timeoutMs || 1500);
                 if (uds && accept && !accept(uds)) uds = undefined;
             }
             if (uds === undefined) uds = await LINKS.get(this).physical(target, sid, d, timeoutMs || 1500, accept);
-            if (uds) { this.stats.ms += Date.now() - t0; this.stats.timed++; }
+            if (uds) { this.stats.ms += steady() - t0; this.stats.timed++; }
             if (!uds) {
                 this.stats.missed++;
                 this.misses[target] = (this.misses[target] || 0) + 1;
@@ -119,7 +120,7 @@ class ReadOnlyDiag {
             }
             this.misses[target] = 0;
             this.stats.replies++;
-            if (uds[0] === 0x7F && uds[2] === 0x21) this.next = Math.max(this.next, Date.now() + 1000);      // busy: give it a second
+            if (uds[0] === 0x7F && uds[2] === 0x21) this.next = Math.max(this.next, steady() + 1000);      // busy: give it a second
             return uds;
         });
     }
@@ -170,10 +171,10 @@ class ReadOnlyDiag {
         const gen = this.gen;
         const run = async () => {
             if (gen !== this.gen) return undefined;
-            const wait = Math.max(0, this.next - Date.now());
+            const wait = Math.max(0, this.next - steady());
             if (wait) await sleep(wait);
             if (gen !== this.gen) return undefined;
-            try { return await fn(); } finally { this.next = Math.max(this.next, Date.now() + this.gapMs); }
+            try { return await fn(); } finally { this.next = Math.max(this.next, steady() + this.gapMs); }
         };
         const p = this.chain.then(run, run);
         this.chain = p.catch(() => {});

@@ -7,6 +7,7 @@
  * in the car's shade beside the red one. LIGHTS: the ready colours; any other is saved as '#rrggbb'.
  */
 const { withAlpha } = require('./kit/canvas');
+const { steady } = require('./kit/steady');
 const { TOP } = require('./kit/sheet');
 
 const SEATS = {
@@ -99,7 +100,9 @@ function lightSheet(o) {
     let h = fromRgb(saved() || PURPLE), own = !!saved(), wait = null, carT = 0, car = null, held = -1;
     const value = () => (own ? hex(toRgb(h)) : names[0][0]);
     // saved once the finger or the knob rests, not at every step
-    const save = () => { clearTimeout(wait); wait = null; if (settings.get('lights') !== value()) settings.set('lights', value(), 'user'); };
+    // (however this page goes away: the last colour is kept; all of one visit is one entry in Settings history)
+    let visited = false;
+    const save = () => { clearTimeout(wait); wait = null; if (settings.get('lights') !== value()) { settings.set('lights', value(), 'user', visited); visited = true; } };
     const later = () => { clearTimeout(wait); wait = setTimeout(save, 400); };
     const barY = (i) => TOP + 212 + i * 88;
     const pick = (i) => { const c = rgb(names[i][0]); own = !!c; h = fromRgb(c || PURPLE); carT = 0; save(); return null; };
@@ -113,7 +116,7 @@ function lightSheet(o) {
         title: item.label, focus: 0, hand: false, turning: false,
         draw(r, t) {
             // the car follows a moving finger a few times a second: its picture is a large one to send
-            const want = own ? toRgb(h) : null, T = Date.now();
+            const want = own ? toRgb(h) : null, T = steady();
             if (!car || T - carT > 220) { car = { seats: look(settings, t).seats, lights: want }; carT = T; }
             const bottom = left(r, t, item.label, pics, o.id8, car), c = toRgb(h);
             if (bottom) r.text(own ? 'R ' + c[0] + '   G ' + c[1] + '   B ' + c[2] : 'The original purple', 294, bottom + 34, 24, t.dim, { align: 'center' });
@@ -147,7 +150,7 @@ function lightSheet(o) {
             }
             if (held < 0) return false;
             put(held, (x - BAR_X) / BAR_W * BARS[held].max);
-            if (phase === 3) { held = -1; carT = 0; save(); }
+            if (phase === 3) { held = -1; carT = 0; save(); } else later();
             return true;
         },
         move(d) {

@@ -40,6 +40,7 @@
  * while its screen shows, the app draws in the HMI's own image meanwhile (blocked).
  */
 const { Recorder, play } = require('./record');
+const { steady } = require('./steady');
 const { Canvas } = require('./canvas');
 const { RenderClient } = require('./renderd');
 const G = require('./gauges');
@@ -118,7 +119,7 @@ class Display {
         this.layoutHandlers = [];                    // ctx.onLayout: where the frame goes changed
         this.bgShown = null;
         this.place = null;
-        this.frames = 0; this.jsMs = 0; this.statT = Date.now();
+        this.frames = 0; this.jsMs = 0; this.statT = steady();
         this.sheet = null;                           // sheet.js page drawn over the app's (openSheet)
         this.ccuLast = null;                         // last controller state (knob counter, press, push), the renderer's
         this.ccuCarLast = null;                      // the same from the car's own messages (FrontCCU)
@@ -190,7 +191,7 @@ class Display {
         const native = !this.ownScreen && process.env.MGU_RENDERD_PROTO !== 'upstream';
         const gpu = this.gpu = new RenderClient(this.spec.id, this.log, Object.assign({ native }, file ? { file } : {}));
         gpu.on('ready', () => { if (this.gpu !== gpu) return; this._place(); this._syncVisible(); this._grab(); this._reclaim(); this._frontCcuWanted(); });
-        gpu.on('tick', () => { if (this.gpu === gpu) { this.tickT = Date.now(); this.tickHandlers.forEach((fn) => fn()); } });
+        gpu.on('tick', () => { if (this.gpu === gpu) { this.tickT = steady(); this.tickHandlers.forEach((fn) => fn()); } });
         gpu.on('close', () => { if (this.gpu === gpu) { clearTimeout(this.frontTimer); this.blocked = false; this._lost(); } });
         gpu.on('stats', (s) => { this.gpuStats = s; });
         // mgu-render/1: the renderer shows the app only while its foreground gate has it in front. A screen
@@ -235,7 +236,7 @@ class Display {
      * again, the picture gone for a moment and every resource uploaded again each time.
      */
     _ctlRetry(gpu) {
-        const now = Date.now();
+        const now = steady();
         if (geometryFor(gpu.screen) !== HMI7) return;
         if (!gpu.native || !gpu.info || gpu.info.controller || !this.ownable() || (this.ctlTries || 0) >= CTL_RETRIES || now - (this.ctlTryT || 0) < CTL_RETRY_MS) return;
         this.ctlTries = (this.ctlTries || 0) + 1; this.ctlTryT = now;
@@ -422,6 +423,7 @@ class Display {
             if (d) { this.sheet.move(d); this._paintSheet(); }
             if (press) this._sheetResult(() => this.sheet.press());
             if (tilt === 'W') this._sheetResult(() => this.sheet.back());
+            if (tilt === 'E' && this.sheet.right) this._sheetResult(() => this.sheet.right());
             return;
         }
         // pushed up / down / left / right: the nearest place that way; left with nothing there goes back (leaves the app)
@@ -743,7 +745,7 @@ class Display {
                 this.showTimer = setTimeout(() => {
                     this.showTimer = null;
                     if (!this.gpu || this.gpu.visible || !this._shown()) return;
-                    this.shownT = Date.now(); this.softDone = false;
+                    this.shownT = steady(); this.softDone = false;
                     this.gpu.show(true);
                     this.lastWords = null;
                 }, SHOW_DELAY_MS);
@@ -862,7 +864,7 @@ class Display {
         const w = out.words();
         // unchanged frame (parked car, steady values): nothing to send - but at least one a
         // second, the renderer hides an app that goes quiet for 3 s (hung app over the HMI)
-        const now = Date.now();
+        const now = steady();
         if (!force && this.lastWords && now - this.lastSent < 1000 && this.lastWords.length === w.byteLength && Buffer.from(w.buffer, w.byteOffset, w.byteLength).equals(this.lastWords)) return;
         this.lastSent = now;
         this.gpu.frame(out);
@@ -889,11 +891,11 @@ class Display {
     /** A bar button or page target pressed (key): lit, then a ring spreading from it and fading over PRESS_MS, drawn
      * again at PRESS_FPS meanwhile (_compose). */
     _press(key) {
-        this.pressed = key; this.pressedT = Date.now();
+        this.pressed = key; this.pressedT = steady();
         clearInterval(this.pressTimer);
         this._repaint();
         this.pressTimer = setInterval(() => {
-            if (Date.now() - this.pressedT >= PRESS_MS) { clearInterval(this.pressTimer); this.pressTimer = null; }
+            if (steady() - this.pressedT >= PRESS_MS) { clearInterval(this.pressTimer); this.pressTimer = null; }
             this._repaint();
         }, Math.round(1000 / PRESS_FPS));
     }
@@ -918,7 +920,7 @@ class Display {
         if (!this.keepTimer) {
             this.keepTimer = setInterval(() => {
                 // apps that draw only on changes still send a frame every second (renderer watchdog)
-                if (this.last && this.active() && Date.now() - this.lastSent >= 1000) { this.lastSent = Date.now(); this.gpu.frame(this.last.frame); }
+                if (this.last && this.active() && steady() - this.lastSent >= 1000) { this.lastSent = steady(); this.gpu.frame(this.last.frame); }
                 this._softIfNoTick();
             }, 500);
             if (this.keepTimer.unref) this.keepTimer.unref();
@@ -932,7 +934,7 @@ class Display {
      */
     _softIfNoTick() {
         const L = this.last;
-        if (!L || this.softDone || !this.active() || !this.shownT || Date.now() - this.shownT < 2000 || (this.tickT || 0) > this.shownT) return;
+        if (!L || this.softDone || !this.active() || !this.shownT || steady() - this.shownT < 2000 || (this.tickT || 0) > this.shownT) return;
         this.softDone = true;
         this.log.info('display: no frame taken by the renderer 2 s after showing - the last frame drawn in the HMI too');
         const cv = new Canvas(L.w, L.h);
@@ -942,7 +944,7 @@ class Display {
 
     _stats() {
         this.frames++;
-        const now = Date.now();
+        const now = steady();
         if (now - this.statT >= 10000) {
             const g = this.gpuStats;
             this.log.info('display: ' + Math.round(this.frames * 1000 / (now - this.statT)) + ' fps sent' +
@@ -979,7 +981,7 @@ class Display {
         }
         // the page button (or row) the controller is on, and one just pressed
         const k = pl.scale, onPage = (key) => !this.sheet && key && (this.pageTargets || []).find((q) => 'tgt:' + q.key === key);
-        const age = Date.now() - this.pressedT, pt = onPage(this.focusKey), pp = age < PRESS_MS && onPage(this.pressed);
+        const age = steady() - this.pressedT, pt = onPage(this.focusKey), pp = age < PRESS_MS && onPage(this.pressed);
         if (pp) {
             // lit at once and fading; a ring in the selection colour spreading from it and fading (as the Store's)
             const px = pp.x * k + pl.ox, py = pp.y * k + pl.oy, pw = pp.w * k, ph = pp.h * k, pr = (pp.r != null ? pp.r : pp.h / 2) * k;
@@ -1005,7 +1007,7 @@ class Display {
         // slim bar: each label over its HMI button
         const by = H - this.barH();
         const btns = this.buttons().map((b) => ({ id: b.id, label: b.label, x: b.x - this.barOff - pl.x, w: b.w }));
-        const flash = this.pressed && Date.now() - this.pressedT < 300 ? btns.findIndex((b) => b.id === this.pressed) : -1;
+        const flash = this.pressed && steady() - this.pressedT < 300 ? btns.findIndex((b) => b.id === this.pressed) : -1;
         const focus = btns.findIndex((b) => b.id === this.focused);
         if (btns.length && this.barH()) G.menuBar(c, t, 0, by, W, FULL.barH, btns, focus, 'slim', flash);
         // the HMI's status icons and its back arrow column (home button, back arrow) show through;

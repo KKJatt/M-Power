@@ -8,6 +8,7 @@
  *               targets [{ x, y, w, h, act }] (act(): what a tap does; 'close' closes the sheet)
  *   move(d)     controller knob: d clicks (+ = clockwise)
  *   press()     controller press; back(): tilt left. Both return 'close' to close the sheet.
+ *   right()     (optional) controller pushed right (the settings: what the row does); returns as press()
  *   top()       (optional) the controller is at the sheet's top: pushed up, it goes to the header's tabs
  *   touch()     (optional) touch(phase, x, y): 1 down, 2 move, 3 up; true on the down takes the whole gesture
  *   title       the header's text
@@ -99,8 +100,9 @@ function list(r, t, key, rows, focus, y0, controller) {
         r.text(label, x + 28, cy + 10, 28, row.color || t.text, row.color ? { font: 'bold' } : undefined);
         if (row.help) {                 // a question mark after the label: what the setting does (its rect before the row's)
             const qx = x + 28 + r.textWidth(label, 28) + 34;
-            r.circle(qx, cy, 18, withAlpha(ink(t), 0.18));
-            r.text('?', qx, cy + 9, 25, t.text, { align: 'center', font: 'bold' });
+            // (lit on the controller's row: pushed right, it opens)
+            r.circle(qx, cy, 18, on ? S : withAlpha(ink(t), 0.18));
+            r.text('?', qx, cy + 9, 25, on ? t.selText || ink(t) : t.text, { align: 'center', font: 'bold' });
             rects.push({ i, help: true, x: qx - 32, y: Math.max(y, y0), w: 64, h: Math.min(y + ROW_H, bottom) - Math.max(y, y0) });
         }
         rects.push({ i, x, y: Math.max(y, y0), w, h: Math.min(y + ROW_H, bottom) - Math.max(y, y0) });
@@ -235,6 +237,14 @@ function listSheet(settings, title, opts) {
             this.controller = true;
             if ((this.open ? this.sub : this.focus) === -1) { const r = this.back(); if (this.open === null) this.focus = Math.max(0, this.focus); return r; }
             return this.choose();
+        },
+        /** the controller pushed right: what the row's setting does (its question mark) */
+        right() {
+            if (this.child) return this.child.right ? this.fromChild(this.child.right()) : null;
+            const s = this.open || this.focus < 0 ? null : entries(this.group)[this.focus];
+            this.controller = true;
+            if (s && s.help) this.child = helpSheet(s);
+            return null;
         },
         choose() {
             if (this.open) {
