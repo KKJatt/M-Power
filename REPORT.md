@@ -114,7 +114,7 @@ That is best done in the car: turn on **Demo** in Settings and it plays a made-u
 - Settings has a history and a log page (a QR code you can photograph if something goes wrong).
 - KKJatt's repository is the only one I pushed to. I checked that it was private before every push.
 
-- GitHub did not let me upload the `id8-ready` tag from here (error 403), only the project itself. The tag is in the zip. In the repository, that same version is the commit `a36db2f`. The car doesn't need the tag.
+- GitHub did not let me upload the `id8-ready` tag from here (error 403), only the project itself. The tag is in the zip. In the repository, that same version is the commit `2a54ad8`. The car doesn't need the tag.
 
 The complete list is in DECISIONS.md.
 
