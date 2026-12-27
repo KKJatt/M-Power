@@ -5,6 +5,7 @@
  * To use another car picture see tools/make_car.py.
  */
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
+const BADGE = require('./badge');
 
 /** An 8 bit RGBA PNG (as tools/make_car.py writes them) -> { w, h, data: premultiplied RGBA }. */
 function readPng(buf) {
@@ -65,6 +66,14 @@ function reseat(d, i, c) {
     d[i] = r + (Math.min(255, c[0] * v) - r) * w; d[i + 1] = g + (Math.max(g, c[1] * v) - g) * w; d[i + 2] = b + (Math.min(b, c[2] * v) - b) * w;
 }
 
+/** Is pixel n of a picture w wide in this box [x, y, width, height]: the seat's badge, whose red stripe is not leather. */
+function inside(b, n, w) {
+    if (!b) return false;
+    const x = n % w - b[0], y = Math.floor(n / w) - b[1];
+    return x >= 0 && x < b[2] && y >= 0 && y < b[3];
+}
+
+const FILE = { car8: 'car8', full8: 'car8full', car7: 'car7' };       // (BADGE has them by the file's name)
 const ID = { car8: 1, lights8: 2, full8: 3, car7: 4, lights7: 5, light: 6 };
 const LIGHT = 160;
 
@@ -89,12 +98,12 @@ class Pictures {
         if (key === this.tinted) return;
         this.tinted = key;
         Object.keys(this.src).forEach((k) => {
-            const p = this.src[k];
+            const p = this.src[k], b = BADGE[FILE[k]];
             let d = p.data;
             if (f !== 1 || seats) {
                 d = new Uint8Array(p.data);
                 for (let i = 0; i < d.length; i += 4) {
-                    if (seats) reseat(d, i, seats);
+                    if (seats && !inside(b, i >> 2, p.w)) reseat(d, i, seats);
                     if (f !== 1) { d[i] *= f; d[i + 1] *= f; d[i + 2] *= f; }
                 }
             }
