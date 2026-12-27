@@ -13,7 +13,7 @@ const scale = (L) => Math.min(1, L.h / H);
 /** The car's place: in the middle between the back arrow and the readings. */
 function spot(L, pics) {
     const pic = pics.has.car7, k = scale(L), w = 748 * k;
-    return pic ? { x: L.left + (L.w + (A - 30) * k - L.left - w) / 2, y: (L.h - w * pic.h / pic.w) / 2 + 16 * k, w, h: w * pic.h / pic.w } : null;
+    return pic ? { x: Math.round(L.left + (L.w + (A - 30) * k - L.left - w) / 2), y: Math.round((L.h - w * pic.h / pic.w) / 2 + 16 * k), w, h: w * pic.h / pic.w } : null;
 }
 
 function compact(p, t, d, L, pics, fx) {
