@@ -7,13 +7,14 @@ To use another car: put its picture on a plain green (0,255,0) background, front
 art/car-source.png, run this, and build again. Headlights that are lit in purple are found by themselves for the
 light-up when the app opens; a car without them simply has no light-up.
 
-The left seat's badge says M3: its lettering is scrambled in the source picture, so it is taken out, and drawn anew in the
-app's Barlow font at each size (BADGE below; only for this picture).
+The left seat's badge is the owner's own (art/seat-badge.png, cut from a photo): the scrambled lettering of the source picture
+is taken out and the badge is placed there, scaled once for each size (BADGE below; only for this picture).
 
-Writes apps/m_power/car8.png, car8full.png and car7.png (the car at the sizes drawn), lights8.png and lights7.png."""
-import os, sys, zlib
+Writes apps/m_power/car8.png, car8full.png and car7.png (the car at the sizes drawn), lights8.png and lights7.png, and
+badge.js (where the badge is in each: the Kyalami theme's seat colour leaves it out)."""
+import json, os, sys, zlib
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageFilter
 from scipy import ndimage as ni
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -23,10 +24,9 @@ WIDTH = {'8': 864, '8full': 1060, '7': 748}     # exactly as wide as they are dr
 src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'art', 'car-source.png')
 a = np.asarray(Image.open(src).convert('RGB')).astype(np.float64)
 
-# the badge on the left seat, in the source picture's pixels: its old lettering (x0, y0, x1, y1), the middle of its dark
-# panel, how tall its letters are, and what identifies this very picture
-BADGE = {'old': (527, 226, 566, 238), 'middle': (545.8, 231.6), 'tall': 7.4, 'crc': 0x75efcaa5,
-         'text': 'M3', 'font': 'Barlow-600.ttf', 'light': (184, 187, 192), 'glow': 0.24}
+# the badge on the left seat. In the source picture's pixels: the old lettering (x0, y0, x1, y1), and what identifies this very
+# picture. In parts of the finished car picture: the new badge's middle and its width. light: how much of its light it keeps
+BADGE = {'old': (527, 226, 566, 238), 'crc': 0x75efcaa5, 'file': 'seat-badge.png', 'middle': (0.358, 0.2425), 'wide': 0.0405, 'light': 0.86}
 bx0, by0, bx1, by1 = BADGE['old']
 old = a[by0:by1, bx0:bx1].copy()
 badge = old.size > 0 and zlib.crc32(old.astype(np.uint8).tobytes()) == BADGE['crc']
@@ -134,31 +134,14 @@ def scaled(im, w):
     return Image.fromarray(np.clip(np.round(q), 0, 255).astype(np.uint8), 'RGBA')
 
 
-def lettered(im, w):
-    """The badge's letters, drawn at the size of this picture. Each fills whole pixels, so its stems are as sharp as can be."""
-    s, n = w / car.width, 16                        # n: drawn that much larger, then averaged down
-    cx, cy = (BADGE['middle'][0] - x0) * s, (BADGE['middle'][1] - y0) * s
-    tall = max(7, round(BADGE['tall'] * s))         # (with fewer pixels an M looks like an H)
-    font = ImageFont.truetype(os.path.join(ROOT, 'art', 'fonts', BADGE['font']), 1000)
-    cut = []
-    for ch in BADGE['text']:
-        box = font.getbbox(ch, anchor='ls')
-        g = Image.new('L', (box[2] - box[0], box[3] - box[1]))
-        ImageDraw.Draw(g).text((-box[0], -box[1]), ch, font=font, fill=255, anchor='ls')
-        cut.append(np.asarray(g.resize((round(g.width * tall / g.height) * n, tall * n), Image.LANCZOS)).astype(np.float64)
-                   .reshape(tall, n, -1, n).mean(axis=(1, 3)) / 255)
-    gap = max(1, round(tall * 0.16))
-    wide = sum(g.shape[1] for g in cut) + gap * (len(cut) - 1)
-    left, top = round(cx - wide / 2), round(cy - tall / 2)
-    ink, x = np.zeros((im.height, im.width)), left
-    for g in cut:
-        ink[top:top + tall, x:x + g.shape[1]] = g
-        x += g.shape[1] + gap
-    m = np.maximum(ink, ni.gaussian_filter(ink, tall / 4) * BADGE['glow'])[..., None]
-    q = np.asarray(im).astype(np.float64).copy()
-    q[..., :3] += (np.array(BADGE['light'], float) - q[..., :3]) * m
-    print('  badge', BADGE['text'], tall, 'px tall,', wide, 'wide, at', left, top)
-    return Image.fromarray(np.round(q).astype(np.uint8), 'RGBA')
+def badged(im):
+    """The car with the badge on its seat: scaled once from the full-size file, on whole pixels. -> the picture, the badge's box"""
+    b = scaled(Image.open(os.path.join(ROOT, 'art', BADGE['file'])).convert('RGBA'), round(im.width * BADGE['wide']))
+    x, y = round(im.width * BADGE['middle'][0] - b.width / 2), round(im.height * BADGE['middle'][1] - b.height / 2)
+    q, p = np.asarray(im).astype(np.float64).copy(), np.asarray(b).astype(np.float64)
+    part, m = q[y:y + b.height, x:x + b.width, :3], p[..., 3:] / 255
+    part += (p[..., :3] * BADGE['light'] - part) * m
+    return Image.fromarray(np.round(q).astype(np.uint8), 'RGBA'), [x, y, b.width, b.height]
 
 
 # the purple headlights: lit pixels, and a soft glow round them
@@ -174,13 +157,19 @@ la = np.clip(np.maximum(core, soften(7) * 0.9 + soften(26) * 1.5), 0, 1)
 col = c[..., :3] * core[..., None] + np.array([150, 60, 255.0]) * (1 - core[..., None])
 lights = Image.fromarray(np.round(np.dstack([col, la * 255])).astype(np.uint8), 'RGBA')
 
+boxes = {}
 for k, w in WIDTH.items():
     im = scaled(car, w)
     if w > car.width:                               # larger than the picture: its edges a little crisper again
         im = im.filter(ImageFilter.UnsharpMask(radius=1.6, percent=60, threshold=0))
     if badge:
-        im = lettered(im, w)
+        im, boxes['car' + k] = badged(im)
     im.save(os.path.join(APP, 'car%s.png' % k), optimize=True)
     print('car' + k, im.size, os.path.getsize(os.path.join(APP, 'car%s.png' % k)) // 1024, 'KiB')
     if k != '8full':                                # the lights at half size: they are soft, and only shown for a moment
         scaled(lights, w // 2).save(os.path.join(APP, 'lights%s.png' % k), optimize=True)
+
+with open(os.path.join(APP, 'badge.js'), 'w') as out:
+    out.write("'use strict';\n// made by tools/make_car.py: where the seat's badge is in each car picture (x, y, width, height)\nmodule.exports = "
+              + json.dumps(boxes).replace('"', '') + ';\n')
+print('badge', boxes)

@@ -33,9 +33,9 @@ async function open(job) {
     const visH = [], clicks = []; let ccu = 100;
     hu.ctx.ui.rhmi = { getByName: (id) => ({ emit: () => clicks.push(id) }) };
     hu.ctx.ui.onVisible = (fn) => visH.push(fn);
-    // the BMW SDK: only getVin is used
+    // the BMW SDK: only getVin is used. Each app keeps its own: one closed before may still ask again, and must not reach this one's
     const Module = require('module'), load = Module._load;
-    Module._load = function (r) { return r === 'oap-sdk' ? { getVin: job.getVin || (() => (job.vin ? Promise.resolve(job.vin) : Promise.reject(new Error('no getVin')))) } : load.apply(this, arguments); };
+    Module._load = function (r, from) { return r === 'oap-sdk' ? (from.sdk = from.sdk || { getVin: job.getVin || (() => (job.vin ? Promise.resolve(job.vin) : Promise.reject(new Error('no getVin')))) }) : load.apply(this, arguments); };
     // the words of the newest frame, for the tests
     const { Recorder } = require(path.join(APP, 'source', 'javascript', 'kit', 'record')), said = { now: [], last: [], frames: 0, blank: [] };
     const fonts = require(path.join(APP, 'source', 'javascript', 'kit', 'fonts'));

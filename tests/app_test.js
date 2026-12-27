@@ -324,6 +324,27 @@ test('demo', async () => {
     const spec = require(path.join(APP, 'kit', 'app-spec.json')); ok(spec.settings.find((s) => s.key === 'demo').default === false, 'off from the start');
 });
 
+test('the seat badge keeps its colours', async () => {
+    const { Pictures } = require(path.join(APP, 'pictures')), BOX = require(path.join(APP, 'badge')), { theme } = require(path.join(APP, 'kit', 'themes'));
+    const draw = (id) => { const out = {}, p = new Pictures((i, w, h, d) => { out[i] = { w, h, d }; }, log); p.load(HMI === 8, true); p.tint(theme(id)); return out; };
+    const plain = draw('fiona'), orange = draw('kyalami'), night = draw('night');
+    (HMI === 8 ? [[1, 'car8'], [3, 'car8full']] : [[4, 'car7']]).forEach(([id, file]) => {
+        const a = plain[id], b = orange[id], c = night[id], [x, y, w, h] = BOX[file];
+        let red = 0, blue = 0, seats = 0, badge = 0, lit = 0;
+        for (let i = 0; i < a.d.length; i += 4) {
+            const px = i / 4 % a.w, py = Math.floor(i / 4 / a.w), diff = a.d[i] !== b.d[i] || a.d[i + 1] !== b.d[i + 1] || a.d[i + 2] !== b.d[i + 2];
+            if (px >= x && px < x + w && py >= y && py < y + h) {
+                if (diff) badge++;
+                if (a.d[i] - Math.max(a.d[i + 1], a.d[i + 2]) >= 20) red++;
+                if (a.d[i + 2] - a.d[i] >= 60) blue++;
+                if (a.d[i] > 20 && Math.abs(c.d[i] - a.d[i] * theme('night').bright) > 1.5) lit++;
+            } else if (diff) seats++;
+        }
+        ok(red >= 4 && blue >= 8, file + ': its red and blue are there ' + red + ' ' + blue);
+        ok(badge === 0 && seats > 500, file + ': Kyalami colours the seats only ' + badge + ' ' + seats); ok(lit === 0, file + ': Night dims it with the car ' + lit);
+    });
+});
+
 test('the VIN stays inside', async () => {
     const said = [], VIN = 'WBS53AY02RF012345', l = {}; ['info', 'debug', 'warn', 'error'].forEach((k) => { l[k] = (...x) => said.push(x.map(String).join(' ')); });
     const a = await app({ vin: VIN, sets: { model: 'auto', gearbox: 'auto' }, log: l }); await until(() => a.said.last.includes('G80 M3') && a.said.last.includes('MANUAL'), 2500, 'found by itself');

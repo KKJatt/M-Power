@@ -3,7 +3,8 @@ Copyright (C) 2026 jsktut
 Licensed under the GNU General Public License, version 3 or (at your option) any later version. See LICENSE.
 
 This is not a BMW product. BMW, M and the model names are trademarks of BMW AG and are used only to say which cars
-the app is for. No BMW artwork is included: the dials, the icon and the pages are original drawings.
+the app is for. The dials, the icon and the pages are original drawings. The badge on the car's left seat
+(art/seat-badge.png) is cut from the owner's own photo of the seat.
 
 1. JattTube by KKJatt (https://github.com/KKJatt/JattTube), GPL-3.0-or-later.
    M Power is built on it: the app kit in kit/, the build tools and the way the tests work come from it, changed in 2026.

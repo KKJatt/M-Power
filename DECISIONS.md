@@ -41,7 +41,7 @@ What was unclear, and the safe simple choice made.
 - No theme tints the whole screen. Fiona is neutral charcoal with red only in the scales, bars and the selected tab. M Blue is the same black with blue. Night is black and dim, and the car picture is only darkened.
 - Kyalami is BMW's name for the orange seats (Kyalami Orange). That theme also shows the car's seats in orange.
 - Full screen makes everything on the page larger by the same amount. Nothing is stretched.
-- The seat's badge says M3 in plain Barlow letters, drawn by tools/make_car.py on whole pixels at each size. On iDrive 7 it is 7 pixels tall, not 6, because a 6-pixel M looks like an H.
+- The seat's badge is the owner's own photo of it (art/seat-badge.png). tools/make_car.py scales it once for each size and writes where it is to apps/m_power/badge.js, so Kyalami's orange seats leave its red stripe alone.
 - The car pictures for Full screen and iDrive 7 are now stored exactly as wide as they are drawn, so nothing in them is resized on the screen. The car's size on the page is the same.
 - The panel lines on Overview are gone altogether: the page is cleaner with its two sides standing free.
 - Every number is moved by the same amount to its left edge, so it stands still when its first digit changes. A 1 at the front therefore starts a few pixels further in.

@@ -11,7 +11,7 @@
 - **Tank sizes** are unchanged and now cite BMW in docs/SOURCES.md.
 
 **Look: clean and flat**
-- The left seat's badge says M3, in the app's own font, in place of the scrambled letters. The car's edges along the roof, pillars and mirrors are smooth.
+- The left seat has your real badge, from your own photo, in place of the scrambled letters. The car's edges along the roof, pillars and mirrors are smooth.
 - The stitching, glows, red underlines, slanted panels, dial rings and needle stubs are gone, on every page and in every theme.
 - M Blue is the same black and graphite as Fiona, with blue only on gauges, bars and the selected tab.
 - Overview's two sides share their rows, and the miles are under the car's name. Power's dials are about 20% bigger. Settings and the Check page have the same flat style.
@@ -48,7 +48,7 @@ M Power is built and passes every test I could run without a car, on iDrive 8 an
 - Full screen is left out there, as you asked
 
 **Tests**
-- iDrive 8: 336 checks passed. iDrive 7: 325 passed. Both were run on the old software version BMW's screen uses (Node 8) and on a current one.
+- iDrive 8: 342 checks passed. iDrive 7: 328 passed. Both were run on the old software version BMW's screen uses (Node 8) and on a current one.
 - The 31-minute endurance run for 1.2.0 is under way on both screens (1.1.0 passed it).
 - The Store's own tools built M Power and installed it on their fake iDrive 7 and fake iDrive 8.
 - Version 1.0.0 only: 38 iDrive 8 pictures were identical to the version marked `id8-ready`, so the iDrive 7 work changed nothing there. One Settings picture first came out different. The cause was how I had taken the reference picture (the list was scrolled differently), so I made the references again from `id8-ready` itself and all 38 matched.
