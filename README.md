@@ -1,40 +1,96 @@
 # M Power
 
-Horsepower, torque, boost and gear on the center screen of a BMW, for the
-[MGU Store](https://github.com/robertnisipeanu/mgu-store). Made for a 2024 G80 M3 with iDrive 8 and a 6-speed manual;
-iDrive 7 is supported too.
+Live gauges for your BMW's center screen: horsepower, torque, boost, gear, temperatures, tires and g-force.
+For BMWs with **iDrive 7 or iDrive 8**, installed from the [MGU Store](https://github.com/robertnisipeanu/mgu-store).
 
-- **Overview**: the car, its speed, oil temperature, fuel, gear, average MPG and miles.
-- **Power**: two large dials for horsepower (an estimate, marked EST.) and torque, a boost gauge, and the gear.
-- **Data**: everything the car tells on one page: the engine as bars, temperatures, driving, fuel and battery, and the four
-  tires with a g-force circle between them.
-- **Settings**: five themes, the car's seat color (BMW's own M3 and M4 leathers) and headlight color (any), US or metric units, full screen (iDrive 8), the car and transmission, a demo drive, and a
-  **Check page** that shows every raw value the car sends.
+![Overview](docs/screens/overview.jpg)
+![Power](docs/screens/power.jpg)
+![Data](docs/screens/data.jpg)
 
-It only reads. It never writes, codes or clears anything in the car, needs no internet and has no background service.
-A value the car does not send, or an old one, shows "--".
+*Made on a computer with a made-up drive.*
+
+## What it shows
+
+- **Overview**: your car's model and transmission, speed, gear, oil temperature, fuel, average MPG and miles.
+- **Power**: big horsepower and torque dials, a boost gauge and the gear, with a mark at the highest reading of the drive.
+- **Data**: everything on one page. Engine, temperatures, fuel, battery, all four tires and a live g-force circle.
+
+## Make it yours
+
+| Setting | Choices |
+|---|---|
+| Theme | Fiona, Kyalami, M Blue, Stealth, Night |
+| Seat color | Black, Silverstone, Ivory White, Fiona Red, Kyalami Orange, Tartufo, Yas Marina Blue, Fjord Blue |
+| Headlight color | 8 ready colors, or mix any color you like |
+| Units | US (mph, °F, gal, lb-ft, psi) or metric (km/h, °C, L, Nm, bar) |
+| Full screen | Covers the car's top and climate bars (iDrive 8). Tap the middle to bring them back |
+| Car and transmission | Found automatically, or pick your own |
+
+Works with touch and the iDrive controller.
+
+## Will it work in my car?
+
+It's built for any BMW with iDrive 7 or iDrive 8 that can run the MGU Store, not only M cars.
+
+- **Your model** is found automatically on BMWs sold in the US from 2019 on.
+- **M cars** can also be picked by hand: M2, M3, M4, M5, M8, X3 M, X4 M, X5 M, X6 M and XM.
+- **Any other BMW** can use "Other BMW", with dials that suit a wide range of cars.
+- **Manual or automatic**: both are supported.
+
+Cars differ in what they send. If yours doesn't send a reading, it shows "--" and the rest keeps working.
+The car in the picture is an M3 for everyone, for now.
+
+### Tested in
+
+| Car | Screen | Status |
+|---|---|---|
+| 2024 G80 M3, manual | iDrive 8 | Testing soon |
+| 2021 BMW, manual | iDrive 7 | Planned |
+
+So far it has passed its tests on a computer, with a simulated car on both screens. It has not been confirmed in a real car yet.
+
+**Tried it in yours?** Open an [issue](https://github.com/KKJatt/M-Power/issues) with your model, year, iDrive version
+and a photo of **Settings > Check page**. Good or bad, it helps the next person. The page doesn't show your VIN.
 
 ## Install
 
-1. The repository's owner installs the [mgu-store GitHub App](https://github.com/apps/mgu-store) for this repository only (it
-   is private), and invites whoever installs the app in a car, unless the owner signs in there.
-2. In the car: Store, Settings, **Accounts**, **Sign in with GitHub**, and scan the code.
-3. Store, **Sources**, **Add source**: type this repository's name as its GitHub page shows it, choose **Branch**, `main`.
-4. Install **M Power** and restart the head unit.
+Your car needs the [MGU Store](https://github.com/robertnisipeanu/mgu-store) first. Then, parked and online:
+
+1. In the Store, open **Sources**, then **Add source**.
+2. Type `KKJatt/M-Power`, choose **Branch**, then `main`.
+3. Open **M Power** and press **Install**. The car builds it, so give it a few minutes.
+4. Restart the head unit.
+
+Updates show up in the Store.
+
+## Good to know
+
+- **Read-only.** It never writes, codes or clears anything in the car, and it needs no internet once installed.
+- **No made-up numbers.** Readings come from the car. A missing or old one shows "--".
+- **Horsepower is worked out** from the car's own torque and engine speed, so it's marked EST. It isn't a dyno number.
+- **Boost** is measured pressure from the engine computer, minus the outside air pressure.
+- **Your VIN stays in the car.** It's only used to find your model, and it's never saved, logged or sent.
+- **Demo** in Settings plays a made-up drive, clearly marked, so you can look around while parked.
+
+Keep your eyes on the road. Leave the gauges to your passenger.
+
+## Themes
+
+![Overview and Power in all five themes](docs/screens/themes.jpg)
 
 ## For developers
 
 - `apps/m_power` is the app, `kit` the app kit it runs on, `tests` the tests, `tools` what makes the pictures, fonts and tables.
 - A build needs a folder `oap-sdk` with the BMW SDK (a stand-in is enough on a PC): `python3 kit/tools/build.py m_power`.
 - The preview, the app in one HTML file: `node tools/make_preview.js` after a build.
-- To change the car picture: replace `art/car-source.png` (a car on a plain green background) and run `python3 tools/make_car.py`.
-- Everything decided along the way is in [DECISIONS.md](DECISIONS.md); where facts come from in [docs/SOURCES.md](docs/SOURCES.md).
+- To use another car picture: replace `art/car-source.png` (a car on a plain green background) and run `python3 tools/make_car.py`.
+- Decisions are in [DECISIONS.md](DECISIONS.md), and where the facts come from in [docs/SOURCES.md](docs/SOURCES.md).
 
 ## Credits
 
-- **KKJatt**: M Power is built on [JattTube](https://github.com/KKJatt/JattTube).
-- **cauliflowermossgrape** and contributors: the app kit JattTube uses, from [idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps) (MIT).
+- **KKJatt**: M Power is built on his app JattTube.
+- **cauliflowermossgrape** and contributors: the app kit, from [idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps) (MIT).
 - **bdangal**: the look of the Overview page is inspired by [g80-apps](https://github.com/bdangal/g80-apps).
 - The [Barlow](https://github.com/jpt/barlow) typeface (SIL Open Font License).
 
-GPL-3.0-or-later. See [LICENSE](LICENSE), [NOTICE](NOTICE) and [kit/LICENSE](kit/LICENSE).
+Not a BMW product. GPL-3.0-or-later. See [LICENSE](LICENSE), [NOTICE](NOTICE) and [kit/LICENSE](kit/LICENSE).
