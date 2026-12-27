@@ -37,8 +37,8 @@ function fromRgb(c) {
 
 const X = 610, RIGHT = 1560, BOLD = { font: 'bold' };
 const ink = (t) => t.ink || '#ffffff';
-/** A colour as this theme shows the car: darker at night. */
-const seen = (c, t) => hex(c.map((v) => v * (t.bright || 1)));
+/** A colour as this theme shows the car: darker at night. As numbers: the kit keeps every '#rrggbb' it has ever met (record.js pack). */
+const seen = (c, t) => c.map((v) => Math.round(v * (t.bright || 1))).concat(255);
 
 /** The setting's name and the car in its colours, on the left. */
 function left(r, t, title, pics, id8, colors) {
