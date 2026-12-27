@@ -9,20 +9,16 @@ const { backdrop, demoTag } = require('./backdrop');
 
 /** Where the gauges are: { hp, torque, boost: { x, y, r }, gear: { x, y, size }, demo: { x, y, size } } in the page's pixels. */
 function layout(L) {
+    const three = (cx, cy, k) => ({ hp: { x: cx - 520 * k, y: cy, r: 376 * k }, torque: { x: cx + 520 * k, y: cy, r: 376 * k }, boost: { x: cx, y: cy + 164 * k, r: 132 * k } });
     if (L.id8) {
-        // the dials as large as the height allows, close together, the boost gauge in the gap under them
-        const k = Math.min(1.33, L.h / 676), cy = L.h / 2 - 8 * k, cx = L.w / 2;
-        return {
-            hp: { x: cx - 480 * k, y: cy, r: 312 * k }, torque: { x: cx + 480 * k, y: cy, r: 312 * k }, boost: { x: cx, y: cy + 186 * k, r: 138 * k },
-            gear: { x: L.w - (L.h > 700 ? 190 : 280), y: L.h > 700 ? 340 : 300, size: L.h > 700 ? 330 : 330 }, demo: { x: 60, y: 60 * (L.h > 700 ? 2 : 1), size: 36 },
-        };
+        // as large as the height allows (a scale is open at the bottom, so it is less high than wide), the boost gauge
+        // in the gap under and between them
+        const tall = L.h > 800, k = tall ? 1.2 : 1;
+        return Object.assign(three(L.w / 2, Math.round(L.h / 2 + 62 * k), k), { gear: { x: L.w - (tall ? 184 : 240), y: tall ? 352 : 296, size: 330 }, demo: { x: 66, y: tall ? 121 : 72, size: 36 } });
     }
     // iDrive 7: the dials right of BMW's back arrow and under its status corner, the gear in the free side on the right
-    const k = Math.min(1, L.h / 636), cx = L.left + (L.w - L.left) * 0.455, cy = L.h / 2 + 22 * k;
-    return {
-        hp: { x: cx - 352 * k, y: cy, r: 268 * k }, torque: { x: cx + 352 * k, y: cy, r: 268 * k }, boost: { x: cx, y: cy + 172 * k, r: 112 * k },
-        gear: { x: L.w - 142 * k, y: 330 * k, size: 270 * k }, demo: { x: L.left + 36, y: 56, size: 30 },
-    };
+    const k = Math.min(1, L.h / 636);
+    return Object.assign(three(L.left + (L.w - L.left) * 0.44, 401 * k, 0.835 * k), { gear: { x: L.w - 132 * k, y: 330 * k, size: 270 * k }, demo: { x: L.left + 36, y: 56, size: 30 } });
 }
 
 const cache = {};
@@ -45,18 +41,15 @@ function texts(d) {
     return { hp: whole(d.hp), torque: whole(d.torque), boost: d.boost === null ? '--' : unsigned(d.boost.toFixed(d.units.places('psi'))), gear: d.gear === null ? '--' : d.gear };
 }
 
-/** hands: { hp, torque, boost } what the needles show (null: no reading); high: 0..1; peaks: { hp, torque, boost } */
-function power(p, t, d, L, needles, high, peaks) {
-    const G = layout(L), D = d.dials, s = texts(d), u = (x) => d.units.name(x).toUpperCase();
+/** shown: { hp, torque, boost } how far each scale is filled (null: no reading); peaks: { hp, torque, boost } */
+function power(p, t, d, L, shown, peaks) {
+    const G = layout(L), D = d.dials, s = texts(d);
     backdrop(p, t, L);
-    const on = (v, max) => (v === null ? 0.35 : 0.45 + 0.55 * Math.max(0, Math.min(1, v / max)));
     const pen = (g) => p.at(g.x, g.y, g.r / 100);
-    dial.glow(pen(G.hp), t, t.glowA * on(needles.hp, D.hp), high);
-    dial.glow(pen(G.torque), t, t.glowA * on(needles.torque, D.torque), 0);
     faces(p, t, L, G, D);
-    dial.hands(pen(G.hp), t, { max: D.hp, value: needles.hp, number: s.hp, unit: u('hp'), est: true, peak: peaks.hp, high });
-    dial.hands(pen(G.torque), t, { max: D.torque, value: needles.torque, number: s.torque, unit: d.units.metric ? 'Nm' : 'LB-FT', peak: peaks.torque, high: 0 });
-    dial.hands(pen(G.boost), t, { max: D.boost, small: true, value: needles.boost, number: s.boost, unit: u('psi'), peak: peaks.boost, high: 0 });
+    dial.hands(pen(G.hp), t, { max: D.hp, value: shown.hp, number: s.hp, unit: d.units.name('hp').toUpperCase(), est: true, peak: peaks.hp });
+    dial.hands(pen(G.torque), t, { max: D.torque, value: shown.torque, number: s.torque, unit: d.units.metric ? 'Nm' : 'LB-FT', peak: peaks.torque });
+    dial.hands(pen(G.boost), t, { max: D.boost, small: true, value: shown.boost, number: s.boost, unit: d.units.name('psi').toUpperCase(), peak: peaks.boost });
     const g = G.gear, none = s.gear === '--';
     p.text(s.gear, g.x, g.y - (none ? g.size * 0.12 : 0), none ? g.size * 0.5 : g.size, none ? t.dim : t.text, { font: none ? 'num' : 'gear', align: 'center' });
     if (d.demo) demoTag(p, t, G.demo.x, G.demo.y, G.demo.size);

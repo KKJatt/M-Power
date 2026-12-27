@@ -21,7 +21,7 @@ const MODE = ['overview', 'power', 'data'];
 const DATA_MS = 33;                 // the Data page is drawn at most this often: its bars move smoothly, and it stays light on the car
 const BARS_MS = 5000;               // full screen: how long the car's bars stay after a tap
 const INTRO_MS = 950, LIGHTS_MS = 480, SWEEP_MS = 1500;
-const GLIDE_MS = 32;                // a needle's time constant: 95 % of the way in about 0.1 s
+const GLIDE_MS = 32;                // a scale's time constant: 95 % of the way in about 0.1 s
 
 mgu.run({
     async start(ctx) {
@@ -102,7 +102,7 @@ mgu.run({
 
         /* ---------------- a frame ---------------- */
         const NEEDLES = ['hp', 'torque', 'boost'];
-        /** Needles glide to the newest reading; a reading that comes or goes is there or gone at once. */
+        /** The scales glide to the newest reading; a reading that comes or goes is there or gone at once. */
         const glide = (d, now) => {
             const dt = Math.max(0, Math.min(200, now - glideT)), k = 1 - Math.exp(-dt / GLIDE_MS);
             glideT = now;
@@ -141,12 +141,12 @@ mgu.run({
                 }
             }
             if (page === DATA && last && now - idle < DATA_MS) return undefined;
-            let key, high = 0, shown = needles;
+            let key, shown = needles;
             if (page === POWER) {
                 glide(d, now);
                 shown = needles;
                 if (sweepT) {
-                    // the needles alone go up and back; the numbers are the car's all the while
+                    // the scales alone go up and back; the numbers are the car's all the while
                     const e = (now - sweepT) / SWEEP_MS;
                     if (e >= 1 || !gpu) sweepT = 0;
                     else {
@@ -155,9 +155,8 @@ mgu.run({
                         NEEDLES.forEach((n) => { shown[n] = Math.max(f * d.dials[n], needles[n] || 0); });
                     }
                 }
-                if (animated() && needles.hp !== null) high = ease((needles.hp / d.dials.hp - 0.62) / 0.3);
                 const s = pow.texts(d), pk = peaks;
-                key = [s.hp, s.torque, s.boost, s.gear, high.toFixed(3)].concat(NEEDLES.map((n) => (shown[n] === null ? '-' : (shown[n] / d.dials[n]).toFixed(4))), NEEDLES.map((n) => (pk[n] === null ? '-' : (pk[n] / d.dials[n]).toFixed(4)))).join();
+                key = [s.hp, s.torque, s.boost, s.gear].concat(NEEDLES.map((n) => (shown[n] === null ? '-' : (shown[n] / d.dials[n]).toFixed(4))), NEEDLES.map((n) => (pk[n] === null ? '-' : (pk[n] / d.dials[n]).toFixed(4)))).join();
             } else if (page === DATA) {
                 hands = follow(dat.goals(d), now);
                 key = JSON.stringify([dat.texts(d), Object.keys(hands).map((n) => (hands[n] === null ? '-' : hands[n].toFixed(3))), NEEDLES.map((n) => (peaks[n] === null ? '-' : (peaks[n] / d.dials[n]).toFixed(3)))]);
@@ -170,7 +169,7 @@ mgu.run({
             const cv = ctx.canvas(1600, 520);
             place(cv);
             pics.load(L.id8, L.h > 800); pics.tint(t); pics.lights(t);
-            if (page === POWER) pow.power(pen, t, d, L, shown, high, peaks);
+            if (page === POWER) pow.power(pen, t, d, L, shown, peaks);
             else if (page === DATA) dat.data(pen, t, d, L, hands, peaks);
             else {
                 (L.id8 ? over.wide : over7.compact)(pen, t, d, L, pics, { lights: 0 });

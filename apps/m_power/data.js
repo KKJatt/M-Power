@@ -4,9 +4,12 @@
  * and the tires as they stand on the car with the g forces between them.
  * iDrive 8 has the width for a label and its number on one line; iDrive 7 puts the number under its label.
  */
+const { commas } = require('./units');
 const { backdrop, demoTag } = require('./backdrop');
 
-const BOLD = { font: 'bold' }, RIGHT = { font: 'bold', align: 'right' }, SMALL = { font: 'label' };
+// (the number font has every digit equally wide, so numbers stand still as they change; it has no letters: P, R, N)
+const fontOf = (v) => (/[A-Z]/.test(v) ? 'bold' : 'num');
+const SMALL = { font: 'label' };
 const RPM = 8000, G_END = 1.2;              // the ends of the engine speed's bar and of the g circle
 const BARS = ['rpm', 'hp', 'torque', 'boost'];
 
@@ -21,12 +24,12 @@ function texts(d) {
         blocks: [
             { name: 'ENGINE', rows: [['Engine speed', num(none(d.rpm) ? null : Math.round(d.rpm / 10) * 10), 'rpm'], ['Horsepower', w('hp', d.hp), n('hp'), 'EST.'], ['Torque', w('lb-ft', d.torque), n('lb-ft')], ['Boost', w('psi', d.boost), n('psi')], ['Engine load', num(d.load), '%']] },
             { name: 'TEMPERATURES', rows: [['Engine oil', num(d.oil), n(F)], ['Coolant', num(d.coolant), n(F)], ['Intake air', num(d.intake), n(F)], ['Outside', num(d.outside), n(F)], ['Air pressure', w('psi', d.air), n('psi')]] },
-            { name: 'DRIVING', rows: [['Speed', num(d.speed), n('mph')], ['Gear', d.gear === null ? '--' : d.gear, ''], ['G force', num(g ? Math.sqrt(d.gLong * d.gLong + d.gLat * d.gLat) : null, 2), 'g'], ['Highest G', num(m && m.all > 0 ? m.all : null, 2), 'g'], ['Driving time', clock(d.time), 'h']] },
-            { name: 'FUEL AND BATTERY', rows: [['Fuel', w('gal', d.fuel), n('gal')], ['Range', num(d.range), n('mi')], ['Average', w('mpg', d.avg), n('mpg')], ['Odometer', num(d.odo), n('mi')], ['Battery', num(d.volts, 1), 'V']] },
+            { name: 'DRIVING', rows: [['Speed', num(d.speed), n('mph')], ['Gear', d.gear === null ? '--' : d.gear, ''], ['G force', num(g ? Math.sqrt(d.gLong * d.gLong + d.gLat * d.gLat) : null, 2), 'g'], ['Highest G', num(m && m.seen ? m.all : null, 2), 'g'], ['Driving time', clock(d.time), 'h']] },
+            { name: 'FUEL AND BATTERY', rows: [['Fuel', w('gal', d.fuel), n('gal')], ['Range', num(d.range), n('mi')], ['Average', w('mpg', d.avg), n('mpg')], ['Odometer', commas(num(d.odo)), n('mi')], ['Battery', num(d.volts, 1), 'V']] },
         ],
         tires: [0, 1, 2, 3].map((i) => { const t = d.tires && d.tires[i] || { p: null, t: null }; return { p: w('psi tire', t.p), t: none(t.t) ? '--' : num(t.t) + n(F) }; }),
         unit: n('psi tire'),
-        most: ['up', 'down', 'left', 'right'].map((k) => num(m && m.all > 0 ? m[k] : null, 2)),
+        most: ['up', 'down', 'left', 'right'].map((k) => num(m && m.seen ? m[k] : null, 2)),
     };
 }
 
@@ -51,7 +54,6 @@ function circle(L) {
 function head(p, t, G, b, name) {
     p.text(name, b.x, G.head, G.name, t.text, { font: 'bold', spacing: 2 });
     p.rect(b.x, G.head + G.name * 0.56, b.w, 2, t.edge);
-    p.rect(b.x, G.head + G.name * 0.56 - 0.5, 56, 3, t.rule);
 }
 
 /** A label and its number at y (the row's top); drop: how far the number sits above the row's middle, for a bar under it. */
@@ -63,21 +65,17 @@ function row(p, t, G, b, y, r, drop) {
         // the units stand in a column of their own, so the numbers end under one another
         const uw = 100, wide = p.width(r[2], G.unit, SMALL), room = uw - 12;
         p.text(r[2], b.x + b.w - room, base, wide > room ? G.unit * room / wide : G.unit, t.dim, SMALL);
-        p.text(r[1], b.x + b.w - uw, base, G.size, c, RIGHT);
+        p.text(r[1], b.x + b.w - uw, base, G.size, c, { font: fontOf(r[1]), align: 'right' });
     } else {
         const vy = base + G.size * (drop ? 0.88 : 0.95);
-        p.text(r[2], b.x + p.text(r[1], b.x, vy, G.size, c, BOLD) + G.unit * 0.4, vy, G.unit, t.dim, SMALL);
+        p.text(r[2], b.x + p.text(r[1], b.x, vy, G.size, c, { font: fontOf(r[1]) }) + G.unit * 0.4, vy, G.unit, t.dim, SMALL);
     }
 }
 
 /** A bar from 0 to 1 (null: no reading), its scale's quarters, and the peak's mark. */
 function bar(p, t, x, y, w, h, v, peak) {
-    p.round(x, y, w, h, h * 0.3, t.ring);
-    if (!none(v) && v > 0.002) {
-        const f = Math.max(h * 0.6, w * Math.min(1, v));
-        p.round(x, y, f, h, h * 0.3, t.arc);
-        p.rect(x + f - 4, y - 3, 4, h + 6, t.needle);
-    }
+    p.rect(x, y, w, h, t.ring);
+    if (!none(v) && v > 0.002) p.rect(x, y, w * Math.min(1, v), h, t.arc);
     for (let i = 1; i < 4; i++) p.rect(x + w * i / 4 - 1, y, 2, h, t.bg1);
     if (!none(peak) && peak > 0.002) p.rect(x + w * Math.min(1, peak) - 2, y - 5, 4, h + 10, t.peak);
 }
@@ -87,11 +85,9 @@ function tires(p, t, G, b, s) {
     const h = G.step * 5 - G.foot, tw = b.w * 0.066, th = h * 0.2;
     s.tires.forEach((q, i) => {
         const left = i % 2 === 0, y = G.top + (i > 1 ? h - th : h * 0.03), text = b.w * 0.2, tx = left ? b.x + text : b.x + b.w - text - tw;
-        p.round(tx, y, tw, th, tw * 0.3, t.rim);
-        p.round(tx + 3, y + 3, tw - 6, th - 6, tw * 0.24, t.face);
-        [0.25, 0.5, 0.75].forEach((f) => p.rect(tx + 6, y + th * f - 1, tw - 12, 2, t.rim));
+        p.round(tx, y, tw, th, tw * 0.3, t.ring);
         const align = left ? 'right' : 'left', ox = left ? tx - b.w * 0.03 : tx + tw + b.w * 0.03, mid = y + th / 2;
-        p.text(q.p, ox, mid + G.size * 0.08, G.size, q.p === '--' ? t.dim : t.text, { font: 'bold', align });
+        p.text(q.p, ox, mid + G.size * 0.08, G.size, q.p === '--' ? t.dim : t.text, { font: 'num', align });
         p.text(q.t, ox, mid + G.size * 0.08 + G.label * 1.2, G.label * 0.94, t.dim, { font: 'label', align });
     });
 }
@@ -99,10 +95,9 @@ function tires(p, t, G, b, s) {
 /** The g circle: up is pulling away, down braking, left and right the bends; rings at 0.5 and 1 g, the highest each way at its end. */
 function force(p, t, G, c, s, dot) {
     const at = (g) => c.r * g / G_END;
-    p.circle(c.x, c.y, c.r, t.rim); p.circle(c.x, c.y, c.r - 2, t.face);
-    [1, 0.5].forEach((g) => p.arc(c.x, c.y, at(g) - 1.5, at(g), 0, 360, t.ring));
-    p.rect(c.x - c.r + 2, c.y - 1, 2 * c.r - 4, 2, t.ring); p.rect(c.x - 1, c.y - c.r + 2, 2, 2 * c.r - 4, t.ring);
-    const z = G.label * 0.94, o = (align) => ({ font: 'bold', align }), ink = (v) => (v === '--' ? t.dim : t.text);
+    [1, 0.5].forEach((g) => p.arc(c.x, c.y, at(g) - 2.5, at(g), 0, 360, t.ring));
+    p.rect(c.x - c.r, c.y - 1, 2 * c.r, 2, t.ring); p.rect(c.x - 1, c.y - c.r, 2, 2 * c.r, t.ring);
+    const z = G.label * 0.94, o = (align) => ({ font: 'num', align }), ink = (v) => (v === '--' ? t.dim : t.text);
     p.text(s.most[0], c.x, c.y - c.r - z * 0.45, z, ink(s.most[0]), o('center'));
     p.text(s.most[1], c.x, c.y + c.r + z * 1.15, z, ink(s.most[1]), o('center'));
     p.text(s.most[2], c.x - c.r - z * 0.4, c.y + z * 0.36, z, ink(s.most[2]), o('right'));
@@ -110,7 +105,7 @@ function force(p, t, G, c, s, dot) {
     if (!dot) return;
     const l = Math.sqrt(dot.x * dot.x + dot.y * dot.y), f = l > G_END ? G_END / l : 1, x = c.x - at(dot.x * f), y = c.y - at(dot.y * f), q = c.r * 0.085;
     p.line(c.x, c.y, x, y, q * 0.6, t.arc);
-    p.circle(x, y, q + 3, t.face); p.circle(x, y, q, t.needle);
+    p.circle(x, y, q, t.needle);
 }
 
 /** What the bars and the dot show for these readings: rpm, hp, torque, boost as parts of their scales, g left and up. */
@@ -130,7 +125,7 @@ function data(p, t, d, L, hands, peaks) {
         if (!list) return;
         list.rows.forEach((r, k) => {
             const y = G.top + k * G.step, key = i === 0 && BARS[k];
-            if (k) p.rect(b.x, y, b.w, 1.5, t.panel);
+            if (k) p.rect(b.x, y, b.w, 1.5, t.edge);
             row(p, t, G, b, y, r, key ? G.bar * 0.95 : 0);
             if (key) bar(p, t, b.x, y + G.step - G.bar * (G.line ? 1.75 : 1.5), b.w, G.bar, hands[key], none(peaks[key]) ? null : peaks[key] / D[key]);
         });

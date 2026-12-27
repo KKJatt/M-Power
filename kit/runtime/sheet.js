@@ -31,8 +31,8 @@ const ROW_H = 66, GAP = 8;
 function pill(r, t, x, y, w, h, label, on, opts) {
     const o = opts || {}, S = t.sel || t.accent;
     const c = o.color || S;
-    r.roundRect(x, y, w, h, h / 2, on ? withAlpha(c, 0.9) : withAlpha(ink(t), 0.08));
-    if (!on) r.strokeRoundRect(x, y, w, h, h / 2, 1.5, withAlpha(o.color || ink(t), o.color ? 0.7 : 0.22));
+    // flat, as the pages and the bar under them: no outline, no round ends
+    r.roundRect(x, y, w, h, 6, on ? c : withAlpha(ink(t), 0.09));
     r.text(label, x + w / 2, y + h / 2 + 9, 24, on ? t.selText || ink(t) : o.color || t.text, { align: 'center', font: 'bold', spacing: 1 });
 }
 function toggle(r, t, x, y, on) {
@@ -58,7 +58,8 @@ function fit(r, s, size, w, font) {
  */
 function list(r, t, key, rows, focus, y0, controller) {
     // (r.extra: the page reaches lower on screen, display.js)
-    const S = t.sel || t.accent, bottom = BOTTOM + (r.extra || 0), H = bottom - y0;
+    // whole rows only, so nothing is cut off at the bottom while the list rests
+    const S = t.sel || t.accent, step = ROW_H + GAP, H = Math.floor((BOTTOM + (r.extra || 0) - y0 + GAP) / step) * step - GAP, bottom = y0 + H;
     const total = rows.length * (ROW_H + GAP) - GAP;
     const fy = focus * (ROW_H + GAP);
     // st.y: where the list should be; st.show: where it is drawn (glides there, follows a finger at once).
@@ -69,6 +70,7 @@ function list(r, t, key, rows, focus, y0, controller) {
         if (fy < st.y) st.y = fy;
         if (fy + ROW_H > st.y + H) st.y = fy + ROW_H - H;
     }
+    if (!st.drag) st.y = Math.round(st.y / step) * step;
     st.y = Math.max(0, Math.min(st.y, Math.max(0, total - H)));
     st.show = st.drag || Math.abs(st.y - st.show) < 0.5 ? st.y : st.show + (st.y - st.show) * 0.35;
     const sy = st.show;
@@ -78,8 +80,9 @@ function list(r, t, key, rows, focus, y0, controller) {
         const y = y0 + i * (ROW_H + GAP) - sy;
         if (y + ROW_H < y0 || y > bottom) return;
         const x = 40, w = W - 80, on = i === focus && controller;
-        r.roundRect(x, y, w, ROW_H, 14, on ? withAlpha(S, 0.22) : withAlpha(ink(t), 0.05));
-        if (on) r.strokeRoundRect(x, y, w, ROW_H, 14, 2, S);
+        // rows on the page itself with a hairline between two, as on the Data page
+        if (i && !on && !(controller && i === focus + 1)) r.fillRect(x, y - GAP / 2 - 1, w, 1.5, t.line || withAlpha(ink(t), 0.14));
+        if (on) { r.roundRect(x, y, w, ROW_H, 6, withAlpha(ink(t), 0.08)); r.fillRect(x, y, 4, ROW_H, S); }
         const cy = y + ROW_H / 2;
         let right = x + w - 28;
         if (row.kind === 'toggle') { toggle(r, t, right - 76, cy - 19, row.on); right -= 100; } else if (row.kind === 'more') { chevron(r, t, right - 9, cy, t.dim); right -= 34; } else if (row.kind === 'radio') {
@@ -89,7 +92,7 @@ function list(r, t, key, rows, focus, y0, controller) {
         }
         const vw = row.value != null ? Math.min(560, r.textWidth(String(row.value), 26)) : 0;
         // (row.color: a row of the kit's own that must stand out, e.g. Stop all in red)
-        if (row.color) r.roundRect(x, y, 8, ROW_H, 4, row.color);
+        if (row.color) r.fillRect(x, y, 4, ROW_H, row.color);
         if (row.value != null) r.text(fit(r, row.value, 26, 560), right, cy + 9, 26, row.color || (row.on && row.kind === 'radio' ? t.text : t.dim), { align: 'right' });
         const label = fit(r, row.label, 28, right - vw - 40 - (x + 28) - (row.help ? 60 : 0));
         r.text(label, x + 28, cy + 10, 28, row.color || t.text, row.color ? { font: 'bold' } : undefined);
@@ -171,7 +174,7 @@ function listSheet(settings, title, opts) {
                     const own = this.child.draw(r, t) || [], bw = 150, bx = W - 40 - bw, by = TOP + 8;
                     // Back, top right, on every page a row opens; one with its own button for it says ownBack
                     if (!this.child.ownBack) {
-                        r.roundRect(bx, by, bw, 46, 23, t.bg);
+                        r.fillRect(bx, by, bw, 46, t.bg);
                         pill(r, t, bx, by, bw, 46, 'Back', !!(this.controller && (!this.child.top || this.child.top())));
                         own.unshift({ x: bx - 24, y: by - 8, w: bw + 64, h: 68, act: () => 'close' });
                     }
@@ -263,9 +266,9 @@ function helpSheet(s) {
         title: s.label,
         draw(r, t) {
             r.clear(t.bg);
-            r.roundRect(40, TOP + 66, W - 80, BOTTOM + (r.extra || 0) - TOP - 70, 18, withAlpha(ink(t), 0.05));
+            r.fillRect(44, TOP + 70, W - 88, 1.5, t.line || withAlpha(ink(t), 0.14));
             r.text(s.label, 44, TOP + 46, 38, t.text, { font: 'bold' });
-            [].concat(s.help).forEach((l, i) => r.text(fit(r, l, 27, W - 170), 84, TOP + 120 + i * 46, 27, t.text));
+            [].concat(s.help).forEach((l, i) => r.text(fit(r, l, 27, W - 100), 44, TOP + 122 + i * 46, 27, t.text));
             return [{ x: 0, y: 0, w: W, h: 2000, act: () => 'close' }];
         },
         move() {}, press: () => 'close', back: () => 'close',
@@ -289,9 +292,9 @@ function cardSheet(spec) {
             const actions = get('actions') || [];
             this.focus = Math.max(-1, Math.min(this.focus, actions.length - 1));
             const x = 40, y = TOP + 6, w = W - 80, h = BOTTOM + (r.extra || 0) - y - 4;
-            r.roundRect(x, y, w, h, 18, withAlpha(ink(t), 0.05));
+            r.roundRect(x, y, w, h, 6, withAlpha(ink(t), 0.05));
             const accent = get('color') || t.sel || t.accent;
-            r.roundRect(x, y, 8, h, 4, accent);
+            r.fillRect(x, y, 4, h, accent);
             r.text(fit(r, get('heading') || '', 40, w - 260, 'bold'), x + 44, y + 64, 40, t.text, { font: 'bold' });
             const sub = get('subtitle');
             if (sub) r.text(fit(r, sub, 24, w - 90), x + 44, y + 102, 24, accent);
@@ -304,7 +307,7 @@ function cardSheet(spec) {
             const tw = (w - 88 - (rows.length - 1) * 20) / Math.max(1, rows.length), ty = y + 136, th = 132;
             rows.forEach((rw, i) => {
                 const tx = x + 44 + i * (tw + 20);
-                r.roundRect(tx, ty, tw, th, 14, withAlpha(ink(t), 0.06));
+                r.roundRect(tx, ty, tw, th, 6, withAlpha(ink(t), 0.06));
                 r.text(String(rw[0]).toUpperCase(), tx + 24, ty + 40, 20, t.dim, { font: 'bold', spacing: 1.5 });
                 r.text(fit(r, rw[1] == null ? '--' : rw[1], 44, tw - 48, 'bold'), tx + 24, ty + 102, 44, rw[2] || t.text, { font: 'bold' });
             });

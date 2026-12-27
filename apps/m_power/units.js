@@ -52,6 +52,8 @@ class Units {
 }
 
 const US = new Units(false), METRIC = new Units(true);
+/** 15447 -> '15,447' */
+const commas = (s) => String(s).replace(/\B(?=(\d{3})+$)/g, ',');
 const units = (metric) => (metric ? METRIC : US);
 
-module.exports = { units, KIND };
+module.exports = { units, commas, KIND };

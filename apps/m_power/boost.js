@@ -18,13 +18,13 @@ const ENGINE = 0x12;
 const PIDS = [0x70, 0x87, 0x0B], AIR = 0x33;
 const AIR_MS = 30000, TIMEOUT_MS = 1000, WAIT_MAX = 5000, FRESH_MS = 1500;
 
-// more the Data page shows, between two readings of the pressure: the same standard requests (SAE J1979)
+// more the Data page shows, one of them now and then between two readings of the pressure: the same standard requests (SAE J1979)
 const MORE = {
     load: { pid: 0x04, name: 'Engine load', k: (d) => d[0] * 100 / 255, n: 1 },                 // %
     intake: { pid: 0x0F, name: 'Intake air', k: (d) => (d[0] - 40) * 1.8 + 32, n: 1 },          // F
     volts: { pid: 0x42, name: 'Battery voltage', k: (d) => (d[0] * 256 + d[1]) / 1000, n: 2 },
 };
-const MORE_KEYS = Object.keys(MORE), MORE_OLD = 8000;
+const MORE_KEYS = Object.keys(MORE), MORE_MS = 600, MORE_OLD = 8000;
 
 const ok = (kpa) => (kpa > 10 && kpa < 600 ? kpa : null);
 /** The measured pressure (kPa, absolute) in an answer 41 <pid> ..., or null. */
@@ -55,21 +55,21 @@ class Boost {
         this.wait = 0;                  // pause before the next request (0: at once)
         this.reset();
         this.said = {};
-        this.got = {}; this.no = {}; this.turn = 0; this.wantMore = false; this.wantBoost = true;
+        this.got = {}; this.no = {}; this.turn = 0; this.wantMore = false; this.moreT = 0; this.findT = 0;
     }
     /** The test's figures from here on. */
     reset() { this.sent = 0; this.missed = 0; this.errors = 0; this.slow = 0; this.took = []; this.at = []; this.last = null; }
 
     start() {
         if (this.on) return;
-        this.on = true; this.wait = 0;
+        this.on = true; this.wait = 0; this.findT = 0;
         this.link.wake && this.link.wake();
         if (!this.running) this._run();
     }
     stop() { this.on = false; if (this.link.cancel) this.link.cancel(); if (this.wakeUp) this.wakeUp(); }
 
-    /** on: also ask for MORE, one of them after each pressure; boost: ask for the pressure at all (not with the sport display as source) */
-    more(on, boost) { this.wantMore = !!on; this.wantBoost = !!boost; }
+    /** on: also ask for MORE, one of them about every 0.6 s; every other request is for the pressure */
+    more(on) { this.wantMore = !!on; }
     /** One of MORE while it is current, else null */
     extra(k, now) { const x = this.got[k]; return x && now - x.t <= MORE_OLD ? x.v : null; }
     /** The outside air's pressure in psi while it is current, else null */
@@ -79,7 +79,7 @@ class Boost {
     /** Readings a second over the last three seconds. */
     rate(now) { now = now || Date.now(); this.at = this.at.filter((x) => now - x < 3000); return this.at.length / 3; }
     average() { return this.took.length ? this.took.reduce((a, b) => a + b, 0) / this.took.length : null; }
-    status() { return !this.on ? 'off' : this.pid === null ? 'looking' : this.value() === null ? (this.air === null ? 'no outside air reading' : 'no answer') : 'reading'; }
+    status() { return !this.on ? 'off' : this.pid === null ? 'looking' : this.value() === null ? (this.outside(Date.now()) === null ? 'no outside air reading' : 'no answer') : 'reading'; }
 
     _say(key, s) { if (!this.said[key]) { this.said[key] = true; this.log.info('boost: ' + s); } }
     _sleep(ms) {
@@ -130,7 +130,7 @@ class Boost {
         if (kpa === null) return false;
         this.kpa = kpa; this.raw = uds.slice(2);
         const now = Date.now();
-        if (this.air === null) return true;
+        if (this.outside(now) === null) return true;               // (none, or one from too long ago)
         this.psi = (kpa - this.air) * PSI; this.t = now;
         this.at.push(now); if (this.at.length > 200) this.at.shift();
         this.onReading(this.psi, now);
@@ -144,10 +144,11 @@ class Boost {
         return !!uds || uds === undefined;
     }
 
-    /** The next of MORE this car has (one refused three times is left out). -> did the engine computer answer */
+    /** The next of MORE this car has (one refused three times is left out). -> did the engine computer answer (null: nothing to ask) */
     async _askMore() {
         const list = MORE_KEYS.filter((k) => !(this.no[k] >= 3));
-        if (!list.length) return true;
+        this.moreT = Date.now();
+        if (!list.length) return null;
         const k = list[this.turn++ % list.length], m = MORE[k], uds = await this._ask(m.pid);
         if (uds === undefined) return true;
         if (uds && uds[0] === 0x41 && uds.length >= 2 + m.n) { this.got[k] = { v: m.k(uds.slice(2)), t: Date.now(), raw: uds.slice(2) }; this.no[k] = 0; } else if (uds) this.no[k] = (this.no[k] || 0) + 1;
@@ -156,7 +157,7 @@ class Boost {
 
     async _run() {
         this.running = true;
-        let bad = 0;
+        let bad = 0, more = 0;              // more: when one of MORE last had an answer
         try {
             while (this.on) {
                 if (this.wait) { await this._sleep(this.wait); if (!this.on) break; }
@@ -167,15 +168,18 @@ class Boost {
                     if (!this.on) break;
                     if (!got) continue;
                 }
-                let got = false;
-                if (this.wantMore) {
-                    got = await this._askMore();
+                if (this.wantMore && Date.now() - this.moreT >= MORE_MS) {
+                    const got = await this._askMore();
                     if (!this.on) break;
-                    if (!this.wantBoost) { this._pace(got); this.wait = Math.max(this.wait, 200); continue; }
+                    // (no pressure to be had: these alone set the pace, and the search goes on now and then)
+                    if (this.pid === null && got) more = Date.now();
                 }
                 if (this.pid === null) {
+                    const busy = Date.now() - more < 3000;
+                    if (busy && Date.now() < this.findT) { this.wait = Math.max(20, MORE_MS - (Date.now() - this.moreT)); continue; }
                     await this._find();
-                    if (this.on && this.pid === null) { this._say('none', 'the engine computer gives no measured pressure (tried PIDs 70, 87, 0B)'); this.wait = got ? 1000 : Math.min(WAIT_MAX, Math.max(1000, this.wait * 2)); }
+                    this.findT = Date.now() + WAIT_MAX;
+                    if (this.on && this.pid === null) { this._say('none', 'the engine computer gives no measured pressure (tried PIDs 70, 87, 0B)'); this.wait = busy ? 60 : Math.min(WAIT_MAX, Math.max(1000, this.wait * 2)); }
                     continue;
                 }
                 const uds = await this._ask(this.pid);

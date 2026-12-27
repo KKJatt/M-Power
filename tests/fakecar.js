@@ -41,7 +41,7 @@ class FakeCar {
         put(['oilF', 'coolF'], I.CDS, 'statusEngineTemperature', { temperatureEngineDrive: Math.round((s.coolF - 32) / 1.8 + 48), temperatureEngineOilDrive: Math.round((s.oilF - 32) / 1.8 + 48) });
         put(['litres', 'km', 'odoKm'], I.KOMBI, 'statusRangeTankStatus', { fluidLevelFuelTank: s.litres, range: s.km, mileageKilometre: s.odoKm });
         // a US car: psi, F and mpg
-        if (!this.v[I.VEH]) this.raw(I.VEH, 'statusNewCurrentUnitsStatusExt', { unitOfMeasurementAirPressure: this.o.bar ? 'BAR' : 'PSI', unitOfMeasurementTemperature: this.o.bar ? 'C' : 'F' });
+        if (!this.v[I.VEH] && !this.o.unitless) this.raw(I.VEH, 'statusNewCurrentUnitsStatusExt', { unitOfMeasurementAirPressure: this.o.bar ? 'BAR' : 'PSI', unitOfMeasurementTemperature: this.o.bar ? 'C' : 'F' });
         put(['outF'], I.ENV, 'ExteriorTemperature', { temperatureExterior: Math.round(((s.outF - 32) / 1.8 + 40) * 2) });
         put(['gLong'], I.CDS2, 'statusLongitudinalAccelerationMassCenter', { longitudinalAccelerationCentreOfGravity: Math.round((s.gLong * 9.80665 + (this.o.tilt || 0) + 65) / 0.002) });
         put(['gLat'], I.CDS2, 'statusLateralAccelerationMassCenter', { lateralAccelerationCentreOfGravity: Math.round((s.gLat * 9.80665 + 65) / 0.002) });

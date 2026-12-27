@@ -54,6 +54,46 @@ wgt = ni.gaussian_filter((alpha > 0).astype(float), 1.6)
 for k in range(3):
     f[..., k] = np.where(rim, ni.gaussian_filter(np.where(alpha > 0, f[..., k], 0), 1.6) / np.maximum(wgt, 1e-3), f[..., k])
 
+# roof pillars, roof and mirrors: a bright line runs right beside the outline there, and shows every speck of it. Outline and
+# colours are evened out along the edge only (each pixel is averaged with those before and after it at the same depth), so
+# the line itself stays as sharp as it was. Below the mirrors nothing is touched.
+KEEP = 262                                          # the picture's row from which on it is left alone
+mix = np.where(near | outside, 1 - t, 1.0)
+c0 = a.copy()
+c0[..., 1] = np.minimum(c0[..., 1], (c0[..., 0] + c0[..., 2]) / 2)
+sure = mix > 0.6
+c0 = np.where(sure[..., None], np.clip((c0 - 0) / np.maximum(mix, 0.6)[..., None], 0, 255), 0)
+j = ni.distance_transform_edt(~sure, return_distances=False, return_indices=True)
+c0 = c0[j[0], j[1]]
+sm = ni.gaussian_filter(mix, 1.6)
+gy, gx = np.gradient(sm)
+gl = np.maximum(np.hypot(gx, gy), 1e-6)
+tx, ty = -gy / gl, gx / gl
+band = ni.binary_dilation(outside, iterations=6) & ~ni.binary_erosion(outside, iterations=5)
+band[KEEP + 8:] = False
+py, px = [v.astype(float) for v in np.where(band)]
+pick = lambda m, y, x: ni.map_coordinates(m, [y, x], order=1, mode='nearest')
+base = pick(sm, py, px)
+tot, sa, sc = np.ones(len(py)), mix[band].copy(), c0[band].copy()
+for way in (1, -1):
+    y, x = py.copy(), px.copy()
+    ok = np.ones(len(py))
+    for step in range(1, 9):
+        dy, dx = pick(ty, y, x), pick(tx, y, x)
+        n = np.maximum(np.hypot(dx, dy), 1e-6)
+        y, x = y + way * dy / n, x + way * dx / n
+        ok = ok * (np.abs(pick(sm, y, x) - base) < 0.12)            # (left the edge: a corner)
+        g = ok * np.exp(-step * step / (2 * 3.2 ** 2))
+        tot += g; sa += g * pick(mix, y, x)
+        for k in range(3):
+            sc[:, k] += g * pick(c0[..., k], y, x)
+sa, sc = sa / tot, sc / tot[:, None]
+sa = np.clip((sa - 0.3) / 0.6, 0, 1)                # the green's faint outermost ring is not car
+w = np.clip((KEEP + 8 - py) / 8, 0, 1)
+alpha[band] = alpha[band] * (1 - w) + sa * w
+f[band] = f[band] * (1 - w[:, None]) + sc * w[:, None]
+alpha = np.where(alpha < 0.03, 0, alpha)
+
 ys, xs = np.where(alpha > 0)
 x0, x1, y0, y1 = xs.min() - 2, xs.max() + 3, ys.min() - 2, ys.max() + 3
 rgba = np.dstack([f, alpha * 255])[y0:y1, x0:x1]

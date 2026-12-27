@@ -29,14 +29,14 @@ const num = (x) => (typeof x === 'number' && isFinite(x) ? x : null);
 
 const F = (c) => c * 1.8 + 32, PSI_BAR = 14.50377;
 /**
- * The units the car itself is set to: it sends tire pressures, tire temperatures and the sport display's boost in them.
- * Until it has said: a tire pressure tells by itself, as bar, psi and kPa lie far apart.
+ * The units the car itself is set to: it sends tire pressures and tire temperatures in them. Until it has said which,
+ * there are none: what a number stands for is never worked out from its size.
  */
 const carUnits = { press: null, temp: null };
 const PRESS = { 1: 'BAR', 2: 'KPA', 3: 'PSI', BAR: 'BAR', KPA: 'KPA', PSI: 'PSI' }, TEMP = { 1: 'C', 2: 'F', C: 'C', F: 'F' };
 const tireP = (r) => {
-    if (r >= 65532 || r <= 0) return null;
-    const v = r * 0.1, u = carUnits.press || (v <= 6 ? 'BAR' : v < 60 ? 'PSI' : 'KPA'), psi = u === 'PSI' ? v : u === 'KPA' ? v * PSI_BAR / 100 : v * PSI_BAR;
+    if (r >= 65532 || r <= 0 || !carUnits.press) return null;
+    const v = r * 0.1, u = carUnits.press, psi = u === 'PSI' ? v : u === 'KPA' ? v * PSI_BAR / 100 : v * PSI_BAR;
     return psi >= 5 && psi <= 90 ? psi : null;
 };
 const tireT = (r) => { if (r >= 65532 || r < 0 || !carUnits.temp) return null; const v = r - 40, f = carUnits.temp === 'F' ? v : F(v); return f >= -40 && f <= 300 ? f : null; };
@@ -55,8 +55,8 @@ const NUMBERS = {
     fuel: { i: I.KOMBI, f: 'statusRangeTankStatus', m: 'fluidLevelFuelTank', k: (r) => (r >= 255 || r < 0 ? null : r * GAL), ms: RARE, old: 35000, name: 'Fuel', u: 'gal', d: 1 },
     range: { i: I.KOMBI, f: 'statusRangeTankStatus', m: 'range', k: (r) => (r >= 4095 || r < 0 ? null : r * KM), ms: RARE, old: 35000, name: 'Range', u: 'mi', d: 0 },
     odo: { i: I.KOMBI, f: 'statusRangeTankStatus', m: 'mileageKilometre', k: (r) => (r >= 16777215 || r < 0 ? null : r * KM), ms: RARE, old: 35000, name: 'Odometer', u: 'mi', d: 0 },
-    // the sport display's boost: its scale is not confirmed; a step of 0.1 psi is what a car set to psi sent
-    sport: { i: I.FES, f: 'statusSwitchDriveDynamicSport2', m: 'displayBoostPressure', late: true, k: (r) => (r >= 255 || r < 0 ? null : carUnits.press === 'BAR' ? r * 0.01 * PSI_BAR : carUnits.press === 'KPA' ? r * PSI_BAR / 100 : r * 0.1), ms: FAST, old: 1500, name: 'Sport display boost', u: 'psi', d: 1 },
+    // the sport display's boost: no source confirms its scale, so it has no value, only its raw number on the check page
+    sport: { i: I.FES, f: 'statusSwitchDriveDynamicSport2', m: 'displayBoostPressure', k: () => null, ms: FAST, old: 1500, name: 'Sport display boost', u: '', d: 0, raw: true },
     // the Data page
     coolant: { i: I.CDS, f: 'statusEngineTemperature', m: 'temperatureEngineDrive', k: (r) => (r >= 255 || r < 0 ? null : F(r - 48)), ms: SLOW, old: 6000, name: 'Coolant', u: '\u00b0F', d: 0 },
     outside: { i: I.ENV, f: 'ExteriorTemperature', m: 'temperatureExterior', k: (r) => (r >= 255 || r < 0 ? null : F(r * 0.5 - 40)), ms: RARE, old: 35000, name: 'Outside temperature', u: '\u00b0F', d: 0 },
@@ -93,17 +93,16 @@ class Feed {
         this.demoPeak = NO_PEAKS();
         this.g = NO_G(); this.demoG = NO_G();        // the highest g each way: up = pulling away, down = braking
         this.stopped = false;
-        // what the g sensors say standing still: taken off, as it is not zero on every car
-        this.zero = { gLong: null, gLat: null }; this.still = 0;
+        carUnits.press = carUnits.temp = null;
         this._watch();
         this.link = new ReadOnlyDiag(ctx.signals, ctx.log, { gapMs: 1, busyMs: 60, silentAfter: 1e9 });
         this.linked = null;
-        this.boost = new Boost(this.link, ctx.log, (psi) => { if (this.settings.get('boostsource') !== 'sport') this._peak('boost', psi); });
+        this.boost = new Boost(this.link, ctx.log, (psi) => this._peak('boost', psi));
         if (ctx.onPanic) ctx.onPanic((on) => { this.stopped = !!on; this._apply(); });
         this._drives();
         this._who();
         this._car();
-        ctx.settings.onChange((k) => { if (k === 'model' || k === 'gearbox') this._car(); if (k === 'boostsource') { this.peak.boost = null; this._apply(); } if (k === 'demo') { this.demo.restart(); this._apply(); } });
+        ctx.settings.onChange((k) => { if (k === 'model' || k === 'gearbox') this._car(); if (k === 'demo') { this.demo.restart(); this._apply(); } });
     }
 
     /* ---------------- which car ---------------- */
@@ -169,11 +168,9 @@ class Feed {
             const x = v ? num(typeof v[s.m] === 'string' ? Number(v[s.m]) : v[s.m]) : null;
             this._count(k, now).v = v ? v[s.m] : null;
             this.val[k] = { v: x === null ? null : s.k(x, v), t: now, x };
-            if (k === 'speed') this.still = this.val.speed.v !== null && this.val.speed.v < 0.3 ? this.still || now : 0;
-            if (k === 'gLong' || k === 'gLat') { this._level(k, now); this._gPeak(this.g, this._g('gLong', now), this._g('gLat', now)); }
+            if (k === 'gLong' || k === 'gLat') this._gPeak(this.g, this._get('gLong', now), this._get('gLat', now));
             if (k === 'torque' || k === 'rpm') this._power(now);
             if (k === 'torque') this._peak('torque', this.val.torque.v);
-            if (k === 'sport' && this.settings.get('boostsource') === 'sport') this._peak('boost', this.val.sport.v);
         });
         SOURCES.forEach((k) => {
             if (GEARS[k].i !== i || GEARS[k].f !== f) return;
@@ -182,15 +179,9 @@ class Feed {
             if (v) this.gear.note(k, v);
         });
     }
-    /** Standing for two seconds: what a g sensor says then is its zero (averaged). */
-    _level(k, now) {
-        const v = this.val[k].v, z = this.zero[k];
-        if (v === null || !this.still || now - this.still < 2000 || now - this.val.speed.t > 1500 || Math.abs(v) > 1) return;
-        if (!z) this.zero[k] = { v, n: 1 }; else { z.n = Math.min(50, z.n + 1); z.v += (v - z.v) / z.n; }
-    }
     _gPeak(p, long, lat) {
         if (long === null || lat === null || Math.abs(long) > 3 || Math.abs(lat) > 3) return;
-        p.up = Math.max(p.up, long); p.down = Math.max(p.down, -long); p.left = Math.max(p.left, lat); p.right = Math.max(p.right, -lat); p.all = Math.max(p.all, Math.sqrt(long * long + lat * lat));
+        p.seen = true; p.up = Math.max(p.up, long); p.down = Math.max(p.down, -long); p.left = Math.max(p.left, lat); p.right = Math.max(p.right, -lat); p.all = Math.max(p.all, Math.sqrt(long * long + lat * lat));
     }
     /** Horsepower, from a torque and an engine speed read within 250 ms of each other. */
     _power(now) {
@@ -209,8 +200,6 @@ class Feed {
         if (!(now - x.t <= s.old || this._sentOnly(s))) return null;
         return s.late ? s.k(x.x) : x.v;
     }
-    /** g, from the sensor's zero; before the car has stood still once there is none. */
-    _g(k, now) { const v = this._get(k, now), z = this.zero[k]; return v === null || !z ? null : v - z.v; }
     _sentOnly(s) { const w = this.subs[s.i]; return !!(w && w.available && w.can && !w.can(s.f)); }
     _gearValue(k, now) {
         const x = this.raw[k], s = GEARS[k];
@@ -224,8 +213,6 @@ class Feed {
         const demo = !!this.settings.get('demo'), m = this.stopped ? 'off' : this.state, check = m === 'check';
         const want = !this.stopped && (m === 'check' || (!demo && PAGE[m]));
         const keys = !want ? [] : check ? Object.keys(NUMBERS) : PAGE[m].slice();
-        const sport = this.settings.get('boostsource') === 'sport';
-        if (want && (m === 'power' || m === 'data') && sport) keys.push('sport');
         const box = this.gearbox();
         const gears = !want ? [] : check ? SOURCES : box === 'A' ? ['box', 'select'] : box === 'M' ? ['select', 'data', 'cluster'] : ['box', 'select', 'data', 'cluster'];
         const by = {};
@@ -234,18 +221,18 @@ class Feed {
         keys.forEach((k) => add(NUMBERS[k], NUMBERS[k].ms));
         gears.forEach((k) => add(GEARS[k], FAST));
         // (its units: only with what comes in them)
-        if (want && (check || m === 'data' || sport)) add(OWN_UNITS, RARE);
+        if (want && (check || m === 'data')) add(OWN_UNITS, RARE);
         Object.keys(by).forEach((i) => { const s = this.subs[i]; if (s && s.poll) s.poll(by[i]); });
         this.asked = box;
-        this.boost.more(want && (check || m === 'data'), want && (check || !sport));
-        if (want && (check || m === 'data' || (m === 'power' && !sport))) {
+        this.boost.more(want && (check || m === 'data'));
+        if (want && (check || m === 'data' || m === 'power')) {
             if (!this.linked) this.linked = this.link.init().catch((e) => this.log.warn('engine computer: ' + e));
             this.linked.then(() => { if (this._boostWanted()) this.boost.start(); });
         } else this.boost.stop();
     }
     _boostWanted() {
         const m = this.state;
-        return !this.stopped && (m === 'check' || (!this.settings.get('demo') && (m === 'data' || (m === 'power' && this.settings.get('boostsource') !== 'sport'))));
+        return !this.stopped && (m === 'check' || (!this.settings.get('demo') && (m === 'data' || m === 'power')));
     }
 
     /* ---------------- a new drive ---------------- */
@@ -274,14 +261,14 @@ class Feed {
         const g = this.gear.now((k) => this._gearValue(k, t), box);
         return Object.assign(base, {
             speed: this._get('speed', t), oil: this._get('oil', t), fuel: this._get('fuel', t), range: this._get('range', t), odo: this._get('odo', t),
-            torque: this._get('torque', t), hp, boost: this.settings.get('boostsource') === 'sport' ? this._get('sport', t) : this.boost.value(t),
+            torque: this._get('torque', t), hp, boost: this.boost.value(t),
             gear: g.text, gearFrom: g.from,
         }, this.state === 'data' ? this._rest(t) : null);
     }
 
     /** What only the Data page shows. */
     _rest(t) {
-        const o = { gMost: this.g, gLong: this._g('gLong', t), gLat: this._g('gLat', t), air: this.boost.outside(t), intake: this.boost.extra('intake', t), load: this.boost.extra('load', t), volts: this.boost.extra('volts', t) };
+        const o = { gMost: this.g, gLong: this._get('gLong', t), gLat: this._get('gLat', t), air: this.boost.outside(t), intake: this.boost.extra('intake', t), load: this.boost.extra('load', t), volts: this.boost.extra('volts', t) };
         ['rpm', 'coolant', 'outside', 'avg', 'time'].forEach((k) => { o[k] = this._get(k, t); });
         o.tires = TIRES.map((c) => ({ p: this._get('p' + c[0], t), t: this._get('t' + c[0], t) }));
         return o;
@@ -294,7 +281,7 @@ class Feed {
         const has = (i) => { const s = this.subs[i]; return !s ? 'waiting' : s.error ? 'not there' : s.available ? 'yes' : 'no'; };
         return Object.keys(NUMBERS).map((k) => {
             const s = NUMBERS[k], r = this.raw[k], v = this._get(k, t);
-            return { key: k, name: s.name, answers: r && r.n ? 'yes' : has(s.i) === 'yes' ? 'no value yet' : has(s.i), raw: r && r.v !== null && r.v !== undefined ? String(r.v) : '--', value: v === null ? '--' : (KIND[k] || k === 'sport' || /^[pt][FR][LR]$/.test(k) ? U.text(s.u, v, U.metric ? undefined : s.d) : v.toFixed(s.d)) + ' ' + U.name(s.u), age: r && r.n ? t - r.t : null, rate: r ? rate(r) : 0 };
+            return { key: k, name: s.name, answers: r && r.n ? 'yes' : has(s.i) === 'yes' ? 'no value yet' : has(s.i), raw: r && r.v !== null && r.v !== undefined ? String(r.v) : '--', value: s.raw ? 'scale not known' : v === null ? '--' : (KIND[k] || /^[pt][FR][LR]$/.test(k) ? U.text(s.u, v, U.metric ? undefined : s.d) : v.toFixed(s.d)) + ' ' + U.name(s.u), age: r && r.n ? t - r.t : null, rate: r ? rate(r) : 0 };
         });
     }
     gears() {
