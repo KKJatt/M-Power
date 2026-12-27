@@ -1,5 +1,21 @@
 # M Power: report
 
+## Version 1.4.0: what changed after the first drive
+
+- **Overview**: the average MPG is the number on top, and the bar shows the MPG of right now. The total miles are gone; the odometer is on the Data page.
+- **Gear**: a manual's gear now also comes from the engine computer, when the car's own signals tell none. A gear the car only sends when it changes is no longer lost either, which was a bug.
+- **Shifter**: on Power, a manual has a small six speed shifter under the gear, with the knob in the gear you are in.
+- **Dials near their end**: when horsepower reaches 86% of its dial, both big dials glow red, their bands run hot and beat, and M's three stripes light up under the number.
+- **Wheelspin**: when the rear wheels turn clearly faster than the front ones under power, Power shows a sliding car with its tire marks, and amber light from both sides.
+- **Speed**: it takes the number the cluster itself shows, if the car sends it, and asks twenty times a second instead of ten.
+- **Car color** (Settings): 24 of BMW's own paints. The names are BMW's, the shades are matched by eye.
+- **Horsepower dial** and **Torque dial** (Settings): type the number where the circle ends, from 100 to 3000.
+- **Full screen**: the bars go away after 2.5 seconds instead of 5.
+- **First start**: a new install opens as a G80 M3 manual in your look. Whoever installs it picks their own car, colors and dials in Settings, and those stay through restarts and updates.
+- **EST.** is gone from horsepower. It is still worked out from torque and engine speed.
+
+What only the car can prove: whether the engine computer tells the gear, whether the car sends the cluster's speed and the wheels' speeds, and whether it answers how much fuel it uses. The Check page has a row for each. What the car doesn't send stays "--", the bar stays empty and the wheelspin sign stays away.
+
 ## Version 1.3.2: what changed
 
 A full walkthrough on both screens, by touch and with the controller, looked for bugs. These are fixed, and a test now watches for nearly all of them:
@@ -53,17 +69,21 @@ I went through every value the app shows. These are shown as real, and this is w
 |---|---|---|
 | Fuel | BMW's unit isn't confirmed anywhere. Read as whole liters. | **Compare it with your gauge first.** |
 | Range, odometer | Read as kilometers. | Easy to compare with the cluster. |
-| Horsepower | Torque x engine speed / 5252. | It's a calculation, so it is marked EST. |
+| Horsepower | Torque x engine speed / 5252. | It's a calculation, not a dyno number. |
 | Outside temperature, driving time, average mpg | BMW hasn't published the scales. | The cluster shows the same three. The average shows "--" if the car doesn't name its unit. |
 | Tire pressures and temperatures | The step is 0.1 of the car's unit, and minus 40 for temperature. | Shown only once the car names its units. Compare with the car's tire page. |
 | G force | BMW's scale, raw x 0.002 - 65. | A sensor that is a little off shows as a little g. |
-| Gear on a manual | Numbers seen on a manual M4 (3 is neutral, 100 to 105 are 1st to 6th). | Any other number shows "--". The Gear test proves it on your car. |
+| Gear on a manual, from the car's signals | Numbers seen on a manual M4 (3 is neutral, 100 to 105 are 1st to 6th). | Any other number shows "--". The Gear test proves it on your car. |
+| Speed as the cluster shows it | A field named so in the car's display data. Not confirmed on a car. | Used only within 3 mph and 8% of the measured speed. Otherwise the measured one shows. |
+| Gear from the engine computer | BMW's identifier 5881. | 1 to 6 only. Anything else shows "--". |
+| MPG of right now | Speed divided by the engine computer's fuel use (OBD 5E, or BMW's own 5656). | The bar stays empty without an answer. |
+| Wheelspin | The rear wheels' speed against the front ones'. | Shows only on real wheel speeds, with the engine pulling. |
 
 Nothing else is worked out from a guess. The ends of the dials and bars (such as 30 psi and 8000 rpm) are only scales, not readings.
 
 What follows is the report for 1.0.0, corrected where later versions changed something.
 
-M Power is built and passes every test I could run without a car, on iDrive 8 and iDrive 7. It has not been in a real car yet.
+M Power is built and passes every test I could run without a car, on iDrive 8 and iDrive 7. Its first drive in a real M3 was with 1.3.2.
 
 ## 1. What's done and what isn't
 
@@ -77,8 +97,8 @@ M Power is built and passes every test I could run without a car, on iDrive 8 an
 - Full screen is left out there
 
 **Tests**
-- iDrive 8: 488 checks passed. iDrive 7: 463 passed. Both were run on the old software version BMW's screen uses (Node 8) and on a current one.
-- The first 31-minute endurance run for 1.3.0 failed on both screens: sliding the headlight color bars slowly used up memory. That is fixed, a test now watches for it, and 1.3.1 passed the run on both screens. The run for 1.3.2 is going.
+- 1.4.0: iDrive 8, 684 checks passed. iDrive 7, 636 passed, on the old software version BMW's screen uses (Node 8). The new tests fail on the version before it, as they should.
+- The first 31-minute endurance run for 1.3.0 failed on both screens: sliding the headlight color bars slowly used up memory. That is fixed, a test now watches for it, and 1.3.1 passed the run on both screens. 1.3.2 passed it too. The run for 1.4.0 is going.
 - The Store's own tools built M Power and installed it on their fake iDrive 7 and fake iDrive 8.
 - Version 1.0.0 only: 38 iDrive 8 pictures were identical to the version marked `id8-ready`, so the iDrive 7 work changed nothing there. One Settings picture first came out different. The cause was how I had taken the reference picture (the list was scrolled differently), so I made the references again from `id8-ready` itself and all 38 matched.
 
@@ -111,7 +131,7 @@ That is best done in the car: turn on **Demo** in Settings and it plays a made-u
 - The MPG bar on Overview runs from 0 to 40 mpg (0 to 25 L/100 km). Those ends are my choice.
 - Speed, gear, torque and boost turn to "--" after 1.5 seconds without a new value, oil after 6, and fuel, range and miles after 35.
 - Boost can go below zero at idle. The number shows it and the scale stays empty.
-- Your horsepower and torque dials end at 600, which leaves room for a tune. Boost ends at 30 psi. An unknown car gets 800 and 800, and so does the torque of a car with no confirmed figure.
+- Your horsepower and torque dials end at 600, which leaves room for a tune. Settings can change both. Boost ends at 30 psi. An unknown car gets 800 and 800, and so does the torque of a car with no confirmed figure.
 
 **Gear**
 - Reverse on a manual is read from a different signal than the other gears, because the first one may show neutral and reverse the same way.
@@ -168,10 +188,10 @@ If the Store can't find the repository, step 1 or 2 is missing. Later updates sh
 ## 7. What to check first in the car
 
 Do this parked, with the engine running:
-1. Open M Power. It should say **G80 M3** and **MANUAL**. If not, choose them in Settings.
+1. Open M Power. It should say **G80 M3** and **MANUAL**. If not, choose them in Settings: the gear from the engine computer needs **Manual**.
 2. Open **Settings**, **Check page**. Every row should say "yes" under "Car answers". Take a photo of it.
 3. Compare **fuel**, **range** and the **miles** with your cluster, and the **tires** with the car's own tire page. If the gallons are far off, the unit is wrong. Tell me the raw value.
-4. Open **Gear test** and go through 1 to 6, neutral and reverse with the clutch in.
+4. Open **Gear test**, engine running and clutch in, and go through neutral, 1 to 6 and reverse. Take a photo of each. The column **Engine computer** is the new one. If it stays at "--" while parked, look again while driving (a passenger).
 5. Open **Boost test**. It should find a source and show a number near zero or below at idle.
 6. Try each theme, then Full screen, and see whether anything is cut off at the edges.
 7. Lock the car, come back later, and confirm it went to sleep as usual.

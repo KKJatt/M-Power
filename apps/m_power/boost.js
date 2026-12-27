@@ -1,6 +1,7 @@
 'use strict';
 /**
- * boost.js - boost from the engine computer: the pressure it measures, minus the outside air's.
+ * boost.js - what the engine computer is asked: the pressure it measures, minus the outside air's (boost), and, where a page
+ * needs them, a manual's gear and how fast fuel is used. All of it goes through the one loop here, so there is never more than one request waiting.
  *
  * Standard OBD requests that only read (service 01), one at a time: the next goes out when the last one's answer is in.
  *   PID 70  boost pressure control: bit 1 = actual pressure A is there (bytes 3-4), bit 4 = actual B (7-8), 1/32 kPa
@@ -9,6 +10,9 @@
  *   PID 33  outside air pressure, kPa: at the start and then about every 30 s
  * (the first byte of 70 and 87 says what is there; all are absolute pressures; docs/SOURCES.md)
  * The commanded pressures in PID 70 are never used, and without a reading of the outside air there is no boost.
+ *
+ * JOBS (docs/SOURCES.md): the gear is the engine computer's own (service 22, identifier 5881, "actual gear": 1 to 8 a gear, anything
+ * else none); 564F, its internal gear, is only shown raw on the Check page; fuel is PID 5E (0.05 l/h), else identifier 5656 (ml/s).
  *
  * Which PID works is found once, when the Power page opens. A car that answers slowly or not at all is asked less often
  * (up to every 5 s), and faster again as soon as it answers.
@@ -26,6 +30,13 @@ const MORE = {
     intake: { pid: 0x0F, name: 'Intake air', k: (d) => (d[0] - 40) * 1.8 + 32, n: 1 },          // F
     volts: { pid: 0x42, name: 'Battery voltage', k: (d) => (d[0] * 256 + d[1]) / 1000, n: 2 },
 };
+// what else can be asked for (needs()): name: [{ sid, data, n: bytes the answer needs, k }] (the next one when a car refuses the first), how often, how long it holds
+const JOBS = {
+    gear: { ways: [{ sid: 0x22, data: [0x58, 0x81], n: 1, k: (d) => d[0] }], ms: 220, old: 1200 },
+    inner: { ways: [{ sid: 0x22, data: [0x56, 0x4F], n: 1, k: (d) => d[0] }], ms: 500, old: 2000 },
+    fuel: { ways: [{ sid: 0x01, data: [0x5E], n: 2, k: (d) => (d[0] * 256 + d[1]) * 0.05 }, { sid: 0x22, data: [0x56, 0x56], n: 2, k: (d) => (d[0] * 256 + d[1]) * 0.00119209 * 3.6 }], ms: 400, old: 2000 },
+};
+const JOB_KEYS = Object.keys(JOBS), REFUSED_MS = 60000;
 const MORE_KEYS = Object.keys(MORE), MORE_MS = 600, MORE_OLD = 8000;
 
 const ok = (kpa) => (kpa > 10 && kpa < 600 ? kpa : null);
@@ -58,6 +69,8 @@ class Boost {
         this.wait = 0;                  // pause before the next request (0: at once)
         this.reset();
         this.said = {};
+        this.need = {}; this.jobs = {};
+        JOB_KEYS.forEach((k) => { this.jobs[k] = { way: 0, due: 0, no: 0, v: null, t: 0, raw: null }; });
         this.got = {}; this.no = {}; this.turn = 0; this.wantMore = false; this.moreT = 0; this.findT = 0;
     }
     /** The test's figures from here on. */
@@ -66,10 +79,21 @@ class Boost {
     start() {
         if (this.on) return;
         this.on = true; this.wait = 0; this.findT = 0;
+        JOB_KEYS.forEach((k) => { this.jobs[k].due = 0; });
         this.link.wake && this.link.wake();
         if (!this.running) this._run();
     }
     stop() { this.on = false; if (this.link.cancel) this.link.cancel(); if (this.wakeUp) this.wakeUp(); }
+
+    /** What to ask for from now on: { pressure, gear, inner, fuel } */
+    needs(o) {
+        const was = this.need;
+        this.need = o;
+        if (this.wakeUp && Object.keys(o).some((k) => o[k] && !was[k])) { this.wait = 0; this.wakeUp(); }
+    }
+    /** A job's value while it is current, else null; job(k): { v, t, raw, no } as it came. */
+    job(k) { return this.jobs[k]; }
+    now(k, t) { const j = this.jobs[k]; return j.raw && t - j.t <= JOBS[k].old ? j.v : null; }
 
     /** on: also ask for MORE, one of them about every 0.6 s; every other request is for the pressure */
     more(on) { this.wantMore = !!on; }
@@ -82,7 +106,7 @@ class Boost {
     /** Readings a second over the last three seconds. */
     rate(now) { now = now || steady(); this.at = this.at.filter((x) => now - x < 3000); return this.at.length / 3; }
     average() { return this.took.length ? this.took.reduce((a, b) => a + b, 0) / this.took.length : null; }
-    status() { return !this.on ? 'off' : this.pid === null ? 'looking' : this.value() === null ? (this.outside(steady()) === null ? 'no outside air reading' : 'no answer') : 'reading'; }
+    status() { return !this.on || !this.need.pressure ? 'off' : this.pid === null ? 'looking' : this.value() === null ? (this.outside(steady()) === null ? 'no outside air reading' : 'no answer') : 'reading'; }
 
     _say(key, s) { if (!this.said[key]) { this.said[key] = true; this.log.info('boost: ' + s); } }
     _sleep(ms) {
@@ -98,11 +122,12 @@ class Boost {
      * An engine computer that has answered quickly and then does not has lost the request: the next goes after a second.
      * One not heard yet, or slow, is given up to five, so a second request never goes out while it works on the first.
      */
-    async _ask(pid) {
+    async _ask(pid) { return this._send(0x01, [pid]); }
+    async _send(sid, data) {
         const t0 = steady();
         this.sent++;
         let uds = null;
-        try { uds = await this.link.physical(ENGINE, 0x01, [pid], this.patience, (u) => (u[0] === 0x41 && u[1] === pid) || (u[0] === 0x7F && u[1] === 0x01)); } catch (e) { this._say('link', 'request failed: ' + (e && e.message || e)); }
+        try { uds = await this.link.physical(ENGINE, sid, data, this.patience, (u) => (u[0] === sid + 0x40 && data.every((b, i) => u[i + 1] === b)) || (u[0] === 0x7F && u[1] === sid)); } catch (e) { this._say('link', 'request failed: ' + (e && e.message || e)); }
         const ms = steady() - t0;
         if (uds === undefined) { this.sent--; return undefined; }           // dropped before it was sent (the page closed)
         if (!uds) this.missed++;
@@ -163,12 +188,34 @@ class Boost {
         return !!uds;
     }
 
+    /** The job most overdue, or null. */
+    _due(t) { let k = null; JOB_KEYS.forEach((j) => { if (this.need[j] && this.jobs[j].due <= t && (k === null || this.jobs[j].due < this.jobs[k].due)) k = j; }); return k; }
+    /** One request for a job. No answer: asked less and less often (to every 5 s). Refused three times: the next way, or once a minute. */
+    async _job(k) {
+        const j = this.jobs[k], w = JOBS[k].ways[j.way], t0 = steady(), uds = await this._send(w.sid, w.data);
+        if (uds === undefined) return;
+        const at = 1 + w.data.length;
+        if (uds && uds[0] === w.sid + 0x40 && uds.length >= at + w.n) { j.raw = uds.slice(at); j.v = w.k(j.raw); j.t = steady(); j.no = 0; j.lost = 0; j.refused = false; j.due = t0 + JOBS[k].ms; return; }
+        if (uds) {
+            j.due = t0 + JOBS[k].ms;
+            if (++j.no >= 3) { j.no = 0; j.way = (j.way + 1) % JOBS[k].ways.length; if (!j.way) { j.due = t0 + REFUSED_MS; j.refused = true; this._say(k, 'the engine computer does not give: ' + k); } }
+        } else { j.lost = Math.min(6, (j.lost || 0) + 1); j.due = steady() + Math.min(WAIT_MAX, JOBS[k].ms * Math.pow(2, j.lost - 1)); }
+    }
+
     async _run() {
         this.running = true;
         let bad = 0, more = 0;              // more: when one of MORE last had an answer
         try {
             while (this.on) {
                 if (this.wait) { await this._sleep(this.wait); if (!this.on) break; }
+                const k = this._due(steady());
+                if (k) { await this._job(k); if (!this.on) break; }
+                if (!this.need.pressure) {
+                    // only the jobs: until the next is due
+                    const next = Math.min.apply(null, JOB_KEYS.map((x) => (this.need[x] ? this.jobs[x].due : Infinity)));
+                    this.wait = Math.max(5, Math.min(1000, next - steady()));
+                    continue;
+                }
                 // outside air: before the first reading, then every 30 s; one that never came is asked for again sooner
                 if (steady() - (this.air === null ? this.airTry + 2000 : this.airTry + AIR_MS) >= 0) {
                     const got = await this._airNow();
@@ -204,4 +251,4 @@ class Boost {
     }
 }
 
-module.exports = { Boost, pressureOf, PSI, FRESH_MS, MORE };
+module.exports = { Boost, pressureOf, PSI, FRESH_MS, MORE, JOBS };

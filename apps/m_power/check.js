@@ -46,10 +46,12 @@ function checkSheet(feed, info) {
         const b = feed.boost, now = steady(), live = b.value(now);
         const rows = feed.signals().map((s) => [s.name, s.answers, s.raw, s.value, age(s.age), s.rate.toFixed(1)]);
         const hp = feed.power(now);           // (the car's own, in demo mode too)
-        rows.splice(3, 0, ['Horsepower (EST.)', hp === null ? '--' : 'yes', 'torque x rpm', hp === null ? '--' : U().text('hp', hp) + ' ' + U().name('hp'), '', '']);
+        rows.splice(3, 0, ['Horsepower', hp === null ? '--' : 'yes', 'torque x rpm', hp === null ? '--' : U().text('hp', hp) + ' ' + U().name('hp'), '', '']);
         rows.push(['Boost, engine computer', b.pid === null ? (b.on ? b.status() : 'off') : 'yes', b.raw ? hex(b.raw) : '--', psi(live), age(b.t ? now - b.t : null), b.rate(now).toFixed(1)]);
         rows.push(['Outside air pressure', b.air === null ? '--' : 'yes', b.air === null ? '--' : String(b.air) + ' kPa', b.air === null ? '--' : psi(b.air * 0.1450377), age(b.airT ? now - b.airT : null), '']);
         Object.keys(MORE).forEach((k) => { const x = b.got[k], v = b.extra(k, now), u = { load: '%', intake: '\u00b0F', volts: 'V' }[k]; rows.push([MORE[k].name, x ? 'yes' : b.no[k] >= 3 ? 'refused' : b.on ? 'looking' : 'off', x ? hex(x.raw) : '--', v === null ? '--' : (k === 'intake' ? U().text(u, v) : v.toFixed(k === 'volts' ? 1 : 0)) + ' ' + U().name(u), age(x ? now - x.t : null), '']); });
+        const fuel = b.job('fuel'), use = b.now('fuel', now);
+        rows.push(['Fuel use, engine computer', fuel.raw ? 'yes' : fuel.refused ? 'refused' : b.on ? 'looking' : 'off', fuel.raw ? hex(fuel.raw) : '--', use === null ? '--' : use.toFixed(1) + ' L an hour', age(fuel.raw ? now - fuel.t : null), '']);
         feed.gears().list.forEach((g) => rows.push(['Gear: ' + g.name, g.answers, g.raw, g.means + (g.used ? '  (used)' : ''), age(g.age), g.rate.toFixed(1)]));
         const H = 40, y1 = top + 36;
         most = Math.max(0, rows.length - Math.floor((bottom - y1) / H)) * H;

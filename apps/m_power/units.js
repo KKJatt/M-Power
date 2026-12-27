@@ -17,7 +17,7 @@ const L100 = 235.2146;              // miles a US gallon x liters for 100 km
 
 /** What each reading of feed.now() is in. */
 const KIND = {
-    speed: 'mph', oil: '\u00b0F', coolant: '\u00b0F', intake: '\u00b0F', outside: '\u00b0F', fuel: 'gal', range: 'mi', odo: 'mi', hp: 'hp', torque: 'lb-ft', boost: 'psi', avg: 'mpg', air: 'psi',
+    speed: 'mph', oil: '\u00b0F', coolant: '\u00b0F', intake: '\u00b0F', outside: '\u00b0F', fuel: 'gal', range: 'mi', odo: 'mi', hp: 'hp', torque: 'lb-ft', boost: 'psi', avg: 'mpg', instant: 'mpg', air: 'psi',
 };
 
 class Units {

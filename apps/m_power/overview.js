@@ -1,14 +1,13 @@
 'use strict';
 /**
  * overview.js - the car at a glance: the car in the middle, its name, speed and oil on the left, the car's average MPG
- * with a bar, gear and range on the right.
+ * with the MPG of right now as a bar, gear and range on the right.
  * Everything on a side starts at one edge, and the two sides share their rows: speed with gear, oil with range.
  *
- *   wide(pen, theme, data, L, pics, fx)   L: { w, h, id8, left }; fx: { lights 0..1 } while it lights up
+ *   wide(pen, theme, data, L, pics, fx)   L: { w, h, id8, left }; fx: { lights 0..1 while it lights up, part: the bar }
  */
 const fonts = require('./kit/fonts');
 const { ID } = require('./pictures');
-const { commas } = require('./units');
 const { backdrop, demoTag } = require('./backdrop');
 
 const int = (v) => (v === null || v === undefined ? '--' : String(Math.round(v)));
@@ -21,8 +20,8 @@ function texts(d) {
     return {
         name: d.name, box: d.box === 'M' ? 'MANUAL' : d.box === 'A' ? 'AUTOMATIC' : '',
         speed: int(d.speed), oil: int(d.oil), range: int(d.range), avg: d.avg === null || d.avg === undefined ? '--' : d.avg.toFixed(d.units.places('mpg')),
-        odo: commas(int(d.odo)), gear: d.gear === null ? '--' : d.gear,
-        part: d.avg === null || d.avg === undefined ? null : Math.round(Math.min(1, d.avg / most) * 500) / 500, most,
+        gear: d.gear === null ? '--' : d.gear,
+        part: d.instant === null || d.instant === undefined ? null : Math.min(1, d.instant / most), most,
         u: { speed: d.units.name('mph'), oil: d.units.name('\u00b0F'), way: d.units.name('mi'), avg: 'AVERAGE ' + d.units.name('mpg').toUpperCase() },
     };
 }
@@ -44,19 +43,19 @@ function reading(p, t, x, y, label, value, unit, size, gap) {
     if (unit) p.text(unit, x + w + size * 0.2, y + gap, Math.max(34, size * 0.36), t.dim, { font: 'label' });
 }
 
-/** The average MPG as a bar, plain and gray; empty while the car says nothing. */
+/** The MPG of right now as a bar, plain and gray (s.part, gliding: main.js); empty while the car says nothing. */
 function mpgBar(p, t, x, y, w, h, s) {
     p.rect(x, y, w, h, t.ring);
     if (s.part !== null && s.part > 0) p.rect(x, y, w * s.part, h, t.tick);
     flush(p, '0', x, y + h + 28, 24, t.dim, { font: 'label' });
+    p.text('INSTANT', x + w / 2, y + h + 28, 22, t.dim, { font: 'bold', align: 'center', spacing: 1 });
     p.text(String(s.most), x + w, y + h + 28, 24, t.dim, { font: 'label', align: 'right' });
 }
 
-/** What the car is: its name, and under it, small, the transmission and the miles. */
+/** What the car is: its name, and under it, small, the transmission. */
 function title(p, t, x, y, gap, s, size) {
     flush(p, s.name, x, y, size, t.text, { font: 'bold', spacing: 1 });
-    const small = { font: 'bold', spacing: 1 }, w = s.box ? flush(p, s.box, x, y + gap, 30, t.dim, small) + 34 : 0;
-    (w ? p.text.bind(p) : (...a) => flush(p, ...a))(s.odo + ' ' + s.u.way, x + w, y + gap, 30, t.dim, small);
+    if (s.box) flush(p, s.box, x, y + gap, 30, t.dim, { font: 'bold', spacing: 1 });
 }
 
 function car(p, t, x, y, w, pic, lights, on) {
@@ -77,7 +76,7 @@ function layout(L) {
 const SIDE = 66;
 
 function wide(p, t, d, L, pics, fx) {
-    const s = texts(d), M = layout(L), k = M.k, oy = Math.max(0, Math.round((L.h - 676 * k) / 2));
+    const s = Object.assign(texts(d), { part: fx.part }), M = layout(L), k = M.k, oy = Math.max(0, Math.round((L.h - 676 * k) / 2));
     backdrop(p, t, L);
     const l = p.at(0, oy, k), r = p.at(L.w, oy, k), x = SIDE, q = -SIDE - M.bar;
     const pic = (k > 1 && pics.has.full8) || pics.has.car8;

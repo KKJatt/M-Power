@@ -9,7 +9,8 @@ const { DemoDrive } = require('../dist/m_power/source/javascript/demo');
 const minutes = Number(process.argv[2]) || 31;
 (async () => {
     const said = [], log = { info() {}, debug() {}, warn(...x) { said.push(x.join(' ')); }, error(...x) { said.push(x.map((e) => (e && e.stack) || e).join(' ')); } };
-    const a = await open({ hmi: process.env.MP_SCREEN === '7' ? 7 : 8, stream: '/dev/null', sets: { animations: true, theme: 'fiona' }, log });
+    const a = await open({ hmi: process.env.MP_SCREEN === '7' ? 7 : 8, stream: '/dev/null', sets: { animations: true, theme: 'fiona' }, log, carOpts: { gearless: true } });
+    a.car.ecu.dids = { 0x5881: [0], 0x564F: [0] };
     a.car.ecu.delay = () => 15 + Math.random() * 60 + (Math.random() < 0.01 ? 700 : 0);
     const drive = new DemoDrive(), t0 = Date.now(), marks = [];
     let frames = 0, spent = 0, worst = 0, step = 0;
@@ -17,7 +18,8 @@ const minutes = Number(process.argv[2]) || 31;
     const themes = ['fiona', 'kyalami', 'm_blue', 'stealth'];
     while (Date.now() - t0 < minutes * 60000) {
         const d = drive.at(Date.now(), { hp: 600, torque: 600 }, 'M');
-        a.car.set({ mph: d.speed, rpm: d.rpm, gLong: d.gLong, gLat: d.gLat, coolF: d.coolant, nm: d.torque / 0.737562, psi: d.boost, gear: d.gear, litres: 40 - Math.floor((Date.now() - t0) / 120000) });
+        a.car.set({ mph: d.speed, rpm: d.rpm, gLong: d.gLong, gLat: d.gLat, coolF: d.coolant, nm: d.torque / 0.737562, psi: d.boost, slip: d.slip, shown: d.speed + 1, gear: d.gear, litres: 40 - Math.floor((Date.now() - t0) / 120000) });
+        a.car.ecu.dids[0x5881] = [Number(d.gear) || 0]; a.car.ecu.flow = d.rpm / 400;
         await wait(100); step++;
         if (step % 300 === 0) a.hu.display.onTab((step / 300) % 3);
         if (step % 900 === 450) { a.settings(); await wait(1500); await a.pick('Check page'); await wait(3000); a.hu.display.closeSheet(); }
@@ -26,6 +28,9 @@ const minutes = Number(process.argv[2]) || 31;
             const d = a.hu.display, n = Math.floor(step / 900); a.settings(); await wait(200); await a.pick('Headlight color'); await wait(200);
             d._touch(1, 800, 276); for (let x = 800; x < 1500; x += 10) { d._touch(2, x, 276); await wait(15); } d._touch(3, 800 + n % 700, 276); await wait(200);
             d.closeSheet(); a.settings(); await a.pick('Seat color'); await wait(200); const q = d.sheetTargets[1 + n % 9]; await q.act(); await wait(300); d.closeSheet();
+            // the paint, and the horsepower dial's end typed in
+            a.settings(); await a.pick('Car color'); await wait(200); await d.sheetTargets[1 + n % 24].act(); await wait(300); d.closeSheet();
+            a.settings(); await a.pick('Horsepower dial'); for (const k of [6, 6 + n % 3, 12, 13]) { d._paintSheet(); await d.sheetTargets[k].act(); await wait(60); } d.closeSheet();
         }
         if (step % 1200 === 0) a.hu.settings.set('theme', themes[(step / 1200) % 4]);
         if (step % 1500 === 0) { a.visible(false); await wait(2000); a.visible(true); }

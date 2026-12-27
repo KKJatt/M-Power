@@ -23,7 +23,7 @@ async function open(job) {
     Object.keys(require.cache).forEach((k) => { if (k.indexOf(APP) === 0 || /hu-stub/.test(k)) delete require.cache[k]; });
     const { headUnit } = require('../kit/tools/hu-stub');
     const log = job.log || quiet;
-    const hu = headUnit(APP, { dataDir: tmp, fresh: !job.saved, log, image: () => Promise.resolve(), sets: Object.assign({ demo: false, animations: false, model: 'g80', gearbox: 'M', theme: job.theme || 'fiona' }, job.sets) });
+    const hu = headUnit(APP, { dataDir: tmp, fresh: !job.saved, log, image: () => Promise.resolve(), sets: job.bare ? {} : Object.assign({ demo: false, animations: false, model: 'g80', gearbox: 'M', theme: job.theme || 'fiona' }, job.sets) });
     const real = console.log; console.log = () => {};
     const car = new FakeCar(Object.assign({ manual: true }, job.carOpts));
     if (job.missing) car.missing = job.missing;

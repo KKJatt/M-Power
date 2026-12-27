@@ -77,3 +77,18 @@ What was unclear, and the safe simple choice made.
 - An engine computer that has been answering quickly and then misses one has lost it, and the next request goes after a second. One not heard yet, or slow, gets up to five seconds, so two requests never wait at once.
 - The car's own state is asked for every 10 seconds, only while a page is shown.
 - Pushing the controller right opens a setting's help, because left and up belong to the car on iDrive 8.
+
+**1.4.0, after the first drive**
+- The gear from the engine computer (22 5881, about five times a second) and its fuel use (01 5E, else 22 5656) are asked for besides boost. On Power only the gear is asked for besides boost. Still one request at a time, only reading, only while the page is open, and boost still gets most of them. On Overview the fuel use is asked for only while the engine runs, the gear only for a manual whose signals tell none.
+- When the engine computer says no gear, the page shows "--", not N: nobody has confirmed what it sends in neutral. The Gear test shows a second raw value (22 564F) to learn it from.
+- The shifter has reverse at the far left and up, beside 1st: G80 owners describe it to the left of 1st behind a catch, and BMW's pattern is reverse up left (docs/SOURCES.md).
+- The cluster's speed is used only if it is within 3 mph and 8% of the measured one, so a wrong field can never show a wrong speed.
+- The MPG of right now is the bar alone, without a number, as the average is the number. The bar ends at 40 mpg (25 L/100 km) as before. Standing still it is empty.
+- The red dial starts at 86% of the dial and is at its hottest at 95%. M's three stripes light up under the number.
+- Wheelspin needs the rear wheels 8% faster than the front ones, from 2 mph, with the engine pulling, and more than one reading in a row.
+- Torque glows whenever horsepower does, and also near its own end. Horsepower glows only near its own.
+- A new install starts as a G80 M3, not as a car it has looked up. "Detect automatically" is still in the list. The transmission is still the car's own: from its model code or gear signals, and a manual only until they say something else. A car that already has saved settings keeps them.
+- With Animations off both are still shown, but stand still.
+- Boost keeps its scale: only horsepower and torque were asked for.
+- A dial's end typed in hp is kept in hp, and changes with the units.
+- The paint is recolored in the car from outlines around the painted panels, so the photo is untouched and Matte Black is the photo itself. Carbon, glass, lights and badges stay as they are.

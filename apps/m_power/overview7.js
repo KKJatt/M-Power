@@ -17,7 +17,7 @@ function spot(L, pics) {
 }
 
 function compact(p, t, d, L, pics, fx) {
-    const s = texts(d), r = p.at(L.w, 0, scale(L));
+    const s = Object.assign(texts(d), { part: fx.part }), r = p.at(L.w, 0, scale(L));
     backdrop(p, t, L);
     const c = spot(L, pics);
     if (c) car(p, t, c.x, c.y, c.w, pics.has.car7, pics.has.lights7, fx.lights);

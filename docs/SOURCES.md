@@ -34,3 +34,17 @@ built, so these were read as quoted by a web search)
 The g forces are BMW's own scale, raw x 0.002 - 65 in m/s2, with nothing taken off.
 Tire pressures and temperatures are shown only after the car has said its units (`statusNewCurrentUnitsStatusExt`).
 The sport display's `displayBoostPressure` has no source for its scale: only its raw number is shown, on the Check page.
+
+**Gear, fuel use** (engine computer, only read)
+- 22 5881 (gear), 22 564F and 22 5656 (fuel use, 0.00119209 a step).
+- PID 5E: engine fuel rate, two bytes, 0.05 l/h a step: https://en.wikipedia.org/wiki/OBD-II_PIDs
+
+**Car colors** (names; BMW publishes no screen colors, so the shades are by eye). Read as quoted by a web search:
+- https://www.bmwblog.com/2020/12/09/g80-bmw-m3-colors/ and https://www.motor1.com/news/445479/bmw-individual-m3-m4/
+- https://www.bmwblog.com/2024/07/13/2025-bmw-m3-build-your-own-model/ and https://www.bmwblog.com/2025/07/22/2026-bmw-m3-individual-colors-configurator/
+- Classic M colors: https://bmw-m.com/en/topics/magazine-article-pool/classic-bmw-m-paint-finishes.html
+- Known names, no page confirmed for this car: Java Green, Dravit Grey, Black Sapphire, Interlagos Blue, Marina Bay Blue, Yas Marina Blue, Sakhir Orange, Austin Yellow, Sao Paulo Yellow
+
+**Shift pattern** (reverse left of 1st behind a catch; BMW: reverse up left)
+- https://g80.bimmerpost.com/forums/showthread.php?t=1848352
+- https://en.wikipedia.org/wiki/Gear_stick
