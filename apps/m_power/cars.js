@@ -63,17 +63,17 @@ function named(id, gearbox) {
 /** What Overview calls the car: "G80 M3", "330i", or "BMW". */
 const nameOf = (car) => (!car || !car.title ? 'BMW' : car.chassis ? car.chassis + ' ' + car.title : car.title);
 
-/** The next hundred over a stock figure with a quarter to spare (a tune, a warm day). */
-const roomy = (x) => Math.max(300, Math.ceil(x * 1.25 / 100 - 0.001) * 100);
+/** The next hundred over a stock figure with a quarter to spare (a tune, a warm day); past 1000 the scale goes by 200. */
+const roomy = (x) => { const h = Math.max(300, Math.ceil(x * 1.25 / 100 - 0.001) * 100); return h > 1000 ? Math.ceil(h / 200) * 200 : h; };
 class Dials {
     constructor(car, gearbox) {
         const tq = car && TORQUE[car.chassis] ? TORQUE[car.chassis][gearbox || car.gearbox] || Math.max.apply(null, Object.keys(TORQUE[car.chassis]).map((k) => TORQUE[car.chassis][k])) : 0;
-        const hp = car && car.hp || 0;
-        this.hp = hp ? roomy(hp) : 800;
-        this.torque = tq ? roomy(tq) : hp ? Math.max(500, roomy(hp * 1.3)) : 800;
-        this.boost = 30;
-        this.tank = car && TANK[car.chassis] || 0;
+        const hp = car && car.hp || 0, end = (h, t) => ({ hp: hp ? roomy(hp * h) : 800, torque: tq ? roomy(tq * t) : hp ? Math.max(500, roomy(hp * 1.3 * t)) : t > 1 ? 1000 : 800 });
+        Object.assign(this, end(1, 1), { boost: 30, tank: car && TANK[car.chassis] || 0 });
+        // in PS, Nm, bar and liters: ends of their own, so those scales have round numbers too
+        this.metric = Object.assign(end(1.01387, 1.355818), { boost: 2, tank: Math.round(this.tank * 3.785411784) });
     }
+    shown(metric) { return metric ? this.metric : this; }
 }
 
 module.exports = { identify, named, nameOf, Dials, models, yearOf, TORQUE, TANK, PICK };

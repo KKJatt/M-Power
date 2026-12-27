@@ -15,9 +15,10 @@ const LABEL = { font: 'bold', spacing: 1 };
 function texts(d) {
     return {
         name: d.name, box: d.box === 'M' ? 'MANUAL' : d.box === 'A' ? 'AUTOMATIC' : '',
-        speed: int(d.speed), oil: int(d.oil), fuel: d.fuel === null ? '--' : d.fuel.toFixed(1), range: int(d.range),
+        speed: int(d.speed), oil: int(d.oil), fuel: d.fuel === null ? '--' : d.fuel.toFixed(d.units.places('gal')), range: int(d.range),
         odo: d.odo === null ? '--' : int(d.odo), gear: d.gear === null ? '--' : d.gear,
         part: d.fuel !== null && d.dials.tank ? Math.round(Math.min(1, d.fuel / d.dials.tank) * 500) / 500 : null, tank: d.dials.tank || 0,
+        u: { speed: d.units.name('mph'), oil: d.units.name('\u00b0F'), fuel: d.units.name('gal'), way: d.units.name('mi') },
     };
 }
 
@@ -62,9 +63,9 @@ function car(p, t, x, y, w, pic, lights, on) {
 function layout(L) {
     const tall = L.h > 800;
     // k: the two side blocks' scale; car: the picture's width; x, bar: the right block's left edge and its bar's width;
-    // mid: the car's middle, a little left of the screen's as in the page it is modeled on; edge: how far the side
+    // mid: the car's middle, the screen's own; edge: how far the side
     // panels' edges are from it at the top, slanted by lean
-    return tall ? { k: 1.22, car: 1060, carY: 118, mid: L.w / 2 - 42, x: -640, bar: 556, edge: 509, lean: 0.1, odo: 836 } : { k: 1, car: 864, carY: 84, mid: L.w / 2 - 35, x: -732, bar: 640, edge: 510, lean: 0.16, odo: 646 };
+    return tall ? { k: 1.22, car: 1060, carY: 118, mid: L.w / 2, x: -640, bar: 556, edge: 509, lean: 0.1, odo: 836 } : { k: 1, car: 864, carY: 84, mid: L.w / 2, x: -732, bar: 640, edge: 510, lean: 0.16, odo: 646 };
 }
 
 function wide(p, t, d, L, pics, fx) {
@@ -81,15 +82,15 @@ function wide(p, t, d, L, pics, fx) {
     l.rect(48, 84, 502, 3, t.rule);
     l.text(s.name, 66, 184, 72, t.text, { font: 'bold', spacing: 1 });
     if (s.box) l.text(s.box, 68, 236, 32, t.dim, { font: 'bold', spacing: 2 });
-    reading(l, t, 68, 314, 'VEHICLE SPEED', s.speed, 'mph', 118, 104);
-    reading(l, t, 68, 506, 'ENGINE OIL', s.oil, '\u00b0F', 84, 78);
+    reading(l, t, 68, 314, 'VEHICLE SPEED', s.speed, s.u.speed, 118, 104);
+    reading(l, t, 68, 506, 'ENGINE OIL', s.oil, s.u.oil, 84, 78);
 
-    reading(r, t, M.x, 132, 'FUEL REMAINING', s.fuel, 'gal', 84, 78);
+    reading(r, t, M.x, 132, 'FUEL REMAINING', s.fuel, s.u.fuel, 84, 78);
     fuelBar(r, t, M.x, 232, M.bar, 32, s);
     reading(r, t, M.x, 362, 'GEAR', s.gear, '', 84, 78);
-    reading(r, t, M.x, 506, 'ESTIMATED RANGE', s.range, 'mi', 84, 78);
+    reading(r, t, M.x, 506, 'ESTIMATED RANGE', s.range, s.u.way, 84, 78);
     if (d.demo) { demoTag(r, t, -60, 60, 36, 'right'); r.rect(-550, 84, 490, 3, t.rule); }
-    p.text('ODO  ' + s.odo + ' mi', M.mid, M.odo, 28 * k, t.dim, { font: 'bold', align: 'center', spacing: 1 });
+    p.text('ODO  ' + s.odo + ' ' + s.u.way, M.mid, M.odo, 28 * k, t.dim, { font: 'bold', align: 'center', spacing: 1 });
 }
 
 /** The headlights alone, where they are on the page: while the rest is still dark. */

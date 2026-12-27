@@ -57,6 +57,14 @@ function softLight(size, rgb, power) {
     return out;
 }
 
+/** One pixel of Fiona Red leather (red well over green and blue alike, so the purple headlights are left alone) in another colour, as light as it was. */
+function reseat(d, i, c) {
+    const r = d[i], g = d[i + 1], b = d[i + 2], over = r - Math.max(g, b);
+    if (over < 14 || b > r * 0.6) return;
+    const w = Math.min(1, (over - 14) / 14), v = Math.min(1, r * 1.12 / 255) * 255 / c[0];
+    d[i] = r + (Math.min(255, c[0] * v) - r) * w; d[i + 1] = g + (Math.max(g, c[1] * v) - g) * w; d[i + 2] = b + (Math.min(b, c[2] * v) - b) * w;
+}
+
 const ID = { car8: 1, lights8: 2, full8: 3, car7: 4, lights7: 5, light: 6, glow: 7, high: 8 };
 const LIGHT = 160;
 
@@ -75,19 +83,19 @@ class Pictures {
             } catch (e) { this.log.warn('picture ' + want[k] + ': ' + (e && e.message || e)); }
         });
     }
-    /** The car's pictures in the theme's light: as they are, or dimmed to one colour (Night: [r, g, b] times each part). */
+    /** The car's pictures in the theme's light (t.bright: how much of it they keep) and with its seats (t.seats: their colour, else as they are). */
     tint(t) {
-        const key = t.tint ? t.tint.join() : '';
+        const f = t.bright || 1, seats = t.seats || null, key = f + (seats ? seats.join() : '');
         if (key === this.tinted) return;
         this.tinted = key;
         Object.keys(this.src).forEach((k) => {
             const p = this.src[k];
             let d = p.data;
-            if (t.tint) {
-                d = new Uint8Array(p.data.length);
+            if (f !== 1 || seats) {
+                d = new Uint8Array(p.data);
                 for (let i = 0; i < d.length; i += 4) {
-                    const lum = p.data[i] * 0.35 + p.data[i + 1] * 0.5 + p.data[i + 2] * 0.15;
-                    d[i] = lum * t.tint[0]; d[i + 1] = lum * t.tint[1]; d[i + 2] = lum * t.tint[2]; d[i + 3] = p.data[i + 3];
+                    if (seats) reseat(d, i, seats);
+                    if (f !== 1) { d[i] *= f; d[i + 1] *= f; d[i + 2] *= f; }
                 }
             }
             this.set(ID[k], p.w, p.h, d);

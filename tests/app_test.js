@@ -2,7 +2,7 @@
 /**
  * app_test.js - the built app with a fake car, on this Node (the car's is 8):
  *   python3 kit/tools/build.py m_power && node tests/app_test.js [part of a test's name]
- * MP_SCREEN=7 runs all of it on iDrive 7's screen.
+ * MP_SCREEN=7 runs all of it on iDrive 7's screen. MP_PART=1/3 runs every third test, for running the parts side by side.
  */
 const assert = require('assert'), path = require('path');
 const { open, wait } = require('./shot');
@@ -83,6 +83,60 @@ test('power', async () => {
     a.car.set({ psi: -8.2 }); await wait(250); near(Number(power(a).boost), -8.2, 0.1, 'under the outside air');
     a.hu.display.onTab(0); await wait(1200); a.car.requests = []; await wait(600); ok(a.car.requests.length === 0, 'back on Overview: no more OBD requests');
     a.close();
+});
+
+/** the Data page's value and unit after a label */
+const cell = (a, label, k) => { const l = a.said.last, i = l.indexOf(label) + 1, e = l[i] === 'EST.' ? 1 : 0, two = [l[i + e], l[i + e + 1]].sort((x, y) => (/^[-+]?\d|^--$|^[NRP]$/.test(x) ? 0 : 1) - (/^[-+]?\d|^--$|^[NRP]$/.test(y) ? 0 : 1)); return two[k || 0]; };
+const CAR = { mph: 0, rpm: 5252, nm: 400, psi: 18.4, gear: 3, oilF: 203, coolF: 201, outF: 72, litres: 41, km: 380, odoKm: 24859, avg: 19.4, time: 84, tires: [36, 35, 38, 39], tireF: [95, 96, 102, 103] };
+
+test('data', async () => {
+    const a = await app({ car: CAR, carOpts: { manual: true, tilt: 5 } }); await page(a, 2);
+    await until(() => cell(a, 'Boost') === '18.4' && cell(a, 'Battery') === '14.1' && cell(a, 'Intake air') === '88', 4000, 'the engine computer ' + a.said.last);
+    const want = { 'Engine speed': ['5250', 'rpm'], Horsepower: ['295', 'hp'], Torque: ['295', 'lb-ft'], 'Engine load': ['30', '%'], 'Engine oil': ['203', '\u00b0F'], Coolant: ['201', '\u00b0F'], Outside: ['72', '\u00b0F'], 'Air pressure': ['14.4', 'psi'],
+        Speed: ['0', 'mph'], 'Driving time': ['1:24', 'h'], Fuel: ['10.8', 'gal'], Range: ['236', 'mi'], Average: ['19.4', 'mpg'], Odometer: ['15447', 'mi'] };
+    Object.keys(want).forEach((k) => ok(cell(a, k) === want[k][0] && cell(a, k, 1) === want[k][1], k + ': ' + cell(a, k) + ' ' + cell(a, k, 1)));
+    ok(cell(a, 'Gear') === '3', 'the gear'); ['36', '35', '38', '39', '95\u00b0F', '103\u00b0F'].forEach((x) => ok(a.said.last.includes(x), 'tires ' + x));
+    // a g sensor that is off by half a g: nothing until the car has stood, then from its own zero
+    const dat = require(path.join(APP, 'data')), feed = () => a.said.last.slice(a.said.last.indexOf('103\u00b0F') + 1, a.said.last.indexOf('103\u00b0F') + 5);
+    await until(() => cell(a, 'G force') === '0.00', 4000, 'standing is 0');
+    a.car.set({ mph: 40 }); await wait(150); a.car.set({ gLong: 0.6, gLat: -0.8 }); await until(() => cell(a, 'G force') === '1.00', 600, 'g ' + cell(a, 'G force'));
+    ok(cell(a, 'Highest G') === '1.00' && feed()[0] === '0.60' && feed()[3] === '0.80', 'the highest: pulling away, and a right bend ' + feed()); a.car.set({ gLong: -0.9 }); await wait(150); a.car.set({ gLat: 0.3 }); await wait(400);
+    ok(feed().join() === '0.60,0.90,0.30,0.80', 'each way for itself ' + feed());
+    const g = dat.goals({ rpm: 4000, hp: 300, torque: 900, boost: -5, gLat: 0.3, gLong: -0.9, dials: { hp: 600, torque: 600, boost: 30 } }); ok(g.rpm === 0.5 && g.hp === 0.5 && g.torque === 1 && g.boost === 0 && g.gx === 0.3 && g.gy === -0.9, 'the bars ' + JSON.stringify(g));
+    // held: the g circle starts over, the others stay
+    { const pa = a.hu.display.pageArea(), L = HMI === 8 ? { w: 2880, h: 676, left: 0, id8: true } : { w: 1920, h: pa.y + pa.h, left: pa.x, id8: false }, c = dat.circle(L); a.car.set({ gLong: 0, gLat: 0.1 }); await wait(200); a.touch(1, c.x, c.y); await wait(1000); a.touch(3, c.x, c.y); await wait(200); ok(feed()[0] === '0.00' && feed()[1] === '0.00' && Number(feed()[2]) <= 0.11, 'held: starts over ' + feed());
+        ok(dat.gaugeAt(L, dat.layout(L).blocks[0].x + 50, dat.layout(L).top + dat.layout(L).step * 2.5) === 'torque', 'and the bars can be held'); }
+    // only reading, one request at a time, and still quick boost; gone when the page closes
+    a.car.requests = []; await wait(1500); const q = a.car.requests; ok(q.length > 8 && q.every((r) => r.target === 0x12 && r.sid === 1 && [0x70, 0x33, 0x04, 0x0F, 0x42].includes(r.data[0])), 'only reading'); ok(a.car.most === 1, 'one at a time');
+    ok(q.filter((r) => r.data[0] === 0x70).length / 1.5 >= 5, 'boost five times a second ' + q.length);
+    let f = a.said.frames; for (let i = 0; i < 50; i++) { a.car.set({ mph: 40 + i }); await wait(20); } ok(a.said.frames - f <= 36, 'at most thirty frames a second: ' + (a.said.frames - f));
+    await page(a, 1); await wait(300); a.car.requests = []; a.car.asks = {}; await wait(700); ok(a.car.requests.every((r) => [0x70, 0x33].includes(r.data[0])), 'on Power only the pressure again'); ok(!Object.keys(a.car.asks).some((k) => /CDS2|TPMS|Bordcomputer|Temperature/.test(k)), 'and nothing of the Data page');
+    await page(a, 0); await wait(300); a.car.requests = []; await wait(500); ok(!a.car.requests.length, 'none on Overview'); a.close();
+    // moving from the start: no zero, no g
+    const b = await app({ car: Object.assign({}, CAR, { mph: 60, gLong: 0.3 }) }); await page(b, 2); await wait(2800); ok(cell(b, 'G force') === NONE && cell(b, 'Highest G') === NONE, 'never stood still: no g'); b.close();
+});
+
+test('data: nothing, missing, refused, a metric car', async () => {
+    let a = await app({ nocar: true, ecu: { mode: 'none' } }); await page(a, 2); await wait(600);
+    ['Engine speed', 'Horsepower', 'Torque', 'Boost', 'Engine load', 'Engine oil', 'Coolant', 'Intake air', 'Outside', 'Air pressure', 'Speed', 'Gear', 'G force', 'Highest G', 'Driving time', 'Fuel', 'Range', 'Average', 'Odometer', 'Battery'].forEach((k) => ok(cell(a, k) === NONE, k + ' ' + cell(a, k))); a.close();
+    for (const m of [I.CDS2, I.ENV, I.TPMS, I.VEH]) { a = await app({ missing: [m], car: CAR }); await page(a, 2); await wait(900); ok(cell(a, 'Engine oil') === '203' && (cell(a, 'Outside') === NONE) === (m === I.ENV) && a.said.last.includes('36') === (m !== I.TPMS) && a.said.last.includes('95\u00b0F') === (m !== I.TPMS && m !== I.VEH), 'without ' + m + a.said.last); a.close(); }
+    a = await app({ car: CAR, ecu: { pids: [0x70, 0x33, 0x0F] } }); await page(a, 2); await wait(2500); ok(cell(a, 'Engine load') === NONE && cell(a, 'Battery') === NONE && cell(a, 'Intake air') === '88' && cell(a, 'Boost') === '18.4', 'refused ones stay --');
+    a.car.requests = []; await wait(600); ok(!a.car.requests.some((r) => [0x04, 0x42].includes(r.data[0])), 'and are not asked again'); a.close();
+    a = await app({ car: CAR, ecu: { pids: [0x33, 0x04, 0x0F, 0x42] } }); await page(a, 2); await wait(6000); ok(cell(a, 'Boost') === NONE && cell(a, 'Battery') === '14.1' && cell(a, 'Engine load') === '30' && cell(a, 'Intake air') === '88', 'no pressure, the rest stays'); a.close();
+    a = await app({ car: CAR, sets: { boostsource: 'sport' } }); await page(a, 2); await wait(2500); ok(cell(a, 'Boost') === '18.4' && cell(a, 'Battery') === '14.1' && !a.car.requests.some((r) => r.data[0] === 0x70), 'boost from the sport display'); a.close();
+    a = await app({ car: CAR, carOpts: { manual: true, bar: true } }); await page(a, 2); await wait(900); ok(a.said.last.includes('36') && a.said.last.includes('95\u00b0F') && Math.abs(Number(cell(a, 'Average')) - 19.4) <= 0.1, 'a car set to bar, C and l/100 km ' + a.said.last); a.close();
+});
+
+test('metric', async () => {
+    const a = await app({ car: Object.assign({}, CAR, { mph: 62.1371 }), sets: { units: 'metric' } }); await wait(300);
+    ok(after(a, 'VEHICLE SPEED') === '100' && after(a, 'ENGINE OIL') === '95' && after(a, 'FUEL REMAINING') === '41' && after(a, 'ESTIMATED RANGE') === '380', 'Overview ' + a.said.last);
+    ['km/h', '\u00b0C', 'L', 'km', '59'].forEach((x) => ok(a.said.last.some((y) => y === x || y.endsWith(' ' + x)), 'its units ' + x)); ok(a.said.last.some((x) => /24859/.test(x)), 'km'); ok(!a.said.last.some((x) => /^(mph|mi|gal|\u00b0F)$/.test(x)), 'none of the others');
+    await page(a, 1); await until(() => a.said.last.includes('1.27'), 2500, 'bar ' + a.said.last); const l = a.said.last; ok(l[l.indexOf('Nm') - 1] === '400' && l[l.indexOf('PS') - 1] === '299' && l.includes('BAR'), 'Power ' + l);
+    await page(a, 2); await wait(1500); const w = { Horsepower: ['299', 'PS'], Torque: ['400', 'Nm'], Boost: ['1.27', 'bar'], 'Engine oil': ['95', '\u00b0C'], Speed: ['100', 'km/h'], Fuel: ['41', 'L'], Range: ['380', 'km'], Average: ['12.1', 'L/100 km'], Odometer: ['24859', 'km'], 'Air pressure': ['0.99', 'bar'] };
+    Object.keys(w).forEach((k) => ok(cell(a, k) === w[k][0] && cell(a, k, 1) === w[k][1], k + ': ' + cell(a, k) + ' ' + cell(a, k, 1))); ok(a.said.last.includes('2.5') && a.said.last.includes('35\u00b0C'), 'tires');
+    a.settings(); await wait(100); await a.pick('Check page'); await wait(600); const s = a.hu.display.sheet.child; ok(s && a.said.now.concat(a.said.last).some((x) => / km\/h$/.test(x)) , 'the Check page');
+    a.hu.display.closeSheet(); await page(a, 1); a.hu.settings.set('units', 'us'); await wait(300); ok(power(a).torque === '295' && a.said.last.includes('LB-FT'), 'and back'); a.close();
+    const { Dials, named } = require(path.join(APP, 'cars')); ['g80', 'g82', 'g87', 'g90', 'f90', 'g09', 'bmw'].forEach((c) => ['M', 'A'].forEach((b) => { const d = new Dials(named(c, b), b).shown(true); ok(d.torque % (d.torque > 1000 ? 200 : 100) === 0 && d.torque * 0.737562 >= new Dials(named(c, b), b).torque * 0.75, c + ' ' + d.torque); }));
 });
 
 test('manual gears', async () => {
@@ -198,11 +252,11 @@ test('drawing only what changed', async () => {
 
 test('tabs, swipes, quick taps', async () => {
     const a = await app({ car: { mph: 54, gear: 2 } }); await wait(300);
-    const on = () => (a.said.last.includes('HP') ? 1 : 0), W = HMI === 8 ? 2880 : 1920;
+    const on = () => (a.said.last.includes('HP') ? 1 : a.said.last.includes('TIRES AND G') ? 2 : 0), W = HMI === 8 ? 2880 : 1920;
     const swipe = async (from, to) => { for (let i = 0; i <= 8; i++) { a.touch(i ? 2 : 1, from + (to - from) * i / 8, 300); await wait(8); } a.touch(3, to, 300); await wait(150); };
     await a.tab(1); await wait(100); ok(on() === 1, 'the Power tab'); await a.tab(0); await wait(100); ok(on() === 0, 'the Overview tab');
     await swipe(W * 0.7, W * 0.3); ok(on() === 1, 'swiped to Power'); await swipe(W * 0.3, W * 0.7); ok(on() === 0, 'and back'); await swipe(W * 0.3, W * 0.7); ok(on() === 0, 'nothing before Overview');
-    await swipe(W * 0.7, W * 0.3); await swipe(W * 0.7, W * 0.3); await wait(100); ok(a.clicked().includes('BTN_SETTINGS'), 'and past Power: Settings');
+    await swipe(W * 0.7, W * 0.3); await swipe(W * 0.7, W * 0.3); await wait(100); ok(on() === 2 && !a.clicked().length, 'past Power: Data'); await swipe(W * 0.7, W * 0.3); await wait(100); ok(a.clicked().includes('BTN_SETTINGS'), 'and past Data: Settings'); await a.tab(2); await wait(100); ok(on() === 2, 'the Data tab');
     for (let i = 0; i < 40; i++) { a.touch(1, 300 + (i * 397) % (W - 400), 100 + (i * 131) % 500); a.touch(3, 300 + (i * 397) % (W - 400), 100 + (i * 131) % 500); if (i % 3 === 0) a.hu.display.onTab(i % 2); }
     await wait(300); a.hu.display.onTab(1); await wait(200); ok(on() === 1, 'forty quick taps later it still works'); a.close();
 });
@@ -210,7 +264,7 @@ test('tabs, swipes, quick taps', async () => {
 test('settings', async () => {
     const a = await app({ car: { mph: 54 } }); await wait(200); a.settings(); await wait(200);
     const sh = a.hu.display.sheet, labels = sh.rows().map((r) => r.label);
-    ok(['Theme', 'Car model', 'Transmission', 'Boost source', 'Animations', 'Demo', 'Check page'].every((l) => labels.some((x) => x.indexOf(l) === 0)), 'the rows ' + labels);
+    ok(['Theme', 'Units', 'Car model', 'Transmission', 'Boost source', 'Animations', 'Demo', 'Check page'].every((l) => labels.some((x) => x.indexOf(l) === 0)), 'the rows ' + labels);
     ok(labels.includes('Full screen') === (HMI === 8), 'Full screen on iDrive 8 only');
     // a question mark explains, and changes nothing
     const q = a.hu.display.sheetTargets.filter((t) => t.help); ok(q.length >= 3, 'question marks'); const before = JSON.stringify(a.hu.settings.values);
@@ -247,7 +301,7 @@ if (HMI === 8) test('full screen', async () => {
 
 test('demo', async () => {
     const a = await app({ sets: { demo: true } }); await wait(400); ok(a.said.last.includes('DEMO'), 'Overview says DEMO');
-    a.car.asks = {}; await page(a, 1); await wait(500); ok(a.said.last.includes('DEMO') && !Object.keys(a.car.asks).length && !a.car.requests.length, 'Power too, and nothing is asked of the car');
+    a.car.asks = {}; await page(a, 2); await wait(300); ok(a.said.last.includes('DEMO') && cell(a, 'Battery') !== NONE, 'Data says DEMO'); await page(a, 1); await wait(500); ok(a.said.last.includes('DEMO') && !Object.keys(a.car.asks).length && !a.car.requests.length, 'Power too, and nothing is asked of the car');
     a.settings(); await wait(150); ok(a.hu.display.tag() === 'DEMO', 'and over the settings'); a.hu.settings.set('demo', false); ok(a.hu.display.tag() === null, 'gone when off'); a.close();
     const spec = require(path.join(APP, 'kit', 'app-spec.json')); ok(spec.settings.find((s) => s.key === 'demo').default === false, 'off from the start');
 });
@@ -262,8 +316,9 @@ test('the VIN stays inside', async () => {
 });
 
 (async () => {
-    const only = process.argv[2];
-    for (const [name, fn] of tests) {
+    const only = process.argv[2], part = (process.env.MP_PART || '1/1').split('/').map(Number);
+    for (const [i, [name, fn]] of tests.entries()) {
+        if (i % part[1] !== part[0] - 1) continue;
         if (only && name.indexOf(only) < 0) continue;
         const t = Date.now(); await fn(); console.log('ok   ' + name + '  (' + ((Date.now() - t) / 1000).toFixed(1) + ' s)');
     }

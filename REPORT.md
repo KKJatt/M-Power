@@ -1,29 +1,40 @@
-# M Power: morning report
+# M Power: report
+
+## Version 1.1.0: what changed
+
+- **Themes**: nothing tints the whole screen anymore. Fiona is charcoal with red accents, Night is black and dim. New theme **Kyalami**, after BMW's name for the orange seats; it also shows the car's seats in orange.
+- **Car**: exactly in the middle on iDrive 8.
+- **Units**: Settings, Units, US or metric, on every page.
+- **Data page**: engine speed, horsepower, torque and boost as bars, temperatures, driving, fuel and battery, and the four tires with a g-force circle between them. The numbers around the circle are the highest each way; hold it to start over.
+- **Not confirmed on a real M3**: g forces, tire pressures, average mpg, driving time and outside temperature. What the car doesn't send shows "--".
+- G shows "--" until the car has stood still for 2 seconds with the Data page open, because the sensor needs a zero.
+
+What follows is the report for 1.0.0, corrected where 1.1.0 changed something.
 
 M Power is built and passes every test I could run without a car, on iDrive 8 and iDrive 7. It has not been in a real car yet.
 
 ## 1. What's done and what isn't
 
 **iDrive 8: done**
-- Overview, Power, and all four themes: Fiona, M Blue, Stealth and Night
+- Overview, Power, Data, and all five themes: Fiona, Kyalami, M Blue, Stealth and Night
 - Full screen, Settings and the Check page
 - The extra touches: headlights lighting up, the needle sweep, peak markers and the purple glow at high horsepower
 
 **iDrive 7: done**
-- The same two pages, themes, Settings and Check page, laid out for the smaller screen
+- The same three pages, themes, Settings and Check page, laid out for the smaller screen
 - Full screen is left out there, as you asked
 
 **Tests**
-- iDrive 8: 211 checks passed. iDrive 7: 200 passed. Both were run on the old software version BMW's screen uses (Node 8) and on a current one.
+- iDrive 8: 318 checks passed. iDrive 7: 307 passed. Both were run on the old software version BMW's screen uses (Node 8) and on a current one.
 - A 31-minute endurance run passed on each screen, with no slowdown and never more than one request to the car at a time.
 - The Store's own tools built M Power and installed it on their fake iDrive 7 and fake iDrive 8.
-- 38 iDrive 8 pictures are identical to the version marked `id8-ready`, so the iDrive 7 work changed nothing there. One Settings picture first came out different. The cause was how I had taken the reference picture (the list was scrolled differently), so I made the references again from `id8-ready` itself and all 38 matched.
+- Version 1.0.0 only: 38 iDrive 8 pictures were identical to the version marked `id8-ready`, so the iDrive 7 work changed nothing there. One Settings picture first came out different. The cause was how I had taken the reference picture (the list was scrolled differently), so I made the references again from `id8-ready` itself and all 38 matched.
 
 **Not done:** nothing you asked for is missing. Section 5 lists what only your car can prove.
 
 ## 2. Screenshots
 
-iDrive 8, Full screen off (top to bottom: Fiona, M Blue, Stealth, Night):
+iDrive 8, Full screen off (top to bottom: Fiona, Kyalami, M Blue, Stealth, Night):
 
 ![iDrive 8](docs/screens/idrive8.jpg)
 
@@ -42,7 +53,7 @@ The black strips are where BMW draws its own bars, back arrow and clock.
 1. Download **m-power-preview.html** from the chat. It is also in the zip.
 2. Double-click it. It opens in your browser and needs no internet.
 3. Switch between **iDrive 8** and **iDrive 7** at the top right.
-4. Click the screen as if you were touching it. Themes, Full screen, Transmission and Demo are in Settings on that screen.
+4. Click the screen as if you were touching it. Themes, Units, Full screen, Transmission and Demo are in Settings on that screen.
 5. **Pause** and the slider move through the 44-second drive. **Car stops answering** shows the "--" state. The **Controller** buttons work like the iDrive knob.
 
 It is the real app running with a made-up car, so none of its numbers are from your M3.
@@ -62,13 +73,12 @@ It is the real app running with a made-up car, so none of its numbers are from y
 - If a signal that worked before sends something unknown, the gear shows "--" instead of a guess.
 
 **Peak markers**
-- They only record while the Power page is open, because that is the only time those readings are asked for. A new drive resets them, and holding a gauge resets that one.
+- They only record while the Power or Data page is open, because that is the only time those readings are asked for. A new drive resets them, and holding a gauge resets that one.
 
 **Look**
-- The car sits slightly left of center on iDrive 8, as on the page you showed me.
-- Night turns the car picture red too, so nothing bright is left on the screen.
+- The car sits exactly in the middle on iDrive 8.
 - On iDrive 7 the car is on the left and all readings are on the right.
-- Swiping past Power opens Settings.
+- Swiping past Data opens Settings.
 
 **Car and Store**
 - Car detection covers BMWs sold in the US from 2019 on. A code that fits more than one model shows "BMW", and you can pick the car in Settings.

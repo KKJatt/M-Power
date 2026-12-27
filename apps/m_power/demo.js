@@ -46,9 +46,15 @@ class DemoDrive {
         const torque = Math.min(tqTop * load * shape, hpTop * 5252 / rpm);
         const boost = load > 0.15 ? Math.min(24, 23.5 * load * Math.min(1, Math.max(0, r - 1.4) / 1.6)) + 0.4 * Math.sin(t / 90) : -9.5 + 2.5 * (rpm > 1200 ? -0.6 : 0.4);
         const trip = (t - this.t0) / 1000;
+        // braking and pulling, and a bend now and then
+        const g = load > 0.15 ? 0.85 * load * shape * (1 - 0.13 * Number(gear)) : s > idle + pull && s < idle + pull + brake ? -0.75 : 0;
+        const warm = Math.min(1, trip / 300);
         return {
             speed: mph, oil: 212 + 6 * Math.sin(trip / 30), fuel: Math.max(2, (dials && dials.tank || 14) * 0.68 - trip * 0.0004), range: Math.max(20, 231 - trip * 0.012), odo: 15447 + trip * 0.012,
             torque, rpm, hp: torque * rpm / 5252, boost, gear, gearFrom: 'demo',
+            coolant: 201 + 3 * Math.sin(trip / 41), intake: 88 + 14 * load, outside: 72, air: 14.4, load: load > 0 ? 25 + 70 * load : 18, volts: 14.1 + 0.1 * Math.sin(trip / 9),
+            gLong: g, gLat: mph > 20 ? 0.35 * Math.sin(trip * 0.9) : 0, avg: 19.4, time: 24 + Math.floor(trip / 60),
+            tires: [{ p: 36, t: 95 + 6 * warm }, { p: 36, t: 96 + 6 * warm }, { p: 38, t: 102 + 9 * warm }, { p: 38, t: 103 + 9 * warm }],
         };
     }
 }

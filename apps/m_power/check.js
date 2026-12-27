@@ -6,6 +6,8 @@
  */
 const { withAlpha } = require('./kit/canvas');
 const { pill, TOP } = require('./kit/sheet');
+const { units } = require('./units');
+const { MORE } = require('./boost');
 
 const W = 1600, LEFT = 40, RIGHT = 1560;
 const PARTS = ['Signals', 'Boost test', 'Gear test'];
@@ -30,9 +32,12 @@ function tile(r, t, x, y, w, h, label, value, o) {
     r.text(value, x + 18, y + h - 20, size, value === '--' ? t.dim : t.text, BOLD);
 }
 
+const hex = (b) => b.map((x) => ('0' + x.toString(16).toUpperCase()).slice(-2)).join(' ');
+
 /** feed: feed.js; info: { version, id8() } */
 function checkSheet(feed, info) {
     let part = 0, y0 = 0, most = 0, focus = 0, hand = false;
+    const U = () => units(feed.settings.get('units') === 'metric'), psi = (v) => (v === null ? '--' : U().text('psi', v) + ' ' + U().name('psi'));
     const choose = (i) => { part = i; y0 = 0; };
 
     const drawSignals = (r, t, top, bottom) => {
@@ -41,9 +46,10 @@ function checkSheet(feed, info) {
         const b = feed.boost, now = Date.now(), live = b.value(now);
         const rows = feed.signals().map((s) => [s.name, s.answers, s.raw, s.value, age(s.age), s.rate.toFixed(1)]);
         const n = feed.now();
-        rows.splice(3, 0, ['Horsepower (EST.)', n.hp === null ? '--' : 'yes', 'torque x rpm', n.hp === null ? '--' : Math.round(n.hp) + ' hp', '', '']);
-        rows.push(['Boost, engine computer', b.pid === null ? (b.on ? b.status() : 'off') : 'yes', b.raw ? b.raw.map((x) => ('0' + x.toString(16).toUpperCase()).slice(-2)).join(' ') : '--', live === null ? '--' : live.toFixed(1) + ' psi', age(b.t ? now - b.t : null), b.rate(now).toFixed(1)]);
-        rows.push(['Outside air pressure', b.air === null ? '--' : 'yes', b.air === null ? '--' : String(b.air) + ' kPa', b.air === null ? '--' : (b.air * 0.1450377).toFixed(1) + ' psi', age(b.airT ? now - b.airT : null), '']);
+        rows.splice(3, 0, ['Horsepower (EST.)', n.hp === null ? '--' : 'yes', 'torque x rpm', n.hp === null ? '--' : U().text('hp', n.hp) + ' ' + U().name('hp'), '', '']);
+        rows.push(['Boost, engine computer', b.pid === null ? (b.on ? b.status() : 'off') : 'yes', b.raw ? hex(b.raw) : '--', psi(live), age(b.t ? now - b.t : null), b.rate(now).toFixed(1)]);
+        rows.push(['Outside air pressure', b.air === null ? '--' : 'yes', b.air === null ? '--' : String(b.air) + ' kPa', b.air === null ? '--' : psi(b.air * 0.1450377), age(b.airT ? now - b.airT : null), '']);
+        Object.keys(MORE).forEach((k) => { const x = b.got[k], v = b.extra(k, now), u = { load: '%', intake: '\u00b0F', volts: 'V' }[k]; rows.push([MORE[k].name, x ? 'yes' : b.no[k] >= 3 ? 'refused' : b.on ? 'looking' : 'off', x ? hex(x.raw) : '--', v === null ? '--' : (k === 'intake' ? U().text(u, v) : v.toFixed(k === 'volts' ? 1 : 0)) + ' ' + U().name(u), age(x ? now - x.t : null), '']); });
         feed.gears().list.forEach((g) => rows.push(['Gear: ' + g.name, g.answers, g.raw, g.means + (g.used ? '  (used)' : ''), age(g.age), g.rate.toFixed(1)]));
         const H = 40, y1 = top + 36;
         most = Math.max(0, rows.length - Math.floor((bottom - y1) / H)) * H;
@@ -68,8 +74,8 @@ function checkSheet(feed, info) {
         const b = feed.boost, now = Date.now(), v = b.value(now), sport = feed.signals().find((s) => s.key === 'sport');
         const g = 16, w = (RIGHT - LEFT - g * 2) / 3, h = Math.min(150, (bottom - top - g * 2) / 3.1), h2 = Math.min(110, (bottom - top - h - g * 2) / 2);
         const avg = b.average();
-        tile(r, t, LEFT, top, w, h, 'Boost from the engine computer', v === null ? '--' : v.toFixed(1) + ' psi', { size: 62 });
-        tile(r, t, LEFT + w + g, top, w, h, 'Car\'s sport display, as psi (not confirmed)', sport.value.replace('?', ''), { size: 62 });
+        tile(r, t, LEFT, top, w, h, 'Boost from the engine computer', psi(v), { size: 62 });
+        tile(r, t, LEFT + w + g, top, w, h, 'Car\'s sport display (not confirmed)', sport.value, { size: 62 });
         tile(r, t, LEFT + (w + g) * 2, top, w, h, 'Sport display, raw number', sport.raw, { size: 62 });
         const small = [['In use', b.pid === null ? b.status() : PID(b.pid)], ['Readings a second', b.rate(now).toFixed(1)], ['Average answer time', avg === null ? '--' : Math.round(avg) + ' ms'],
             ['Slowest answer', b.slow ? Math.round(b.slow) + ' ms' : '--'], ['Missed answers', b.missed + ' of ' + b.sent], ['Refused', String(b.errors)],

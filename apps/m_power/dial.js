@@ -14,7 +14,7 @@ const angle = (v, max) => A0 + (A1 - A0) * Math.max(0, Math.min(1, v / max));
 
 /** The steps of a scale: { major, minor } so that it reads easily. */
 function steps(max, small) {
-    if (small) return { major: 10, minor: 2.5 };
+    if (small) return max <= 5 ? { major: 0.5, minor: 0.1 } : { major: 10, minor: 2.5 };       // bar, psi
     const major = max <= 1000 ? 100 : 200;
     return { major, minor: major / 5 };
 }
@@ -31,8 +31,8 @@ function face(p, t, o) {
         const q = at(big ? 78 : 83, a), e = at(88, a);
         p.line(q[0], q[1], e[0], e[1], big ? (o.small ? 1.9 : 1.25) : (o.small ? 1.1 : 0.6), big ? t.tick : withAlpha(t.tick, 0.5));
         if (big) {
-            const c = at(o.small ? 61 : 67, a), size = o.small ? 17 : 10.5;
-            p.text(String(Math.round(v)), c[0], c[1] + size * 0.36, size, t.num, { font: 'num', align: 'center' });
+            const c = at(o.small ? 61 : 67, a), size = o.small ? (s.major < 1 ? 15 : 17) : 10.5;
+            p.text(s.major < 1 && v % 1 ? v.toFixed(1) : String(Math.round(v)), c[0], c[1] + size * 0.36, size, t.num, { font: 'num', align: 'center' });
         }
     }
 }

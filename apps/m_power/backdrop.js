@@ -6,7 +6,7 @@ function backdrop(p, t, L) {
     p.grad(0, 0, L.w, L.h, [[0, t.bg0], [1, t.bg1]]);
 }
 
-/** A side panel: a slanted sheet with a fine edge, and in Fiona a seam along it. pts: 4 corners; edge: the two along the seam. */
+/** A side panel: a slanted sheet with a fine edge, and in Fiona and Kyalami a seam along it. pts: 4 corners; edge: the two along the seam. */
 function panel(p, t, pts, edge, inset) {
     p.quad(pts, t.panel);
     p.line(edge[0][0], edge[0][1], edge[1][0], edge[1][1], 2, t.edge);

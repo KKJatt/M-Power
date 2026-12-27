@@ -9,13 +9,24 @@ What was unclear, and the safe simple choice made.
 - The dials end at about 1.25 x the car's stock figure, rounded up to the next 100. G80 M3 manual: 600 hp and 600 lb-ft, which leaves room for a tune. Unknown car: 800 and 800. Boost: 30 psi.
 - "Car's sport display" boost is read as 0.1 psi a step, as one car set to psi sent it. It is marked not confirmed.
 
+**Units**
+- Settings, Units: US (default) or metric, on every page. Metric: km/h, km, C, L, L/100 km, Nm, bar, and horsepower as PS, as BMW gives it in Europe. The metric dials have ends of their own, so the numbers on them are round.
+- What the car itself is set to does not matter: its tire pressures, tire temperatures and average are read with the unit it reports. Without a reported unit the tire temperature shows "--".
+
+**Data page**
+- Engine speed, horsepower, torque and boost have a bar; engine load is a number only. The engine speed's bar ends at 8000, the others end where the Power page's dials do. The marks are the same peaks as on the Power page.
+- The g circle: up is pulling away, down is braking, left and right are the bends. Its rings are 0.5 and 1 g. The four numbers around it are the highest each way; holding the circle starts them over, and so does a new drive.
+- The g sensors are only zeroed after the car has stood still for 2 seconds with the app open on that page. Until then g shows "--", because an unzeroed sensor would show a wrong number.
+- Engine load, intake air and battery voltage are asked from the engine computer only while the Data or Check page is open, one at a time, between the boost readings. The Power page asks for nothing but its own pressure.
+- Not confirmed on a real M3: g forces, tires, average, driving time, outside temperature.
+
 **Gear**
 - Reverse on a manual comes from DataPowerTrain2 before anything else, because the first manual source shows the same number for neutral and maybe for reverse.
 - A source that has worked before and now sends an unknown number shows "--". The next source is only asked while a source has never given a gear.
 - DisplayDataServer2 is only on the Check page.
 
 **Peak markers**
-- They keep real readings only. Torque, horsepower and boost are read only while the Power page is open, so a peak reached on another page is not seen.
+- They keep real readings only. Torque, horsepower and boost are read only while the Power or Data page is open, so a peak reached on another page is not seen.
 - A new drive (the car was parked and switched off, then drives again) starts them over. The demo has its own.
 
 **Car**
@@ -24,11 +35,12 @@ What was unclear, and the safe simple choice made.
 
 **Look**
 - The fuel bar is right under the fuel number, so it cannot be taken for the gear's.
-- The car is as large and in the same place as on Bishal's page, which is a little left of the middle.
+- The car stands exactly in the middle on iDrive 8, in line with the bar below.
 - The odometer is under the car, small, and there is no page name beside "M POWER".
-- Night turns the car picture red too, so nothing bright is left on the screen.
+- No theme tints the whole screen. Fiona is neutral charcoal with red only in the arcs, needles and stitches. Night is black and dim, and the car picture is only darkened.
+- Kyalami is BMW's name for the orange seats (Kyalami Orange). That theme also shows the car's seats in orange.
 - Full screen makes everything on the page larger by the same amount. Nothing is stretched.
-- Past the Power page a swipe opens Settings, as the bar's order suggests.
+- Past the Data page a swipe opens Settings, as the bar's order suggests.
 
 **Settings**
 - JattTube's history of settings and its log page (a QR code, only shown when opened) are kept. Its "Stop all apps" row is left out, as M Power has no service, but M Power still obeys when another app of the kit uses it.
