@@ -19,5 +19,9 @@ https://turnermotorsport.com/t-BMW-Chassis-Codes
 - PID 70: byte 0 says what is there (bit 1: measured A in bytes 3-4, bit 4: measured B in bytes 7-8), 1/32 kPa a step
 - PID 87: byte 0 (bit 0: A in bytes 1-2, bit 1: B in bytes 3-4), 1/32 kPa a step
 - PID 0B: one byte, kPa, 255 is its limit. PID 33: outside air, one byte, kPa
+- PID 04: engine load, one byte, 100/255 % a step. PID 0F: intake air, one byte, C less 40. PID 42: voltage, two bytes, 0.001 V a step
+
+**Kyalami Orange** (the seats' name): https://www.edmunds.com/bmw/m3/2024/features-specs and
+https://www.bmw-m.com/en/topics/magazine-article-pool/bmw-m3-m4-seats.html
 
 **Signals**: read with the kit's `car.js` and `signals.js`. BMW doesn't publish their names and scales.

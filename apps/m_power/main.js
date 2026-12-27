@@ -13,8 +13,12 @@ const { checkSheet, checking } = require('./check');
 const over = require('./overview');
 const over7 = require('./overview7');
 const pow = require('./power');
+const dat = require('./data');
+const { units } = require('./units');
 
-const TABS = ['Overview', 'Power'], OVERVIEW = 0, POWER = 1;
+const TABS = ['Overview', 'Power', 'Data'], OVERVIEW = 0, POWER = 1, DATA = 2;
+const MODE = ['overview', 'power', 'data'];
+const DATA_MS = 33;                 // the Data page is drawn at most this often: its bars move smoothly, and it stays light on the car
 const BARS_MS = 5000;               // full screen: how long the car's bars stay after a tap
 const INTRO_MS = 950, LIGHTS_MS = 480, SWEEP_MS = 1500;
 const GLIDE_MS = 32;                // a needle's time constant: 95 % of the way in about 0.1 s
@@ -25,7 +29,7 @@ mgu.run({
         const feed = new Feed(ctx, () => { const sdk = require('oap-sdk'), f = sdk.getVin; return typeof f === 'function' ? f() : f && typeof f.getVin === 'function' ? f.getVin() : Promise.reject(new Error('no getVin')); });
         const pics = new Pictures(setImage, log);
         let page = OVERVIEW, visible = ui.isVisible('MAIN'), barsT = 0, introT = 0, introDone = false, sweepT = 0, swept = false;
-        let last = '', needles = { hp: null, torque: null, boost: null }, glideT = 0, L = null, pen = null, idle = 0;
+        let last = '', needles = { hp: null, torque: null, boost: null }, hands = {}, glideT = 0, L = null, pen = null, idle = 0;
         const animated = () => !!settings.get('animations');
 
         /* ---------------- which iDrive, and where a page may draw ---------------- */
@@ -55,11 +59,11 @@ mgu.run({
 
         /* ---------------- pages ---------------- */
         const go = (i) => {
-            i = Math.max(OVERVIEW, Math.min(POWER, i));
+            i = Math.max(OVERVIEW, Math.min(DATA, i));
             if (i === page) return;
             page = i; last = '';
             if (i === POWER && !swept) { swept = true; if (animated()) sweepT = Date.now(); }
-            needles = { hp: null, torque: null, boost: null };
+            needles = { hp: null, torque: null, boost: null }; hands = {};
             asks();
             loop.kick();
         };
@@ -67,13 +71,13 @@ mgu.run({
         display.onSwipe = (dir) => {
             if (display.sheet) return;
             if (settings.get('fullscreen') && Date.now() - barsT < BARS_MS) barsT = Date.now();
-            // past Power comes Settings, as in the bar
-            if (dir > 0 && page === POWER) { if (display.hasSettings()) display._click('BTN_SETTINGS'); return; }
+            // past Data comes Settings, as in the bar
+            if (dir > 0 && page === DATA) { if (display.hasSettings()) display._click('BTN_SETTINGS'); return; }
             go(page + dir);
         };
         display.onHold = (x, y) => {
-            if (page !== POWER || !L || !pen) return false;
-            const q = pen.from(x, y), k = pow.gaugeAt(L, q.x, q.y);
+            if (page === OVERVIEW || !L || !pen) return false;
+            const q = pen.from(x, y), k = (page === POWER ? pow : dat).gaugeAt(L, q.x, q.y);
             if (!k) return false;
             feed.resetPeak(k); last = ''; loop.kick();
             return true;
@@ -83,17 +87,17 @@ mgu.run({
         /* ---------------- what is asked of the car: only for the page shown ---------------- */
         const asks = () => {
             const open = !!display.sheet;
-            feed.mode(!visible ? 'off' : checking() ? 'check' : open ? 'off' : page === POWER ? 'power' : 'overview');
+            feed.mode(!visible ? 'off' : checking() ? 'check' : open ? 'off' : MODE[page]);
         };
         ui.onVisible((name, on) => {
             if (name !== 'MAIN') return;
             visible = on; last = '';
-            if (!on) { needles = { hp: null, torque: null, boost: null }; introT = 0; }
+            if (!on) { needles = { hp: null, torque: null, boost: null }; hands = {}; introT = 0; }
             asks();
         });
         const every = setInterval(asks, 250);
         if (every.unref) every.unref();
-        settings.onChange(() => { last = ''; loop.kick(); });
+        settings.onChange((k) => { last = ''; if (k === 'units') needles = { hp: null, torque: null, boost: null }; hands = {}; loop.kick(); });
         ctx.onLayout(() => { last = ''; });
 
         /* ---------------- a frame ---------------- */
@@ -111,13 +115,20 @@ mgu.run({
                 needles[n] = Math.abs(goal - v) < max * 0.0008 ? goal : v;
             });
         };
+        /** The Data page's bars and dot, the same way. */
+        const follow = (to, now) => {
+            const k = 1 - Math.exp(-Math.max(0, Math.min(200, now - glideT)) / GLIDE_MS), o = {};
+            glideT = now;
+            Object.keys(to).forEach((n) => { const was = hands[n], g = to[n]; o[n] = g === null ? null : was === null || was === undefined ? g : Math.abs(g - was) < 0.002 ? g : was + (g - was) * k; });
+            return o;
+        };
         const ease = (x) => (x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x));
 
         const loop = ctx.loop('MAIN', 5, async () => {
             const now = Date.now();
             display.fullscreen(wantFull(), true);
             if (display.sheet && display.active('MAIN')) return undefined;
-            const t = ctx.theme(), d = feed.now(), gpu = display.active('MAIN');
+            const t = ctx.theme(), U = units(settings.get('units') === 'metric'), d = U.all(feed.now()), peaks = U.peaks(feed.peaks()), gpu = display.active('MAIN');
             // the headlights, then the page: once, on the first open
             let veil = 0, lights = 0;
             if (!introDone) {
@@ -129,6 +140,7 @@ mgu.run({
                     else { veil = 1 - ease((e - LIGHTS_MS) / (INTRO_MS - LIGHTS_MS)); lights = ease(e / (LIGHTS_MS * 0.8)); }
                 }
             }
+            if (page === DATA && last && now - idle < DATA_MS) return undefined;
             let key, high = 0, shown = needles;
             if (page === POWER) {
                 glide(d, now);
@@ -144,10 +156,13 @@ mgu.run({
                     }
                 }
                 if (animated() && needles.hp !== null) high = ease((needles.hp / d.dials.hp - 0.62) / 0.3);
-                const s = pow.texts(d), pk = feed.peaks();
+                const s = pow.texts(d), pk = peaks;
                 key = [s.hp, s.torque, s.boost, s.gear, high.toFixed(3)].concat(NEEDLES.map((n) => (shown[n] === null ? '-' : (shown[n] / d.dials[n]).toFixed(4))), NEEDLES.map((n) => (pk[n] === null ? '-' : (pk[n] / d.dials[n]).toFixed(4)))).join();
+            } else if (page === DATA) {
+                hands = follow(dat.goals(d), now);
+                key = JSON.stringify([dat.texts(d), Object.keys(hands).map((n) => (hands[n] === null ? '-' : hands[n].toFixed(3))), NEEDLES.map((n) => (peaks[n] === null ? '-' : (peaks[n] / d.dials[n]).toFixed(3)))]);
             } else key = JSON.stringify(over.texts(d));
-            const all = [page, t.name, key, d.demo, d.dials.hp, d.dials.torque, d.dials.tank, veil.toFixed(3), lights.toFixed(3), gpu, display.place && display.place.h, display.whole].join('|');
+            const all = [page, t.name, key, d.demo, d.dials.hp, d.dials.torque, d.dials.tank, U.metric, veil.toFixed(3), lights.toFixed(3), gpu, display.place && display.place.h, display.whole].join('|');
             // nothing new: nothing is drawn (a frame now and then without the renderer, whose picture the HMI may drop)
             if (all === last && (gpu || now - idle < 4000)) return undefined;
             last = all; idle = now;
@@ -155,7 +170,8 @@ mgu.run({
             const cv = ctx.canvas(1600, 520);
             place(cv);
             pics.load(L.id8, L.h > 800); pics.tint(t); pics.lights(t);
-            if (page === POWER) pow.power(pen, t, d, L, shown, high, feed.peaks());
+            if (page === POWER) pow.power(pen, t, d, L, shown, high, peaks);
+            else if (page === DATA) dat.data(pen, t, d, L, hands, peaks);
             else {
                 (L.id8 ? over.wide : over7.compact)(pen, t, d, L, pics, { lights: 0 });
                 if (veil > 0) {

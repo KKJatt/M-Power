@@ -6,7 +6,9 @@ iDrive 7 is supported too.
 
 - **Overview**: the car, its speed, oil temperature, fuel, gear, range and miles.
 - **Power**: two large dials for horsepower (an estimate, marked EST.) and torque, a boost gauge, and the gear.
-- **Settings**: four themes, full screen (iDrive 8), the car and transmission, where boost comes from, a demo drive, and a
+- **Data**: everything the car tells on one page: the engine as bars, temperatures, driving, fuel and battery, and the four
+  tires with a g-force circle between them.
+- **Settings**: five themes, US or metric units, full screen (iDrive 8), the car and transmission, where boost comes from, a demo drive, and a
   **Check page** that shows every raw value the car sends.
 
 It only reads. It never writes, codes or clears anything in the car, needs no internet and has no background service.

@@ -14,14 +14,14 @@ const minutes = Number(process.argv[2]) || 31;
     const drive = new DemoDrive(), t0 = Date.now(), marks = [];
     let frames = 0, spent = 0, worst = 0, step = 0;
     const own = a.hu.loopFn; a.hu.loopFn = async () => { const t = process.hrtime(); const r = await own(); const d = process.hrtime(t), ms = d[0] * 1e3 + d[1] / 1e6; frames++; spent += ms; worst = Math.max(worst, ms); return r; };
-    const themes = ['fiona', 'm_blue', 'stealth', 'night'];
+    const themes = ['fiona', 'kyalami', 'm_blue', 'stealth', 'night'];
     while (Date.now() - t0 < minutes * 60000) {
         const d = drive.at(Date.now(), { hp: 600, torque: 600 }, 'M');
-        a.car.set({ mph: d.speed, rpm: d.hp > 0 && d.torque > 0 ? d.hp * 5252 / d.torque : 800, nm: d.torque / 0.737562, psi: d.boost, gear: d.gear, litres: 40 - Math.floor((Date.now() - t0) / 120000) });
+        a.car.set({ mph: d.speed, rpm: d.rpm, gLong: d.gLong, gLat: d.gLat, coolF: d.coolant, nm: d.torque / 0.737562, psi: d.boost, gear: d.gear, litres: 40 - Math.floor((Date.now() - t0) / 120000) });
         await wait(100); step++;
-        if (step % 300 === 0) a.hu.display.onTab(step % 600 ? 1 : 0);
+        if (step % 300 === 0) a.hu.display.onTab((step / 300) % 3);
         if (step % 900 === 450) { a.settings(); await wait(1500); await a.pick('Check page'); await wait(3000); a.hu.display.closeSheet(); }
-        if (step % 1200 === 0) a.hu.settings.set('theme', themes[(step / 1200) % 4]);
+        if (step % 1200 === 0) a.hu.settings.set('theme', themes[(step / 1200) % 5]);
         if (step % 1500 === 0) { a.visible(false); await wait(2000); a.visible(true); }
         if (step % 600 === 0) {
             if (global.gc) { global.gc(); global.gc(); }

@@ -14,6 +14,7 @@ const I = {
     V2: 'de.bmw.infotainment.vehicle.Vehicle2', CDS: 'de.bmw.infotainment.vehicle.CDS', FES: 'de.bmw.infotainment.drivingexcitement.FES',
     KOMBI: 'de.bmw.infotainment.KombiIF', INFO: 'de.bmw.infrastructure.VehicleInformation', PT: 'de.bmw.powertrain.Powertrain',
     DDS: 'de.bmw.infotainment.displaydataserver.DisplayDataServer', DDS2: 'de.bmw.infotainment.displaydata.DisplayDataServer2',
+    CDS2: 'de.bmw.infotainment.vehicle.CDS2', ENV: 'de.bmw.infrastructure.EnvironmentalInformation', TPMS: 'de.bmw.infotainment.vehicle.TPMS', VEH: 'de.bmw.infotainment.vehicle.Vehicle',
     COND: 'de.bmw.infrastructure.VehicleCondition',
 };
 
@@ -22,8 +23,8 @@ class FakeCar {
         this.o = Object.assign({ manual: true }, o);
         this.v = {}; this.subs = {}; this.missing = []; this.silent = []; this.off = false;
         this.asks = {}; this.requests = []; this.open = 0; this.most = 0;
-        this.ecu = { delay: 25, mode: 'ok', pids: [0x70, 0x87, 0x0B, 0x33], air: 99, kpa: 101 };
-        this.set({ mph: 0, rpm: 800, nm: 20, oilF: 200, litres: 40, km: 380, odoKm: 24859, gear: 'N' });
+        this.ecu = { delay: 25, mode: 'ok', pids: [0x70, 0x87, 0x0B, 0x33, 0x04, 0x0F, 0x42], air: 99, kpa: 101 };
+        this.set({ mph: 0, rpm: 800, nm: 20, oilF: 200, litres: 40, km: 380, odoKm: 24859, gear: 'N', coolF: 201, outF: 72, gLong: 0, gLat: 0, avg: 19.4, time: 24, tires: [36, 36, 38, 38], tireF: [95, 96, 102, 103] });
         this.raw(I.COND, 'VehicleCondition', { statusConditionVehicle: 10 });
     }
     raw(i, f, value) {
@@ -37,8 +38,18 @@ class FakeCar {
         put(['mph'], I.V2, 'statusCarSpeed2', { speedVehicleCentreOfGravity: Math.round(s.mph / 0.621371 * 64) });
         put(['rpm'], I.CDS, 'statusEngineSpeed2', { actualValueRPMEngineCrankshaft: Math.round(s.rpm * 4) });
         put(['nm'], I.FES, 'statusActualValueTorque2', { actualValueTorqueCrankshaft: Math.round((s.nm + 1023.5) * 2) });
-        put(['oilF'], I.CDS, 'statusEngineTemperature', { temperatureEngineDrive: 138, temperatureEngineOilDrive: Math.round((s.oilF - 32) / 1.8 + 48) });
+        put(['oilF', 'coolF'], I.CDS, 'statusEngineTemperature', { temperatureEngineDrive: Math.round((s.coolF - 32) / 1.8 + 48), temperatureEngineOilDrive: Math.round((s.oilF - 32) / 1.8 + 48) });
         put(['litres', 'km', 'odoKm'], I.KOMBI, 'statusRangeTankStatus', { fluidLevelFuelTank: s.litres, range: s.km, mileageKilometre: s.odoKm });
+        // a US car: psi, F and mpg
+        if (!this.v[I.VEH]) this.raw(I.VEH, 'statusNewCurrentUnitsStatusExt', { unitOfMeasurementAirPressure: this.o.bar ? 'BAR' : 'PSI', unitOfMeasurementTemperature: this.o.bar ? 'C' : 'F' });
+        put(['outF'], I.ENV, 'ExteriorTemperature', { temperatureExterior: Math.round(((s.outF - 32) / 1.8 + 40) * 2) });
+        put(['gLong'], I.CDS2, 'statusLongitudinalAccelerationMassCenter', { longitudinalAccelerationCentreOfGravity: Math.round((s.gLong * 9.80665 + (this.o.tilt || 0) + 65) / 0.002) });
+        put(['gLat'], I.CDS2, 'statusLateralAccelerationMassCenter', { lateralAccelerationCentreOfGravity: Math.round((s.gLat * 9.80665 + 65) / 0.002) });
+        put(['avg'], I.KOMBI, 'statusBordcomputerAverage', this.o.bar ? { consumptionAverage1BC1: Math.round(2352.146 / s.avg), statusUnitOfMeasurementConsumptionBC: 'VERBRAUCH_IN_L_S_100KM' } : { consumptionAverage1BC1: Math.round(s.avg * 10), statusUnitOfMeasurementConsumptionBC: 'VERBRAUCH_IN_MPG_US' });
+        put(['time'], I.KOMBI, 'statusBordcomputerTravelData', { rideDurationHours: Math.floor(s.time / 60), rideDurationMinutes: s.time % 60 });
+        const four = (pre, f) => { const o = {}; ['FL', 'FR', 'RL', 'RR'].forEach((c, i) => { o[pre + c + 'H'] = f(i); }); return o; };
+        put(['tires'], I.TPMS, 'statusTyrePressure', four('actualValuePressureTyre', (i) => (s.tires[i] === null ? 65535 : Math.round(s.tires[i] * 10 / (this.o.bar ? 14.50377 : 1)))));
+        put(['tireF'], I.TPMS, 'statusTyreTemperature', four('actualValueTemperatureTyre', (i) => Math.round((this.o.bar ? (s.tireF[i] - 32) / 1.8 : s.tireF[i]) + 40)));
         if (x.psi !== undefined) { this.ecu.kpa = this.ecu.air + x.psi / 0.1450377; this.raw(I.FES, 'statusSwitchDriveDynamicSport2', { displayBoostPressure: Math.max(0, Math.round(x.psi * 10)) }); }
         if (x.gear !== undefined) this._gear(String(x.gear));
     }
@@ -101,6 +112,9 @@ class FakeCar {
             else if (pid === 0x87) uds = [0x41, pid, 0x01].concat(word(e.kpa), [0, 0]);
             else if (pid === 0x0B) uds = [0x41, pid, Math.min(255, Math.round(e.kpa))];
             else if (pid === 0x33) uds = [0x41, pid, Math.round(e.air)];
+            else if (pid === 0x04) uds = [0x41, pid, e.load === undefined ? 77 : Math.round(e.load * 2.55)];
+            else if (pid === 0x0F) uds = [0x41, pid, 71];
+            else if (pid === 0x42) uds = [0x41, pid, 0x37, 0x14];
         }
         const ms = typeof e.delay === 'function' ? e.delay() : e.delay;
         if (uds) setTimeout(() => done(uds), ms); else setTimeout(() => done(null), 900);

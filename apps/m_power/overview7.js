@@ -31,13 +31,13 @@ function compact(p, t, d, L, pics, fx) {
     const w = r.text(s.name, A, 144, 58, t.text, { font: 'bold', spacing: 1 });
     if (s.box) r.text(s.box, A + w + 26, 144, 30, t.dim, { font: 'bold', spacing: 2 });
 
-    reading(r, t, A, 210, 'VEHICLE SPEED', s.speed, 'mph', 112, 98);
-    reading(r, t, A, 400, 'ENGINE OIL', s.oil, '\u00b0F', 66, 62);
-    reading(r, t, A, 526, 'ODOMETER', s.odo, 'mi', 66, 62);
-    reading(r, t, B, 210, 'FUEL REMAINING', s.fuel, 'gal', 66, 62);
+    reading(r, t, A, 210, 'VEHICLE SPEED', s.speed, s.u.speed, 112, 98);
+    reading(r, t, A, 400, 'ENGINE OIL', s.oil, s.u.oil, 66, 62);
+    reading(r, t, A, 526, 'ODOMETER', s.odo, s.u.way, 66, 62);
+    reading(r, t, B, 210, 'FUEL REMAINING', s.fuel, s.u.fuel, 66, 62);
     fuelBar(r, t, B, 292, 440, 26, s);
     reading(r, t, B, 400, 'GEAR', s.gear, '', 66, 62);
-    reading(r, t, B, 526, 'ESTIMATED RANGE', s.range, 'mi', 66, 62);
+    reading(r, t, B, 526, 'ESTIMATED RANGE', s.range, s.u.way, 66, 62);
 }
 
 /** The headlights alone, where they are on the page: while the rest is still dark. */

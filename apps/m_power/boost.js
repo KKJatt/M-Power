@@ -18,6 +18,14 @@ const ENGINE = 0x12;
 const PIDS = [0x70, 0x87, 0x0B], AIR = 0x33;
 const AIR_MS = 30000, TIMEOUT_MS = 1000, WAIT_MAX = 5000, FRESH_MS = 1500;
 
+// more the Data page shows, between two readings of the pressure: the same standard requests (SAE J1979)
+const MORE = {
+    load: { pid: 0x04, name: 'Engine load', k: (d) => d[0] * 100 / 255, n: 1 },                 // %
+    intake: { pid: 0x0F, name: 'Intake air', k: (d) => (d[0] - 40) * 1.8 + 32, n: 1 },          // F
+    volts: { pid: 0x42, name: 'Battery voltage', k: (d) => (d[0] * 256 + d[1]) / 1000, n: 2 },
+};
+const MORE_KEYS = Object.keys(MORE), MORE_OLD = 8000;
+
 const ok = (kpa) => (kpa > 10 && kpa < 600 ? kpa : null);
 /** The measured pressure (kPa, absolute) in an answer 41 <pid> ..., or null. */
 function pressureOf(pid, uds) {
@@ -47,6 +55,7 @@ class Boost {
         this.wait = 0;                  // pause before the next request (0: at once)
         this.reset();
         this.said = {};
+        this.got = {}; this.no = {}; this.turn = 0; this.wantMore = false; this.wantBoost = true;
     }
     /** The test's figures from here on. */
     reset() { this.sent = 0; this.missed = 0; this.errors = 0; this.slow = 0; this.took = []; this.at = []; this.last = null; }
@@ -59,6 +68,12 @@ class Boost {
     }
     stop() { this.on = false; if (this.link.cancel) this.link.cancel(); if (this.wakeUp) this.wakeUp(); }
 
+    /** on: also ask for MORE, one of them after each pressure; boost: ask for the pressure at all (not with the sport display as source) */
+    more(on, boost) { this.wantMore = !!on; this.wantBoost = !!boost; }
+    /** One of MORE while it is current, else null */
+    extra(k, now) { const x = this.got[k]; return x && now - x.t <= MORE_OLD ? x.v : null; }
+    /** The outside air's pressure in psi while it is current, else null */
+    outside(now) { return this.air !== null && now - this.airT <= 3 * AIR_MS ? this.air * PSI : null; }
     /** psi while it is current, else null */
     value(now) { return this.psi !== null && (now || Date.now()) - this.t <= FRESH_MS ? this.psi : null; }
     /** Readings a second over the last three seconds. */
@@ -129,6 +144,16 @@ class Boost {
         return !!uds || uds === undefined;
     }
 
+    /** The next of MORE this car has (one refused three times is left out). -> did the engine computer answer */
+    async _askMore() {
+        const list = MORE_KEYS.filter((k) => !(this.no[k] >= 3));
+        if (!list.length) return true;
+        const k = list[this.turn++ % list.length], m = MORE[k], uds = await this._ask(m.pid);
+        if (uds === undefined) return true;
+        if (uds && uds[0] === 0x41 && uds.length >= 2 + m.n) { this.got[k] = { v: m.k(uds.slice(2)), t: Date.now(), raw: uds.slice(2) }; this.no[k] = 0; } else if (uds) this.no[k] = (this.no[k] || 0) + 1;
+        return !!uds;
+    }
+
     async _run() {
         this.running = true;
         let bad = 0;
@@ -142,9 +167,15 @@ class Boost {
                     if (!this.on) break;
                     if (!got) continue;
                 }
+                let got = false;
+                if (this.wantMore) {
+                    got = await this._askMore();
+                    if (!this.on) break;
+                    if (!this.wantBoost) { this._pace(got); this.wait = Math.max(this.wait, 200); continue; }
+                }
                 if (this.pid === null) {
                     await this._find();
-                    if (this.on && this.pid === null) { this._say('none', 'the engine computer gives no measured pressure (tried PIDs 70, 87, 0B)'); this.wait = Math.min(WAIT_MAX, Math.max(1000, this.wait * 2)); }
+                    if (this.on && this.pid === null) { this._say('none', 'the engine computer gives no measured pressure (tried PIDs 70, 87, 0B)'); this.wait = got ? 1000 : Math.min(WAIT_MAX, Math.max(1000, this.wait * 2)); }
                     continue;
                 }
                 const uds = await this._ask(this.pid);
@@ -161,4 +192,4 @@ class Boost {
     }
 }
 
-module.exports = { Boost, pressureOf, PSI, FRESH_MS };
+module.exports = { Boost, pressureOf, PSI, FRESH_MS, MORE };

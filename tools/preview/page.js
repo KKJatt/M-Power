@@ -78,8 +78,8 @@
             drive(t) {
                 const auto = settings.get('gearbox') === 'A', d = drive.at(t, { hp: 600, torque: 600, tank: 15.6 }, auto ? 'A' : 'M');
                 if (car.o.manual === auto) { car.o.manual = !auto; car.v = {}; car.set(car.s); car.raw('de.bmw.infrastructure.VehicleCondition', 'VehicleCondition', { statusConditionVehicle: 10 }); }
-                car.off = dead; car.ecu.mode = dead ? 'none' : 'ok';
-                car.set({ mph: d.speed, rpm: d.rpm, nm: d.torque / 0.737562, oilF: d.oil, litres: Math.round(d.fuel * 3.785411784), km: Math.round(d.range / 0.621371), odoKm: Math.round(d.odo / 0.621371), psi: d.boost, gear: d.gear });
+                car.off = dead; car.ecu.load = d.load; car.ecu.mode = dead ? 'none' : 'ok';
+                car.set({ mph: d.speed, rpm: d.rpm, nm: d.torque / 0.737562, oilF: d.oil, litres: Math.round(d.fuel * 3.785411784), km: Math.round(d.range / 0.621371), odoKm: Math.round(d.odo / 0.621371), psi: d.boost, gear: d.gear, coolF: d.coolant, outF: d.outside, gLong: d.gLong, gLat: d.gLat, avg: d.avg, time: d.time, tires: d.tires.map((x) => x.p), tireF: d.tires.map((x) => x.t) });
             },
             frame() { if (!looping || busy) return; busy = true; Promise.resolve(looping()).catch((e) => log.error(e && e.stack || e)).then(() => { busy = false; }); },
             picture() { const q = display.gpu; return q && q.c && q.visible && q.shown ? { c: q.c, x: q.at.x, y: q.at.y, whole: q.at.h >= H && hmi === 8 } : null; },

@@ -1,25 +1,36 @@
 'use strict';
 /**
- * themes.js - the app's four colour themes (the "theme" setting); an unknown id is Fiona, the default.
+ * themes.js - the app's five colour themes (the "theme" setting); an unknown id is Fiona, the default.
  *
- *   ink       what is written and drawn in the theme's plain light colour (sheets, focus rings): white, but red at night
+ *   ink       what is written and drawn in the theme's plain light colour (sheets, focus rings): white, dimmer at night
  *   bg0, bg1  a page's background, top to bottom        light, lightA   the soft light behind the car, and how strong
- *   panel     a page panel's fill       edge  its edge line        stitch  the seam along the edges (Fiona only)
+ *   panel     a page panel's fill       edge  its edge line        stitch  the seam along the edges (Fiona and Kyalami)
  *   face, rim, ring, tick, num          a dial: its face, outer rim, the empty scale, its ticks, its scale's numbers
  *   needle, arc, glow, glowA            its needle, the filled scale, the glow round it, and how strong
- *   high      what the glow turns to near the top       peak  the peak marker       tint  the car picture dimmed to one colour
+ *   high      what the glow turns to near the top       peak  the peak marker       bright  how much of its light the car picture keeps
+ *   seats               the colour of the car's seats, where it is not Fiona Red
  * The rest are the kit's own (sheet.js, display.js, gauges.js).
  */
 const THEMES = {
-    // matte black and dark graphite, Fiona Red, a little purple as in the headlights
+    // matte black and dark graphite; Fiona Red only in thin lines, the scales and the needles, a little purple as in the headlights
     fiona: {
-        name: 'Fiona', ink: '#ffffff', bg: '#0b0b0d', bg0: '#1b1c20', bg1: '#08080a', light: '#b9bdc9', lightA: 0.34,
-        panel: '#ffffff08', edge: '#ffffff1c', stitch: '#d3222e', rule: '#d3222e',
-        face: '#101114', rim: '#3a3c43', ring: '#26272c', tick: '#c9ccd3', num: '#d5d8de',
-        needle: '#ff3340', arc: '#d3222e', glow: '#d3222e', glowA: 0.5, high: '#8b3dff', peak: '#b07bff', lights: 1,
+        name: 'Fiona', ink: '#ffffff', bg: '#0b0b0c', bg0: '#17181a', bg1: '#070708', light: '#b9bdc9', lightA: 0.34,
+        panel: '#ffffff06', edge: '#ffffff1c', stitch: '#d3222e', rule: '#d3222e',
+        face: '#0d0e10', rim: '#3a3c42', ring: '#26272b', tick: '#c9ccd3', num: '#d5d8de',
+        needle: '#ff3340', arc: '#d3222e', glow: '#8f949e', glowA: 0.16, high: '#8b3dff', peak: '#b07bff', lights: 1,
         text: '#f7f7f9', dim: '#a9adb6', accent: '#d3222e', accent2: '#8b3dff', sel: '#d3222e', selText: '#ffffff',
-        panelTop: '#17181c', panelBottom: '#0d0d10', panelEdge: '#2a2b31', barTop: '#1c1d21', barBottom: '#0c0c0e', line: '#ffffff1f',
-        ok: '#2fc971', warn: '#ffb31a', crit: '#ff3340', cold: '#7f9cff', tab: '#e6e6e6', track: '#222329', marker: '#ffffff',
+        panelTop: '#17181b', panelBottom: '#0d0d0f', panelEdge: '#2a2b30', barTop: '#1a1b1e', barBottom: '#0b0b0d', line: '#ffffff1f',
+        ok: '#2fc971', warn: '#ffb31a', crit: '#ff3340', cold: '#7f9cff', tab: '#e6e6e6', track: '#222327', marker: '#ffffff',
+    },
+    // the same car with BMW's Kyalami Orange seats
+    kyalami: {
+        name: 'Kyalami', ink: '#ffffff', bg: '#0b0b0c', bg0: '#17181a', bg1: '#070708', light: '#b9bdc9', lightA: 0.34,
+        panel: '#ffffff06', edge: '#ffffff1c', stitch: '#e0601f', rule: '#e0601f',
+        face: '#0d0e10', rim: '#3a3c42', ring: '#26272b', tick: '#c9ccd3', num: '#d5d8de',
+        needle: '#ff7a33', arc: '#e0601f', glow: '#8f949e', glowA: 0.16, high: '#ffb070', peak: '#ffd3ac', lights: 1, seats: [224, 96, 31],
+        text: '#f7f7f9', dim: '#a9adb6', accent: '#e0601f', accent2: '#ffb070', sel: '#e0601f', selText: '#ffffff',
+        panelTop: '#17181b', panelBottom: '#0d0d0f', panelEdge: '#2a2b30', barTop: '#1a1b1e', barBottom: '#0b0b0d', line: '#ffffff1f',
+        ok: '#2fc971', warn: '#ffb31a', crit: '#ff3340', cold: '#7f9cff', tab: '#e6e6e6', track: '#222327', marker: '#ffffff',
     },
     // blue and red, as the M stripes
     m_blue: {
@@ -41,15 +52,15 @@ const THEMES = {
         panelTop: '#121214', panelBottom: '#0a0a0b', panelEdge: '#232327', barTop: '#101012', barBottom: '#060607', line: '#ffffff17',
         ok: '#c2c2c8', warn: '#e8e8ec', crit: '#ff4a52', cold: '#c2c2c8', tab: '#e6e6e6', track: '#1a1a1c', marker: '#ffffff',
     },
-    // deep red on black, dim, for driving in the dark
+    // black and dim warm gray, one quiet red, for driving in the dark: nothing on the screen is bright
     night: {
-        name: 'Night', ink: '#d2402e', bg: '#000000', bg0: '#070101', bg1: '#000000', light: '#7a1a10', lightA: 0.3,
-        panel: '#d2402e06', edge: '#d2402e22', stitch: null, rule: '#7a2118',
-        face: '#040000', rim: '#3a100b', ring: '#1f0806', tick: '#8f2c1f', num: '#b03a2a',
-        needle: '#dd4431', arc: '#8a2417', glow: '#8a1a10', glowA: 0.25, high: '#b52a4a', peak: '#d2402e', tint: [0.62, 0.15, 0.1], lights: 0.6,
-        text: '#dd4a37', dim: '#b03c2c', accent: '#a02c1d', accent2: '#a02c1d', sel: '#8a2417', selText: '#ffab9b',
-        panelTop: '#0c0302', panelBottom: '#050101', panelEdge: '#2c0c08', barTop: '#0a0202', barBottom: '#000000', line: '#d2402e30',
-        ok: '#b03c2c', warn: '#dd4a37', crit: '#ff5a44', cold: '#b03c2c', tab: '#b03c2c', track: '#1f0806', marker: '#dd4a37',
+        name: 'Night', ink: '#a8a39c', bg: '#000000', bg0: '#050505', bg1: '#000000', light: '#5c5a57', lightA: 0.26,
+        panel: '#ffffff04', edge: '#ffffff10', stitch: null, rule: '#4a2320',
+        face: '#030303', rim: '#1f1e1d', ring: '#151413', tick: '#6f6b66', num: '#8d8882',
+        needle: '#b5372f', arc: '#7c2621', glow: '#5c5a57', glowA: 0.1, high: '#7c2621', peak: '#a8a39c', bright: 0.42, lights: 0.4,
+        text: '#aeaaa3', dim: '#7f7b75', accent: '#8a2b25', accent2: '#8a2b25', sel: '#7c2621', selText: '#d8d3cb',
+        panelTop: '#0a0a0a', panelBottom: '#050505', panelEdge: '#1d1c1b', barTop: '#080808', barBottom: '#000000', line: '#ffffff14',
+        ok: '#7f7b75', warn: '#b08a3c', crit: '#c8453c', cold: '#7f7b75', tab: '#8d8882', track: '#151413', marker: '#aeaaa3',
     },
 };
 Object.keys(THEMES).forEach((k) => {
