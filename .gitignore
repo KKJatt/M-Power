@@ -1,0 +1,8 @@
+dist/
+preview/build/
+build/
+oap-sdk/
+*.log
+__pycache__/
+.DS_Store
+node_modules/

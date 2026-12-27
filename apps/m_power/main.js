@@ -1,0 +1,175 @@
+'use strict';
+/**
+ * M Power - horsepower, torque, boost and gear for BMW M cars, and the car at a glance.
+ * Copyright (C) 2026 jsktut. Built on JattTube by KKJatt. GPL-3.0-or-later.
+ */
+const mgu = require('./kit/mgu');
+const G = require('./kit/gauges');
+const { setImage } = require('./kit/record');
+const { Pen } = require('./pen');
+const { Pictures } = require('./pictures');
+const { Feed } = require('./feed');
+const { checkSheet, checking } = require('./check');
+const over = require('./overview');
+const over7 = require('./overview7');
+const pow = require('./power');
+
+const TABS = ['Overview', 'Power'], OVERVIEW = 0, POWER = 1;
+const BARS_MS = 5000;               // full screen: how long the car's bars stay after a tap
+const INTRO_MS = 950, LIGHTS_MS = 480, SWEEP_MS = 1500;
+const GLIDE_MS = 32;                // a needle's time constant: 95 % of the way in about 0.1 s
+
+mgu.run({
+    async start(ctx) {
+        const { settings, display, ui, log } = ctx;
+        const feed = new Feed(ctx, () => { const sdk = require('oap-sdk'), f = sdk.getVin; return typeof f === 'function' ? f() : f && typeof f.getVin === 'function' ? f.getVin() : Promise.reject(new Error('no getVin')); });
+        const pics = new Pictures(setImage, log);
+        let page = OVERVIEW, visible = ui.isVisible('MAIN'), barsT = 0, introT = 0, introDone = false, sweepT = 0, swept = false;
+        let last = '', needles = { hp: null, torque: null, boost: null }, glideT = 0, L = null, pen = null, idle = 0;
+        const animated = () => !!settings.get('animations');
+
+        /* ---------------- which iDrive, and where a page may draw ---------------- */
+        const id8 = () => { const s = display.gpu && display.gpu.screen; return s && display.active() ? s.w === 2880 : !!ui.id8; };
+        const knowScreen = () => { const v = id8(); if (settings.values._id8 !== v) { settings.values._id8 = v; } return v; };
+        const place = (cv) => {
+            const a = display.pageArea();
+            if (a) {
+                // the page's 0,0 is the surface's own: x from the left edge (iDrive 7: the back arrow's column is L.left wide)
+                L = { w: a.x + a.w, h: a.y + a.h, left: a.x, id8: a.id8, whole: a.whole, statusX: a.status };
+                pen = new Pen(cv, -a.ox / a.scale, -a.oy / a.scale, 1 / a.scale);
+            } else {
+                // no renderer: the same page, smaller, under the kit's plain tabs
+                const eight = id8();
+                L = eight ? { w: 2880, h: 850, left: 0, id8: true, whole: false, statusX: 0 } : { w: 1920, h: 570, left: 0, id8: false, whole: false, statusX: 0 };
+                pen = new Pen(cv, 0, 44, 1600 / L.w);
+            }
+        };
+
+        /* ---------------- full screen (iDrive 8) ---------------- */
+        const wantFull = () => knowScreen() && !!settings.get('fullscreen') && display.own() && !display.sheet && Date.now() - barsT >= BARS_MS;
+        const bars = () => { barsT = Date.now(); display.fullscreen(false); last = ''; };
+        display.onOutside = () => { barsT = Date.now(); };          // the car's own strips were touched
+        display.onWake = bars;                                      // the controller
+        display.beforeSheet = () => { if (display.screen && display.screen.chrome === false) bars(); };
+        ctx.onTap(() => { if (knowScreen() && settings.get('fullscreen')) bars(); });
+
+        /* ---------------- pages ---------------- */
+        const go = (i) => {
+            i = Math.max(OVERVIEW, Math.min(POWER, i));
+            if (i === page) return;
+            page = i; last = '';
+            if (i === POWER && !swept) { swept = true; if (animated()) sweepT = Date.now(); }
+            needles = { hp: null, torque: null, boost: null };
+            asks();
+            loop.kick();
+        };
+        ctx.onTab((i) => go(i));
+        display.onSwipe = (dir) => {
+            if (display.sheet) return;
+            if (settings.get('fullscreen') && Date.now() - barsT < BARS_MS) barsT = Date.now();
+            // past Power comes Settings, as in the bar
+            if (dir > 0 && page === POWER) { if (display.hasSettings()) display._click('BTN_SETTINGS'); return; }
+            go(page + dir);
+        };
+        display.onHold = (x, y) => {
+            if (page !== POWER || !L || !pen) return false;
+            const q = pen.from(x, y), k = pow.gaugeAt(L, q.x, q.y);
+            if (!k) return false;
+            feed.resetPeak(k); last = ''; loop.kick();
+            return true;
+        };
+        display.tag = () => (settings.get('demo') ? 'DEMO' : null);
+
+        /* ---------------- what is asked of the car: only for the page shown ---------------- */
+        const asks = () => {
+            const open = !!display.sheet;
+            feed.mode(!visible ? 'off' : checking() ? 'check' : open ? 'off' : page === POWER ? 'power' : 'overview');
+        };
+        ui.onVisible((name, on) => {
+            if (name !== 'MAIN') return;
+            visible = on; last = '';
+            if (!on) { needles = { hp: null, torque: null, boost: null }; introT = 0; }
+            asks();
+        });
+        const every = setInterval(asks, 250);
+        if (every.unref) every.unref();
+        settings.onChange(() => { last = ''; loop.kick(); });
+        ctx.onLayout(() => { last = ''; });
+
+        /* ---------------- a frame ---------------- */
+        const NEEDLES = ['hp', 'torque', 'boost'];
+        /** Needles glide to the newest reading; a reading that comes or goes is there or gone at once. */
+        const glide = (d, now) => {
+            const dt = Math.max(0, Math.min(200, now - glideT)), k = 1 - Math.exp(-dt / GLIDE_MS);
+            glideT = now;
+            NEEDLES.forEach((n) => {
+                const to = d[n], max = d.dials[n], was = needles[n];
+                if (to === null) { needles[n] = null; return; }
+                const goal = Math.max(0, Math.min(max, to));
+                if (was === null) { needles[n] = goal * k; return; }
+                const v = was + (goal - was) * k;
+                needles[n] = Math.abs(goal - v) < max * 0.0008 ? goal : v;
+            });
+        };
+        const ease = (x) => (x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x));
+
+        const loop = ctx.loop('MAIN', 5, async () => {
+            const now = Date.now();
+            display.fullscreen(wantFull(), true);
+            if (display.sheet && display.active('MAIN')) return undefined;
+            const t = ctx.theme(), d = feed.now(), gpu = display.active('MAIN');
+            // the headlights, then the page: once, on the first open
+            let veil = 0, lights = 0;
+            if (!introDone) {
+                if (!animated() || !gpu) introDone = true;
+                else {
+                    if (!introT) introT = now;
+                    const e = now - introT;
+                    if (e >= INTRO_MS) introDone = true;
+                    else { veil = 1 - ease((e - LIGHTS_MS) / (INTRO_MS - LIGHTS_MS)); lights = ease(e / (LIGHTS_MS * 0.8)); }
+                }
+            }
+            let key, high = 0, shown = needles;
+            if (page === POWER) {
+                glide(d, now);
+                shown = needles;
+                if (sweepT) {
+                    // the needles alone go up and back; the numbers are the car's all the while
+                    const e = (now - sweepT) / SWEEP_MS;
+                    if (e >= 1 || !gpu) sweepT = 0;
+                    else {
+                        const f = e < 0.5 ? ease(e * 2) : 1 - ease(e * 2 - 1);
+                        shown = {};
+                        NEEDLES.forEach((n) => { shown[n] = Math.max(f * d.dials[n], needles[n] || 0); });
+                    }
+                }
+                if (animated() && shown.hp !== null && !sweepT) high = ease((shown.hp / d.dials.hp - 0.62) / 0.3);
+                const s = pow.texts(d), pk = feed.peaks();
+                key = [s.hp, s.torque, s.boost, s.gear].concat(NEEDLES.map((n) => (shown[n] === null ? '-' : (shown[n] / d.dials[n]).toFixed(4))), NEEDLES.map((n) => (pk[n] === null ? '-' : (pk[n] / d.dials[n]).toFixed(4)))).join();
+            } else key = JSON.stringify(over.texts(d));
+            const all = [page, t.name, key, d.demo, d.dials.hp, d.dials.torque, d.dials.tank, veil.toFixed(3), lights.toFixed(3), gpu, display.place && display.place.h, display.whole].join('|');
+            // nothing new: nothing is drawn (a frame now and then without the renderer, whose picture the HMI may drop)
+            if (all === last && (gpu || now - idle < 4000)) return undefined;
+            last = all; idle = now;
+
+            const cv = ctx.canvas(1600, 520);
+            place(cv);
+            pics.load(L.id8); pics.tint(t); pics.lights(t);
+            if (page === POWER) pow.power(pen, t, d, L, shown, high, feed.peaks());
+            else {
+                (L.id8 ? over.wide : over7.compact)(pen, t, d, L, pics, { lights: 0 });
+                if (veil > 0) {
+                    pen.alpha(veil); pen.rect(0, 0, L.w, L.h, t.bg1); pen.alpha(1);
+                    (L.id8 ? over : over7).lightsOnly(pen, t, L, pics, lights * veil);
+                }
+            }
+            display.veil = veil;
+            if (cv.chrome || !gpu) G.frame(cv, t, TABS, page, []);
+            return ui.image('MAIN_GFX', cv);
+        });
+
+        ctx.settingsRow({ label: 'Check page', value: 'Every signal, boost test and gear test', open: () => checkSheet(feed, { version: ctx.spec.version, id8: () => knowScreen() }) });
+        knowScreen();
+        asks();
+    },
+});

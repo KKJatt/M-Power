@@ -1,1 +1,36 @@
-# M-Power
+# M Power
+
+Horsepower, torque, boost and gear on the center screen of a BMW, for the
+[MGU Store](https://github.com/robertnisipeanu/mgu-store). Made for a 2024 G80 M3 with iDrive 8 and a 6-speed manual;
+iDrive 7 is supported too.
+
+- **Overview**: the car, its speed, oil temperature, fuel, gear, range and miles.
+- **Power**: two large dials for horsepower (an estimate, marked EST.) and torque, a boost gauge, and the gear.
+- **Settings**: four themes, full screen (iDrive 8), the car and transmission, where boost comes from, a demo drive, and a
+  **Check page** that shows every raw value the car sends.
+
+It only reads. It never writes, codes or clears anything in the car, needs no internet and has no background service.
+A value the car does not send, or an old one, shows "--".
+
+## Install
+
+1. On github.com, install the [mgu-store GitHub App](https://github.com/apps/mgu-store) for this repository only (it is private).
+2. In the car: Store, Settings, **Accounts**, **Sign in with GitHub**, and scan the code.
+3. Store, **Sources**, **Add source**: type this repository's name as its GitHub page shows it, choose **Branch**, `main`.
+4. Install **M Power** and restart the head unit.
+
+## For developers
+
+- `apps/m_power` is the app, `kit` the app kit it runs on, `tests` the tests, `tools` what makes the pictures, fonts and tables.
+- A build needs a folder `oap-sdk` with the BMW SDK (a stand-in is enough on a PC): `python3 kit/tools/build.py m_power`.
+- To change the car picture: replace `art/car-source.png` (a car on a plain green background) and run `python3 tools/make_car.py`.
+- Everything decided along the way is in [DECISIONS.md](DECISIONS.md); where facts come from in [docs/SOURCES.md](docs/SOURCES.md).
+
+## Credits
+
+- **KKJatt**: M Power is built on [JattTube](https://github.com/KKJatt/JattTube).
+- **cauliflowermossgrape** and contributors: the app kit JattTube uses, from [idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps) (MIT).
+- **bdangal**: the look of the Overview page is inspired by [g80-apps](https://github.com/bdangal/g80-apps).
+- The [Barlow](https://github.com/jpt/barlow) typeface (SIL Open Font License).
+
+GPL-3.0-or-later. See [LICENSE](LICENSE), [NOTICE](NOTICE) and [kit/LICENSE](kit/LICENSE).

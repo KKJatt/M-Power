@@ -1,0 +1,164 @@
+'use strict';
+/**
+ * boost.js - boost from the engine computer: the pressure it measures, minus the outside air's.
+ *
+ * Standard OBD requests that only read (service 01), one at a time: the next goes out when the last one's answer is in.
+ *   PID 70  boost pressure control: bit 1 = actual pressure A is there (bytes 3-4), bit 4 = actual B (7-8), 1/32 kPa
+ *   PID 87  intake manifold pressure: bit 0 = A (1-2), bit 1 = B (3-4), 1/32 kPa
+ *   PID 0B  intake manifold pressure, kPa; 255 is as far as it goes, so it counts as no reading
+ *   PID 33  outside air pressure, kPa: at the start and then about every 30 s
+ * (the first byte of 70 and 87 says what is there; all are absolute pressures; docs/SOURCES.md)
+ * The commanded pressures in PID 70 are never used, and without a reading of the outside air there is no boost.
+ *
+ * Which PID works is found once, when the Power page opens. A car that answers slowly or not at all is asked less often
+ * (up to every 5 s), and faster again as soon as it answers.
+ */
+const PSI = 0.1450377;                  // one kPa
+const ENGINE = 0x12;
+const PIDS = [0x70, 0x87, 0x0B], AIR = 0x33;
+const AIR_MS = 30000, TIMEOUT_MS = 1000, WAIT_MAX = 5000, FRESH_MS = 1500;
+
+const ok = (kpa) => (kpa > 10 && kpa < 600 ? kpa : null);
+/** The measured pressure (kPa, absolute) in an answer 41 <pid> ..., or null. */
+function pressureOf(pid, uds) {
+    if (!uds || uds[0] !== 0x41 || uds[1] !== pid) return null;
+    const d = uds.slice(2), word = (i) => (d.length > i + 1 ? ok((d[i] * 256 + d[i + 1]) / 32) : null);
+    if (pid === 0x70) {
+        const a = d[0] & 0x02 ? word(3) : null;
+        return a !== null ? a : d[0] & 0x10 ? word(7) : null;
+    }
+    if (pid === 0x87) {
+        const a = d[0] & 0x01 ? word(1) : null;
+        return a !== null ? a : d[0] & 0x02 ? word(3) : null;
+    }
+    if (pid === 0x0B) return d.length && d[0] !== 255 ? ok(d[0]) : null;
+    if (pid === AIR) return d.length && d[0] >= 50 && d[0] <= 115 ? d[0] : null;
+    return null;
+}
+
+class Boost {
+    /** link: readonly-diag.js ReadOnlyDiag; onReading(psi, t): each real reading. */
+    constructor(link, log, onReading) {
+        this.link = link; this.log = log; this.onReading = onReading || (() => {});
+        this.on = false; this.running = false;
+        this.pid = null;                // the one that works on this car
+        this.air = null; this.airT = 0; this.airTry = 0;
+        this.psi = null; this.t = 0; this.raw = null; this.kpa = null;
+        this.wait = 0;                  // pause before the next request (0: at once)
+        this.reset();
+        this.said = {};
+    }
+    /** The test's figures from here on. */
+    reset() { this.sent = 0; this.missed = 0; this.errors = 0; this.slow = 0; this.took = []; this.at = []; this.last = null; }
+
+    start() {
+        if (this.on) return;
+        this.on = true; this.wait = 0;
+        this.link.wake && this.link.wake();
+        if (!this.running) this._run();
+    }
+    stop() { this.on = false; if (this.link.cancel) this.link.cancel(); if (this.wakeUp) this.wakeUp(); }
+
+    /** psi while it is current, else null */
+    value(now) { return this.psi !== null && (now || Date.now()) - this.t <= FRESH_MS ? this.psi : null; }
+    /** Readings a second over the last three seconds. */
+    rate(now) { now = now || Date.now(); this.at = this.at.filter((x) => now - x < 3000); return this.at.length / 3; }
+    average() { return this.took.length ? this.took.reduce((a, b) => a + b, 0) / this.took.length : null; }
+    status() { return !this.on ? 'off' : this.pid === null ? 'looking' : this.value() === null ? (this.air === null ? 'no outside air reading' : 'no answer') : 'reading'; }
+
+    _say(key, s) { if (!this.said[key]) { this.said[key] = true; this.log.info('boost: ' + s); } }
+    _sleep(ms) {
+        return new Promise((res) => {
+            const t = setTimeout(done, ms), self = this;
+            function done() { clearTimeout(t); self.wakeUp = null; res(); }
+            this.wakeUp = done;
+        });
+    }
+
+    /** One request. -> the answer's bytes, or null (none came). Never called while another waits. */
+    async _ask(pid) {
+        const t0 = Date.now();
+        this.sent++;
+        let uds = null;
+        try { uds = await this.link.physical(ENGINE, 0x01, [pid], TIMEOUT_MS, (u) => (u[0] === 0x41 && u[1] === pid) || (u[0] === 0x7F && u[1] === 0x01)); } catch (e) { this._say('link', 'request failed: ' + (e && e.message || e)); }
+        const ms = Date.now() - t0;
+        if (uds === undefined) { this.sent--; return undefined; }           // dropped before it was sent (the page closed)
+        if (!uds) this.missed++;
+        else {
+            this.took.push(ms); if (this.took.length > 50) this.took.shift();
+            this.slow = Math.max(this.slow, ms); this.last = ms;
+            if (uds[0] === 0x7F) this.errors++;
+        }
+        return uds;
+    }
+    /** After a request: its answer good (faster again) or not (slower). */
+    _pace(good) {
+        if (good) this.wait = this.wait > 60 ? Math.floor(this.wait / 3) : 0;
+        else this.wait = Math.min(WAIT_MAX, Math.max(60, this.wait * 2));
+    }
+
+    async _find() {
+        for (const pid of PIDS) {
+            // (a second try for one that did not answer at all: the car may just have been busy)
+            for (let tries = 0; tries < 2 && this.on; tries++) {
+                const uds = await this._ask(pid);
+                if (!this.on || uds === undefined) return;
+                if (!uds) continue;
+                if (pressureOf(pid, uds) !== null) { this.pid = pid; this._say('pid', 'measured pressure from PID ' + pid.toString(16).toUpperCase()); this._take(pid, uds); return; }
+                break;                  // refused, or it does not measure this
+            }
+            if (!this.on) return;
+        }
+    }
+    _take(pid, uds) {
+        const kpa = pressureOf(pid, uds);
+        if (kpa === null) return false;
+        this.kpa = kpa; this.raw = uds.slice(2);
+        const now = Date.now();
+        if (this.air === null) return true;
+        this.psi = (kpa - this.air) * PSI; this.t = now;
+        this.at.push(now); if (this.at.length > 200) this.at.shift();
+        this.onReading(this.psi, now);
+        return true;
+    }
+    async _airNow() {
+        this.airTry = Date.now();
+        const uds = await this._ask(AIR);
+        const kpa = pressureOf(AIR, uds);
+        if (kpa !== null) { this.air = kpa; this.airT = Date.now(); }
+        return !!uds || uds === undefined;
+    }
+
+    async _run() {
+        this.running = true;
+        let bad = 0;
+        try {
+            while (this.on) {
+                if (this.wait) { await this._sleep(this.wait); if (!this.on) break; }
+                // outside air: before the first reading, then every 30 s; one that never came is asked for again sooner
+                if (Date.now() - (this.air === null ? this.airTry + 2000 : this.airTry + AIR_MS) >= 0) {
+                    const got = await this._airNow();
+                    if (!got) this._pace(false);
+                    if (!this.on) break;
+                    if (!got) continue;
+                }
+                if (this.pid === null) {
+                    await this._find();
+                    if (this.on && this.pid === null) { this._say('none', 'the engine computer gives no measured pressure (tried PIDs 70, 87, 0B)'); this.wait = Math.min(WAIT_MAX, Math.max(1000, this.wait * 2)); }
+                    continue;
+                }
+                const uds = await this._ask(this.pid);
+                if (!this.on) break;
+                const good = uds ? this._take(this.pid, uds) : false;
+                this._pace(good);
+                bad = good ? 0 : bad + 1;
+                // it stopped giving readings for good: look again
+                if (bad >= 12) { bad = 0; this.pid = null; this.said = {}; }
+            }
+        } catch (e) { this.log.error('boost', e); }
+        this.running = false;
+        if (this.on) setTimeout(() => { if (this.on && !this.running) this._run(); }, 1000);
+    }
+}
+
+module.exports = { Boost, pressureOf, PSI, FRESH_MS };

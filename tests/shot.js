@@ -1,0 +1,79 @@
+'use strict';
+/**
+ * shot.js - a picture of the app as the car's renderer draws it: the built app on a stubbed head unit with a fake car,
+ * and mgu-render's offline mode (the Store's own renderer, built for the PC).
+ *
+ *   MGU_RENDER=<mgu-render> node tests/shot.js out.png '{"hmi":8,"page":1,"theme":"night","sets":{},"car":{"mph":54},"do":["settings"]}'
+ *   (a list of jobs on stdin with "-" as the first word: [{ "out": ..., ... }, ...])
+ */
+const path = require('path'), fs = require('fs'), os = require('os');
+const { execFileSync } = require('child_process');
+const { FakeCar } = require('./fakecar');
+const APP = path.join(__dirname, '..', 'dist', 'm_power');
+const quiet = { info() {}, debug() {}, warn: (...a) => { if (!/no getVin|not available/.test(a.join())) console.warn(...a); }, error: console.error };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** One running app: { hu, car, frame(), tap(x, y) in the page's pixels, close() } */
+async function open(job) {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mp-')), stream = path.join(tmp, 'stream');
+    process.env.MGU_RENDERD_FILE = stream;
+    process.env.MGU_RENDERD_SCREEN = job.hmi === 7 ? '1920x720' : '2880x960';
+    Object.keys(require.cache).forEach((k) => { if (k.indexOf(APP) === 0 || /hu-stub/.test(k)) delete require.cache[k]; });
+    const { headUnit } = require('../kit/tools/hu-stub');
+    const log = job.log || quiet;
+    const hu = headUnit(APP, { dataDir: tmp, fresh: true, log, image: () => Promise.resolve(), sets: Object.assign({ demo: false, animations: false, model: 'g80', gearbox: 'M', theme: job.theme || 'fiona' }, job.sets) });
+    const real = console.log; console.log = () => {};
+    const car = new FakeCar(Object.assign({ manual: true }, job.carOpts));
+    if (job.missing) car.missing = job.missing;
+    if (job.silent) car.silent = job.silent;
+    if (job.ecu) Object.assign(car.ecu, job.ecu);
+    if (job.nocar) car.off = true;
+    if (job.car) car.set(job.car);
+    hu.ctx.signals = car.signals();
+    hu.start();
+    console.log = real;
+    const frame = async () => { await hu.loopFn(); };
+    const timer = setInterval(frame, 15);
+    const px = (x, y) => { const a = hu.display.pageArea() || { ox: 0, oy: 0, scale: 1 }; return [(x - a.ox) / a.scale, (y - a.oy) / a.scale]; };
+    const touch = (ph, x, y) => { const p = px(x, y); hu.display._touch(ph, p[0], p[1]); };
+    return {
+        hu, car, tmp, stream, frame, touch,
+        async tap(x, y) { touch(1, x, y); touch(3, x, y); await wait(40); },
+        async tab(i) { const q = hu.display.chromeRec.tabRects.find((r) => r.i === i); await this.tap(q.x + q.w / 2, q.y + q.h / 2); },
+        settings() { hu.display.openSheet(require('../kit/runtime/sheet').listSheet(hu.ctx.settings, 'Settings', { version: hu.ctx.spec.version, extra: () => hu.settingsRows })); hu.display.sheet.settings = true; },
+        async pick(label) { const sh = hu.display.sheet, i = sh.rows().findIndex((r) => r.label === label); if (i < 0) throw new Error('no row ' + label); sh.focus = i; await sh.choose(); await wait(120); },
+        shoot(out) {
+            clearInterval(timer);
+            const pam = path.join(tmp, 'x.pam');
+            execFileSync(process.env.MGU_RENDER || '/home/user/tools/store-run/native/mgu-render/build/host/mgu-render', ['--replay', stream, '--out', pam],
+                { env: Object.assign({}, process.env, { EGL_PLATFORM: 'surfaceless', LIBGL_ALWAYS_SOFTWARE: '1' }), stdio: 'pipe' });
+            execFileSync('python3', ['-I', '-c', 'import sys\nfrom PIL import Image\nd=open(sys.argv[1],"rb").read()\ne=d.index(b"ENDHDR\\n")+7\nh=dict(l.split(b" ",1) for l in d[:e].split(b"\\n") if b" " in l)\nw,hh=int(h[b"WIDTH"]),int(h[b"HEIGHT"])\nim=Image.frombytes("RGBA",(w,hh),d[e:])\nb=Image.new("RGBA",im.size,(0,0,0,255));b.alpha_composite(im);b.convert("RGB").save(sys.argv[2])', pam, out]);
+        },
+        close() { clearInterval(timer); hu.display.gpu && hu.display.gpu.close && hu.display.gpu.close(); fs.rmSync ? fs.rmSync(tmp, { recursive: true, force: true }) : 0; },
+    };
+}
+
+async function shot(out, job) {
+    const a = await open(job);
+    await wait(500);
+    if (job.page) { a.hu.display.onTab(job.page); await wait(500); }
+    if (job.car) { a.car.set(job.car); await wait(450); }
+    if (job.stale) { a.car.off = true; await wait(job.stale); }
+    for (const d of job.do || []) {
+        if (d === 'settings') { a.settings(); await wait(250); } else if (typeof d === 'string') await a.pick(d);
+        else if (d.tap) await a.tap(d.tap[0], d.tap[1]); else if (d.wait) await wait(d.wait); else if (d.press) { const q = a.hu.display.sheetTargets[d.press[0]]; await q.act(); await wait(d.press[1] || 200); }
+        else if (d.scroll) { for (let i = 0; i < 10; i++) { a.hu.display.sheet.scroll(d.scroll / 10); a.hu.display._paintSheet(); await wait(20); } a.hu.display.sheet.release(); await wait(300); }
+    }
+    if (job.wait) await wait(job.wait);
+    a.shoot(out);
+    a.close();
+}
+
+module.exports = { open, shot, wait, quiet };
+if (require.main === module) {
+    (async () => {
+        const jobs = process.argv[2] === '-' ? JSON.parse(fs.readFileSync(0, 'utf8')) : [Object.assign({ out: process.argv[2] }, JSON.parse(process.argv[3] || '{}'))];
+        for (const j of jobs) { await shot(j.out, j); console.log(j.out); }
+        process.exit(0);
+    })().catch((e) => { console.error(e); process.exit(1); });
+}
