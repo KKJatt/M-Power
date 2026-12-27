@@ -61,7 +61,7 @@ M Power is built and passes every test I could run without a car, on iDrive 8 an
 
 **Tests**
 - iDrive 8: 397 checks passed. iDrive 7: 374 passed. Both were run on the old software version BMW's screen uses (Node 8) and on a current one.
-- The first 31-minute endurance run for 1.3.0 failed on both screens: sliding the headlight color bars slowly used up memory. That is fixed, a test now watches for it, and the run is going again on 1.3.1 (1.2.0 passed it).
+- The first 31-minute endurance run for 1.3.0 failed on both screens: sliding the headlight color bars slowly used up memory. That is fixed, a test now watches for it, and 1.3.1 passed the run on both screens.
 - The Store's own tools built M Power and installed it on their fake iDrive 7 and fake iDrive 8.
 - Version 1.0.0 only: 38 iDrive 8 pictures were identical to the version marked `id8-ready`, so the iDrive 7 work changed nothing there. One Settings picture first came out different. The cause was how I had taken the reference picture (the list was scrolled differently), so I made the references again from `id8-ready` itself and all 38 matched.
 
