@@ -87,7 +87,8 @@ What was unclear, and the safe simple choice made.
 - The red dial starts at 86% of the dial and is at its hottest at 95%. M's three stripes light up under the number.
 - Wheelspin needs the rear wheels 8% faster than the front ones, from 2 mph, with the engine pulling, and more than one reading in a row.
 - Torque glows whenever horsepower does, and also near its own end. Horsepower glows only near its own.
-- A new install starts as a G80 M3, not as a car it has looked up. "Detect automatically" is still in the list. The transmission is still the car's own: from its model code or gear signals, and a manual only until they say something else. A car that already has saved settings keeps them.
+- A new install starts on "Detect automatically". A car that already has saved settings keeps them.
+- The dials end at 1500 at most, in the units they are typed in.
 - With Animations off both are still shown, but stand still.
 - Boost keeps its scale: only horsepower and torque were asked for.
 - A dial's end typed in hp is kept in hp, and changes with the units.

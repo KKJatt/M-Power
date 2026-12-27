@@ -157,7 +157,7 @@ class Feed {
         this.forced = forced;
         this.dialKey = null;
     }
-    /** 'M', 'A' or ''. (The G80 M3 is what M Power starts as, a manual: until the car itself says it is an automatic.) */
+    /** 'M', 'A' or ''. (A G80 M3 picked in Settings is a manual until the car itself says it is an automatic.) */
     gearbox() { return this._box()[0]; }
     gearboxFrom() { return this._box()[1]; }
     _box() {
