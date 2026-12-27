@@ -14,7 +14,8 @@ A value the car does not send, or an old one, shows "--".
 
 ## Install
 
-1. On github.com, install the [mgu-store GitHub App](https://github.com/apps/mgu-store) for this repository only (it is private).
+1. The repository's owner installs the [mgu-store GitHub App](https://github.com/apps/mgu-store) for this repository only (it
+   is private), and invites whoever installs the app in a car, unless the owner signs in there.
 2. In the car: Store, Settings, **Accounts**, **Sign in with GitHub**, and scan the code.
 3. Store, **Sources**, **Add source**: type this repository's name as its GitHub page shows it, choose **Branch**, `main`.
 4. Install **M Power** and restart the head unit.
@@ -23,5 +24,6 @@ A value the car does not send, or an old one, shows "--".
 
 - `apps/m_power` is the app, `kit` the app kit it runs on, `tests` the tests, `tools` what makes the pictures, fonts and tables.
 - A build needs a folder `oap-sdk` with the BMW SDK (a stand-in is enough on a PC): `python3 kit/tools/build.py m_power`.
+- The preview, the app in one HTML file: `node tools/make_preview.js` after a build.
 - To change the car picture: replace `art/car-source.png` (a car on a plain green background) and run `python3 tools/make_car.py`.
 - Everything decided along the way is in [DECISIONS.md](DECISIONS.md); where facts come from in [docs/SOURCES.md](docs/SOURCES.md).

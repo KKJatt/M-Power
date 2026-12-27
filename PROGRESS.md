@@ -1,5 +1,5 @@
 # Progress
 
-Done on iDrive 8: Overview, Power, themes, full screen, Settings, Check page. The app's tests pass on Node 22 and Node 8.
-Next: the extra touches looked at frame by frame, a long run, the Store's own build, tag `id8-ready`; then iDrive 7's layout, the preview and the report.
+Done: iDrive 8, iDrive 7, the preview and the report. Every test passes on both screens (Node 22 and Node 8), both 31-minute runs passed, and the iDrive 8 pictures match `id8-ready`.
+Next: try it in the car, REPORT.md section 7.
 Broken: nothing known.

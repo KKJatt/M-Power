@@ -33,3 +33,14 @@ What was unclear, and the safe simple choice made.
 **Settings**
 - Settings has a history and a log page (a QR code, only shown when opened). There is no "Stop all apps" row, as M Power has no service, but M Power still obeys when another app of the kit uses it.
 - M Power is in English.
+
+**iDrive 7**
+- The car stands on the left, and every reading is in two columns on one panel on the right. The odometer is one of them, as there is no room under the car.
+- Nothing is drawn where BMW keeps its back arrow (left) and its clock and status icons (top right).
+
+**Store**
+- M Power asks the Store for its Renderer, 0.8.0 or newer, which draws the pages. The Store installs or updates it with the app. If it ever stops, M Power draws a slower, simpler version of the same pages by itself.
+- The package is built in the car from the source, so there is no ready-made file to publish.
+
+**Preview**
+- It runs the app's own code with a made-up car and a made-up vehicle number. BMW's own bars around the app are plain black there.
