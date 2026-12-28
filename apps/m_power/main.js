@@ -249,7 +249,7 @@ mgu.run({
             ctx.settingsRow({ key, label: key, value: () => dialName(settings, key, own(), unit()), open: () => dialSheet({ settings, key, unit, auto: own }) });
         });
         ctx.settingsRow({ key: 'price', label: 'Gas price', value: () => priceName(settings), open: () => priceSheet({ settings }) });
-        ctx.settingsRow({ label: 'Check page', value: 'Every signal, boost test and gear test', open: () => checkSheet(feed, { version: ctx.spec.version, id8: () => knowScreen() }) });
+        ctx.settingsRow({ label: 'Check page', value: 'Every signal, boost, gear and engine values', open: () => checkSheet(feed, { version: ctx.spec.version, id8: () => knowScreen() }) });
         knowScreen();
         asks();
     },

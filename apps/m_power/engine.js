@@ -50,7 +50,6 @@ const VALUES = {
     fuelT: v('Fuel', DEG, 0, [did('4AD5', 'u8', 0.75, -48)], [-50, 250], F),
     unit: v('Engine computer', DEG, 0, [did('5821', 'u8', 0.75, -48)], [-50, 280], F),
     exhaust: v('Exhaust after cat', DEG, 0, [did('5896', 's16', 0.1, -273.14), did('582F', 's16', 0.1, -273.14)], HOT, F),
-    filter: v('Particulate filter', DEG, 0, [did('579B', 's16', 0.1, -273.14)], HOT, F),
 
     ambient: v('Outside air pressure', 'psi', 1, [did('4201', 'u16', 0.0390625), pid(0x33, 'u8', 10)], [7, 17], hPa),
     oilP: v('Oil pressure', 'psi oil', 0, [did('4436', 'u16'), did('586F', 's16')], [5, 200], hPa, { minus: 'ambient' }),
@@ -100,7 +99,6 @@ const VALUES = {
     alt: v('Alternator', 'A', 0, [did('4604', 's16', 0.125)], [-50, 400]),
     plugs: v('Spark plugs, left', 'mi', 0, [did('4163', 's16', 100, 0, { at: 4, bad: 0 }), did('5489', 's16', 100, 0, { bad: 0 })], [0, 100000], kmh),
     plugsM: v('Spark plugs, used', 'mi', 0, [did('4163', 'u32', 1, 0, { at: 6 })], [0, 200000], kmh),
-    soot: v('Filter soot', 'g', 1, [did('5444', 's16', 0.01), did('5774', 's16', 0.001)], [0, 60]),
 };
 // each cylinder's own. (own: an engine with two engine computers, a V8, has only its first four in this one)
 const CYL = (key, name, u, d, ids, t, k, lim, own) => ids.map((id, i) => { VALUES[key + (i + 1)] = v(name + ' ' + (i + 1), u, d, [did(id, t, k)], lim, null, own && i > 3 ? { six: true } : null); return key + (i + 1); });
@@ -114,8 +112,8 @@ const OWN = { boost: { name: 'Boost', u: 'psi', d: 1 }, flow: { name: 'Fuel use 
 /** The Details page: its groups, and one table for what each cylinder has of its own. No value stands there twice. */
 const GROUPS = [
     { key: 'engine', name: 'Engine', list: ['rpm', 'pedal', 'throttle', 'load', 'torque', 'since', 'hours', 'lamp', 'faults'] },
-    { key: 'service', name: 'Service', list: ['volts', 'amps', 'batT', 'soc', 'soh', 'alt', 'plugs', 'plugsM', 'soot'] },
-    { key: 'temps', name: 'Temperatures', list: ['oil', 'pan', 'coolant', 'radiator', 'intake', 'charge', 'outside', 'gearbox', 'fuelT', 'unit', 'exhaust', 'filter'] },
+    { key: 'service', name: 'Service', list: ['volts', 'amps', 'batT', 'soc', 'soh', 'alt', 'plugs', 'plugsM'] },
+    { key: 'temps', name: 'Temperatures', list: ['oil', 'pan', 'coolant', 'radiator', 'intake', 'charge', 'outside', 'gearbox', 'fuelT', 'unit', 'exhaust'] },
     { key: 'oil', name: 'Oil', list: ['oilP', 'oilL', 'lifeH', 'lifeF', 'oilM', 'oilH', 'pump'] },
     { key: 'valves', name: 'Valves', list: ['inIs', 'inTo', 'exIs', 'exTo', 'lift', 'liftTo'] },
     { key: 'fuel', name: 'Fuel', list: ['tank', 'tankL', 'tankR', 'rail', 'railTo', 'low', 'flow', 'quality', 'lambda', 'lambdaTo', 'trimS', 'trimL'] },
@@ -126,8 +124,16 @@ const CYLINDERS = [['Timing', SPARK], ['Misfires', MISS], ['Roughness', ROUGH]];
 /** The Fuel & Air page's eight, in their order; span: the least its line's scale spans (in the value's unit). */
 const TILES = [['boost', 8], ['target', 8], ['intake', 20], ['charge', 20], ['rail', 600], ['low', 15], ['timing', 10], ['exhaust', 100]];
 
+/**
+ * What the Check page shows as the car answers it: the values that have stayed "--" or looked wrong in a car. Each is asked for
+ * by its first identifier alone; the bytes are shown next to what they read as.
+ */
+const RAW_LIST = ['amps', 'batT', 'soc', 'alt', 'lifeH', 'lifeF', 'oilH', 'oilM', 'oilL', 'gate', 'gateD', 'tankL', 'tankR', 'timing', 'spark1']
+    .map((k) => { const way = VALUES[k].ways[0]; return { k, way, id: way.data.map((b) => ('0' + b.toString(16).toUpperCase()).slice(-2)).join('') }; });
+
 // How often each is asked for where there is time (ms): what moves with the pedal, and what hardly changes
-const FAST = ['rpm', 'pedal', 'throttle', 'load', 'torque', 'oilP', 'rail', 'low', 'target', 'manifold', 'mass', 'fill', 'gate', 'timing', 'retard', 'knock', 'lambda', 'inIs', 'exIs', 'lift', 'intake', 'charge', 'exhaust'];
+// (a value and its target, or what it is read against, are asked for equally often: side by side they have to be of the same moment)
+const FAST = ['rpm', 'pedal', 'throttle', 'load', 'torque', 'oilP', 'rail', 'low', 'target', 'manifold', 'mass', 'fill', 'gate', 'timing', 'retard', 'knock', 'lambda', 'lambdaTo', 'inIs', 'inTo', 'exIs', 'exTo', 'lift', 'liftTo', 'railTo', 'gateD', 'intake', 'charge', 'exhaust'];
 Object.keys(VALUES).forEach((k) => { VALUES[k].every = FAST.indexOf(k) >= 0 ? 2000 : 15000; });
 const EVERYTHING = [].concat.apply([], GROUPS.map((g) => g.list).concat(CYLINDERS.map((c) => c[1])));
 
@@ -147,4 +153,4 @@ function read(k, way, bytes) {
     return n >= x.lim[0] && n <= x.lim[1] ? n : null;
 }
 
-module.exports = { VALUES, GROUPS, CYLINDERS, EVERYTHING, TILES, about, wanted, read, decode };
+module.exports = { VALUES, RAW_LIST, GROUPS, CYLINDERS, EVERYTHING, TILES, about, wanted, read, decode };

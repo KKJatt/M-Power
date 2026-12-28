@@ -127,3 +127,8 @@ What was unclear, and the safe simple choice made.
 - Fault codes are read when the button is pressed, parked or driving, with 19 02 0C. A read that was left in the middle is not kept.
 - A best time stays when fifty newer runs push its run off the list. A speed that jumps from standing is a signal that came back, not a launch. A run whose speed is lost ends with what it had.
 - On the Timer page the engine computer is not asked for anything: the times come from the car's own speed signal.
+
+**After the Details photo from the car**
+- A value and its target (cams, valve lift, high pressure fuel, mixture), and the wastegate's open and drive, are asked for equally often. Targets came every 15 seconds beside actual values of every 2, so they could not be compared.
+- The Check page has a fourth part, Engine values: the answers as they come for what stayed "--" or looked wrong. It is asked for only while that part is open, one identifier a request, service 22 only. No scale or layout is changed until the bytes from the car are seen.
+- The particulate filter rows (temperature and soot) are gone: M3s sold in the US do not appear to have that filter, and both rows said nothing useful in the car.

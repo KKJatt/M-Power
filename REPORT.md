@@ -115,12 +115,12 @@ BMW doesn't publish most of these. This is what each one rests on, and why it is
 
 The ends of the dials and bars (such as 30 psi and 8000 rpm) are only scales, not readings.
 
-## Tests (1.5.0)
+## Tests (1.6.0)
 
-- iDrive 8: 954 checks passed. iDrive 7: 891 passed. Both on Node 8, the version BMW's screen uses.
+- iDrive 8: 1109 checks passed. iDrive 7: 1043 passed. Both on Node 8, the version BMW's screen uses.
 - A 31-minute endurance run passed on both screens, with steady memory.
 - The Store's own tools built M Power and installed it on a simulated iDrive 7 and iDrive 8.
-- In a real car so far: one drive with 1.3.2 in a 2024 G80 M3 with iDrive 8. The pages new in 1.5.0 have not been in a car yet.
+- In a real car so far: a drive with 1.3.2, one with 1.5.0 and a short, rough one with 1.6.0, in a 2024 G80 M3 with iDrive 8. With 1.6.0 the gear showed while moving, but not stopped with the clutch in. 1.6.0 has not had a detailed test.
 
 ## Screenshots
 
@@ -148,6 +148,7 @@ Do this parked, with the engine running:
 5. Open **Boost test**. It should find a source and show a number near zero or below at idle.
 6. Try each theme, then Full screen, and see whether anything is cut off at the edges.
 7. Open **Fuel & Air** and **Details**, engine warm and running, and take a photo of each after 20 seconds. "--" then means your car does not give that value.
+   For what stays "--" or looks wrong, open **Settings**, **Check page**, **Engine values**, wait 10 seconds and take a photo: it shows what the engine computer sends for each, next to what the app reads from it.
 8. After a drive, compare **Trips** with the car's own trip distance and average, and see what stands under **All time**: "from the car" or "fuel estimated".
 9. At a light with the clutch down, engine on: move the lever and see whether the gear follows. If not, take a photo of **Settings**, **Check page**, **Gear test**.
 10. Lock the car, come back later, and confirm it went to sleep as usual.

@@ -20,7 +20,7 @@ const { Boost } = require('./boost');
 const { identify, named, nameOf, Dials } = require('./cars');
 const { units, KIND } = require('./units');
 const { DemoDrive } = require('./demo');
-const { EVERYTHING, TILES, VALUES, wanted } = require('./engine');
+const { EVERYTHING, TILES, VALUES, RAW_LIST, wanted } = require('./engine');
 const { Store } = require('./trips');
 const { perGallon } = require('./numpad');
 const { ReadOnlyDiag } = require('./kit/readonly-diag');
@@ -458,18 +458,18 @@ class Feed {
         const list = !page ? null : m === 'fuelair' ? TILES.map((x) => x[0]) : m === 'details' ? this.shown(EVERYTHING).filter((k) => !SENT[k] || this._get(SENT[k], t) === null) : null;
         // (on Details they are some of many: asked for less often, so the others get their turn)
         const fuel = check || (page && runs && m === 'overview') ? 500 : runs && !quietBus && m === 'details' && page ? 2500 : runs && !quietBus && this.rec && m !== 'power' && !this.store.flow.k ? 1000 : false;
-        const o = { pressure: page && (check || m === 'power' || m === 'data' || m === 'fuelair' || (m === 'details' && 3000)), gear: check || asks, inner: check, fuel, life: page && m === 'trips', list: list && wanted(list) }, key = JSON.stringify(o);
+        const o = { pressure: page && (check || m === 'power' || m === 'data' || m === 'fuelair' || (m === 'details' && 3000)), gear: check || asks, inner: check, fuel, life: page && m === 'trips', list: list && wanted(list), probe: check && this.probeOn ? Array.from(new Set(RAW_LIST.map((x) => x.id))) : null }, key = JSON.stringify(o);
         // (a manual has no gearbox computer to ask)
         const wantGb = page && m === 'warmup' && this.gearbox() !== 'M';
         if (!wantGb) this.gearboxOil.setActive(false);
         if (key !== this.asksEngine) {
             this.asksEngine = key;
             this.boost.needs(o);
-            if (!o.pressure && !o.gear && !o.fuel && !o.list && !o.life) {
+            if (!o.pressure && !o.gear && !o.fuel && !o.list && !o.life && !o.probe) {
                 this.boost.stop();
             } else {
                 if (!this.linked) this.linked = this.link.init().catch((e) => this.log.warn('engine computer: ' + e));
-                this.linked.then(() => { const n = this.boost.need; if (n.pressure || n.gear || n.fuel || n.list || n.life) this.boost.start(); });
+                this.linked.then(() => { const n = this.boost.need; if (n.pressure || n.gear || n.fuel || n.list || n.life || n.probe) this.boost.start(); });
             }
         }
         if (wantGb && !this.gearboxOil.active) {
