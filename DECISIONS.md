@@ -59,6 +59,9 @@ What was unclear, and the safe simple choice made.
 - Past the Data page a swipe opens Settings, as the bar's order suggests.
 
 **Settings**
+- One flat list, no groups. The two dials are one row and one page, and so are the car model and transmission. Each setting keeps its own saved key, default and help.
+- Car, seat and headlight colors stay three rows. One page for all of them, without scrolling or tabs, left no room for the color names and squeezed the headlight's three bars.
+- On the Dials page, Set keeps what was typed for either dial. On the Car page a pick stays on the page, so both can be set in one visit.
 - Settings has a history and a log page (a QR code, only shown when opened). There is no "Stop all apps" row, as M Power has no service, but M Power still obeys when another app of the kit uses it.
 - M Power is in English.
 

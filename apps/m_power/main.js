@@ -23,7 +23,8 @@ const warm = require('./warmup');
 const healthPage = require('./health');
 const fx = require('./effects');
 const { travel } = require('./shifter');
-const { dialSheet, dialName, priceSheet, priceName } = require('./numpad');
+const { dialsSheet, dialsName, priceSheet, priceName } = require('./numpad');
+const { carSheet, carName } = require('./carpick');
 const { units } = require('./units');
 const { mmode } = require('./mmode');
 const { steady } = require('./kit/steady');
@@ -271,11 +272,11 @@ mgu.run({
         ctx.settingsRow({ key: 'paint', label: 'Car color', open: () => paintSheet(paint) });
         ctx.settingsRow({ key: 'seats', label: 'Seat color', open: () => seatSheet(paint) });
         ctx.settingsRow({ key: 'lights', label: 'Headlight color', value: () => lightName(settings), open: () => lightSheet(paint) });
-        // the ends of the two large dials, on a number pad
-        [['hpmax', 'hp', 'hp'], ['tqmax', 'torque', 'lb-ft']].forEach(([key, dial, u]) => {
-            const metric = () => settings.get('units') === 'metric', unit = () => units(metric()).name(u), own = () => feed.dials().shown(metric()).auto[dial];
-            ctx.settingsRow({ key, label: key, value: () => dialName(settings, key, own(), unit()), open: () => dialSheet({ settings, key, unit, auto: own }) });
-        });
+        // the ends of the two large dials on one number pad, and the car with its transmission: one row for each pair
+        const metric = () => settings.get('units') === 'metric';
+        const dials = { settings, unit: (u) => units(metric()).name(u), auto: (dial) => feed.dials().shown(metric()).auto[dial] };
+        ctx.settingsRow({ key: 'hpmax', also: ['tqmax'], label: 'Dials', value: () => dialsName(dials), open: () => dialsSheet(dials) });
+        ctx.settingsRow({ key: 'model', also: ['gearbox'], label: 'Car', value: () => carName(settings), open: () => carSheet({ settings }) });
         ctx.settingsRow({ key: 'price', label: 'Gas price', value: () => priceName(settings), open: () => priceSheet({ settings }) });
         ctx.settingsRow({ label: 'Check page', value: 'Every signal, boost, gear and engine values', open: () => checkSheet(feed, { version: ctx.spec.version, id8: () => knowScreen(), mmode: tool }) });
         asks();

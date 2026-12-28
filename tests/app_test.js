@@ -317,8 +317,9 @@ test('swiping out of Settings', async () => {
 test('settings', async () => {
     const a = await app({ car: { mph: 54 } }); await wait(200); a.settings(); await wait(200);
     const sh = a.hu.display.sheet, labels = sh.rows().map((r) => r.label);
-    ok(['Theme', 'Units', 'Car model', 'Transmission', 'Animations', 'Demo', 'Check page'].every((l) => labels.some((x) => x.indexOf(l) === 0)), 'the rows ' + labels);
-    ok(labels.includes('Full screen') === (HMI === 8), 'Full screen on iDrive 8 only');
+    ok(labels.join() === LIST.join(), 'the rows, in their order ' + labels);
+    const value = (l) => sh.rows().find((r) => r.label === l).value;
+    ok(value('Dials') === 'Automatic (600 hp, 600 lb-ft)' && value('Car') === 'G80 M3, Manual', 'the merged rows say what is set: ' + value('Dials') + ' / ' + value('Car'));
     // a question mark explains, and changes nothing
     const q = a.hu.display.sheetTargets.filter((t) => t.help); ok(q.length >= 3, 'question marks'); const before = JSON.stringify(a.hu.settings.values);
     a.hu.display._touch(1, q[1].x + 20, q[1].y + 20); a.hu.display._touch(3, q[1].x + 20, q[1].y + 20); await wait(80); ok(sh.child && JSON.stringify(a.hu.settings.values) === before, 'help');
@@ -417,7 +418,7 @@ test('a car that still has Night saved', async () => {
     ok(Object.keys(THEMES).join() === 'fiona,kyalami,m_blue,stealth', 'four themes ' + Object.keys(THEMES));
     const a = await app({ saved: { theme: 'night', animations: false, model: 'g80', gearbox: 'M' }, car: { mph: 54 } }); await until(() => after(a, 'VEHICLE SPEED') === '54', 2500, 'it starts, with its readings');
     ok(a.hu.ctx.theme().name === 'Fiona' && a.hu.settings.get('theme') === 'fiona', 'in Fiona: ' + a.hu.settings.get('theme'));
-    a.settings(); await wait(100); ok(a.hu.display.sheet.rows()[0].value === 'Fiona', 'and Settings say so'); ok(a.hu.settings.get('model') === 'g80' && a.hu.settings.get('gearbox') === 'M', 'the rest as it was saved');
+    a.settings(); await wait(100); ok(a.hu.display.sheet.rows().find((r) => r.label === 'Theme').value === 'Fiona', 'and Settings say so'); ok(a.hu.settings.get('model') === 'g80' && a.hu.settings.get('gearbox') === 'M', 'the rest as it was saved');
     await a.pick('Theme'); const rows = a.hu.display.sheet.rows(); ok(rows.map((r) => r.label).join() === 'Fiona,Kyalami,M Blue,Stealth' && rows[0].on, 'no Night to pick'); a.close();
 });
 
@@ -698,15 +699,19 @@ test('all time: the car\'s own miles and fuel', async () => {
 test('dials with an end of one\'s own', async () => {
     const a = await app({ car: { rpm: 5252, nm: 400 } }), D = a.hu.display, set = a.hu.settings, dial = require(path.join(APP, 'dial')), hands = dial.hands, face = dial.face, ends = []; let seen = {}; dial.hands = (p, t, o) => { seen[o.unit] = o; return hands(p, t, o); }; dial.face = (p, t, o) => { ends.push(o.max); return face(p, t, o); };
     await page(a, 1); await until(() => power(a).hp === '295', 1500, 'there'); ok(seen.HP.max === 600 && seen['LB-FT'].max === 600, 'automatic');
-    a.settings(); await wait(100); await a.pick('Horsepower dial'); const sh = D.sheet, key = async (k) => { D._paintSheet(); const q = D.sheetTargets[2 + ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Delete', '0', 'Set'].indexOf(k)]; await poke(a, q.x + q.w / 2, q.y + q.h / 2); };
-    for (const k of ['3', '0', '7', 'Delete', '0', 'Set']) await key(k); ok(set.get('hpmax') === '300' && !sh.child, 'typed 300 ' + set.get('hpmax')); ok(sh.rows().find((r) => r.label === 'Horsepower dial').value === '300 hp', 'the row says it');
-    await a.pick('Torque dial'); for (const k of ['0', '9', '9', 'Set']) await key(k); ok(sh.child && set.get('tqmax') === 'auto' && a.said.now.includes('From 100 to 1500'), 'too small: says so'); for (const k of ['0', 'Set']) await key(k); ok(set.get('tqmax') === '990', '990');
-    await a.pick('Torque dial'); for (const k of ['1', '5', '0', '1', 'Set']) await key(k); ok(sh.child && set.get('tqmax') === '990' && a.said.now.includes('From 100 to 1500'), 'over 1500: says so'); for (const k of ['Delete', '0', 'Set']) await key(k); ok(!sh.child && set.get('tqmax') === '1500', '1500 is the most'); set.set('tqmax', '990', 'user');
-    D.closeSheet(); await wait(300); ok(seen.HP.max === 300 && seen['LB-FT'].max === 990 && seen.HP.value > 290, 'the dials ' + seen.HP.max); ok(ends.slice(-3).join() === '300,990,30', 'their scales too ' + ends);
+    // one page for both: Back, Automatic and the card of horsepower, the same of torque, then the keys
+    a.settings(); await wait(100); await a.pick('Dials'); const sh = D.sheet, tap = async (i) => { D._paintSheet(); const q = D.sheetTargets[i]; await poke(a, q.x + q.w / 2, q.y + q.h / 2); }, key = (k) => tap(5 + ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Delete', '0', 'Set'].indexOf(k)), TORQUE_CARD = async () => { D._paintSheet(); const q = D.sheetTargets[4]; await poke(a, q.x + 40, q.y + q.h - 30); };
+    const value = () => sh.rows().find((r) => r.label === 'Dials').value;
+    for (const k of ['3', '0', '7', 'Delete', '0', 'Set']) await key(k); ok(set.get('hpmax') === '300' && !sh.child, 'typed 300 ' + set.get('hpmax')); ok(value() === '300 hp, Automatic (600 lb-ft)', 'the row says it: ' + value());
+    await a.pick('Dials'); await TORQUE_CARD(); for (const k of ['0', '9', '9', 'Set']) await key(k); ok(sh.child && set.get('tqmax') === 'auto' && a.said.now.includes('From 100 to 1500'), 'too small: says so'); for (const k of ['0', 'Set']) await key(k); ok(set.get('tqmax') === '990' && set.get('hpmax') === '300', '990');
+    await a.pick('Dials'); await TORQUE_CARD(); for (const k of ['1', '5', '0', '1', 'Set']) await key(k); ok(sh.child && set.get('tqmax') === '990' && a.said.now.includes('From 100 to 1500'), 'over 1500: says so'); for (const k of ['Delete', '0', 'Set']) await key(k); ok(!sh.child && set.get('tqmax') === '1500', '1500 is the most'); set.set('tqmax', '990', 'user');
+    D.closeSheet(); await until(() => seen.HP.max === 300 && seen['LB-FT'].max === 990 && seen.HP.value > 290, 1500, 'the dials ' + seen.HP.max); await wait(100); ok(ends.slice(-3).join() === '300,990,30', 'their scales too ' + ends);
     set.set('units', 'metric'); await wait(300); ok(seen.PS.max === 300 && seen.Nm.max === 1340, 'in PS and Nm ' + seen.PS.max + ' ' + seen.Nm.max); set.set('units', 'us');
-    // the controller: 4, 5, 0, Set, and back to automatic
-    a.settings(); await wait(100); await a.pick('Horsepower dial'); const s2 = D.sheet, c = s2.child; for (const i of [4, 5, 11, 12]) { while (c.focus < i) c.move(1); while (c.focus > i) c.move(-1); await s2.press(); } ok(set.get('hpmax') === '450' && !s2.child, 'by the controller ' + set.get('hpmax'));
-    await a.pick('Horsepower dial'); D._paintSheet(); const q = D.sheetTargets[1]; await poke(a, q.x + 40, q.y + 40); ok(set.get('hpmax') === 'auto', 'automatic again'); D.closeSheet(); a.close();
+    // the controller: the card pressed goes on to the keys; 4, 5, 0, then torque's card, and Set keeps both
+    a.settings(); await wait(100); await a.pick('Dials'); const s2 = D.sheet, c = s2.child, at = async (i) => { while (c.focus < i) c.move(1); while (c.focus > i) c.move(-1); await s2.press(); };
+    ok(c.focus === 0, 'starts on horsepower'); await at(0); ok(c.focus === 4, 'then on the keys'); for (const i of [7, 8, 14]) await at(i); await at(2); for (const i of [9, 14, 14, 15]) await at(i);
+    ok(set.get('hpmax') === '450' && set.get('tqmax') === '600' && !s2.child, 'by the controller ' + set.get('hpmax') + ' ' + set.get('tqmax'));
+    await a.pick('Dials'); await tap(1); ok(set.get('hpmax') === 'auto' && set.get('tqmax') === '600' && s2.child, 'horsepower automatic again'); await tap(3); ok(set.get('tqmax') === 'auto', 'and torque'); D.closeSheet(); a.close();
     dial.hands = hands; dial.face = face; const { dialEnd } = require(path.join(APP, 'numpad')); ['', 'x', '99', '1501', '3000', '0300', null, '-300'].forEach((v) => ok(dialEnd(v, 'hpmax', false) === null || v === '0300', 'junk is automatic: ' + v)); ok(dialEnd('m480', 'hpmax', true) === 480 && dialEnd('m480', 'hpmax', false) === 470, 'typed in PS');
     // no scale writes two numbers into one another
     for (const max of [100, 130, 251, 300, 399, 401, 475, 505, 1001, 1950, 2999]) { const at = []; dial.face({ arc() {}, line() {}, text: (s, x, y) => at.push([x, y, s]) }, { tick: '#ffffff' }, { max }); let least = 99; at.forEach((p, i) => { if (i) least = Math.min(least, Math.hypot(p[0] - at[i - 1][0], p[1] - at[i - 1][1])); }); ok(least > 12 && at[at.length - 1][2] === String(max) && at.length >= 4 && at.length <= 11, max + ': ' + at.map((p) => p[2]) + ' ' + least.toFixed(1)); }
@@ -1263,6 +1268,41 @@ test('Stay in M Sport: the setting reaches its tool, and the Check page shows wh
     await until(() => words(a).some((x) => /ROAD: sent, car switched/.test(x)), 5000, 'says so ' + words(a).join(' | ')); await until(() => words(a).includes('ROAD, your choice'), 2000, 'your choice ' + words(a).join(' | '));
     await wait(3000); ok(hu.presses.length === 4, 'left in ROAD'); a.close();
     await new Promise((r) => tool.close(r)); delete process.env.M_POWER_MMODE_SOCKET;
+});
+
+/** the Settings list, in its order (iDrive 7 has neither of the two that are iDrive 8's) */
+const LIST = ['Stay in M Sport', 'Units', 'Full screen', 'Theme', 'Car color', 'Seat color', 'Headlight color', 'Dials', 'Car', 'Record trips', 'Gas price', 'One-foot rollout', 'Animations', 'Demo', 'Check page']
+    .filter((l) => HMI === 8 || (l !== 'Stay in M Sport' && l !== 'Full screen'));
+
+test('every setting from its place in the list is saved', async () => {
+    const fs = require('fs'), a = await app({}), D = a.hu.display, set = a.hu.settings;
+    await until(() => a.said.last.length > 5, 2500, 'started');
+    const saved = (k) => JSON.parse(fs.readFileSync(path.join(a.tmp, 'settings.json'), 'utf8'))[k];
+    const sheet = () => { a.settings(); return D.sheet; };
+    let sh = sheet(); await wait(100);
+    ok(sh.rows().map((r) => r.label).join() === LIST.join(), 'the list ' + sh.rows().map((r) => r.label));
+    const done = {}, keep = (k, v) => { done[k] = v; ok(set.get(k) === v && saved(k) === v, k + ' is saved as ' + v + ': ' + saved(k)); };
+    const tap = async (i, dy) => { D._paintSheet(); const q = D.sheetTargets[i]; await poke(a, q.x + q.w / 2, q.y + (dy === undefined ? q.h / 2 : dy)); };
+    const back = async () => { D._paintSheet(); await tap(0); ok(D.sheet === sh && !sh.child && !sh.open, 'Back to the list'); };
+    // a switch: its row flips it
+    const flip = async (label, k) => { const was = set.get(k); await a.pick(label); keep(k, !was); };
+    // a list of values: its row, then the value
+    const choose = async (label, k, v) => { await a.pick(label); const i = set.item(k).options.findIndex((o) => o[0] === v); sh.sub = i; await sh.choose(); keep(k, v); };
+    if (HMI === 8) { await flip('Stay in M Sport', 'msport'); await flip('Full screen', 'fullscreen'); }
+    await choose('Units', 'units', 'metric'); await choose('Theme', 'theme', 'stealth');
+    for (const [label, k, v] of [['Car color', 'paint', 'isle'], ['Seat color', 'seats', 'ivory']]) { await a.pick(label); await tap(1 + set.item(k).options.findIndex((o) => o[0] === v)); keep(k, v); await back(); }
+    await a.pick('Headlight color'); await tap(1 + set.item('lights').options.findIndex((o) => o[0] === '#ffd800'), 40); keep('lights', '#ffd800'); await back();
+    // the dials' page: keys from target 5 on (1-9, Delete, 0, Set); torque's card is target 4
+    await a.pick('Dials'); for (const i of [5 + 3, 5 + 10, 5 + 10]) await tap(i); await tap(4, 150); for (const i of [5 + 4, 5 + 10, 5 + 10, 5 + 11]) await tap(i); keep('hpmax', 'm400'); keep('tqmax', 'm500');
+    // the car's page: the three transmissions, then the cars
+    await a.pick('Car'); await tap(1 + set.item('gearbox').options.findIndex((o) => o[0] === 'A')); keep('gearbox', 'A'); await tap(4 + set.item('model').options.findIndex((o) => o[0] === 'g09')); keep('model', 'g09'); ok(sh.child, 'both on the one page'); await back();
+    ok(sh.rows().find((r) => r.label === 'Car').value === 'XM, Automatic', 'the row says both');
+    await flip('Record trips', 'trips');
+    await a.pick('Gas price'); for (const k of [0, 8, 10, 11]) await tap(2 + k); keep('price', 'm190');
+    await flip('One-foot rollout', 'rollout'); await flip('Animations', 'animations'); await flip('Demo', 'demo');
+    const offered = a.hu.ctx.spec.settings.filter((x) => HMI === 8 || (x.key !== 'msport' && x.key !== 'fullscreen')).map((x) => x.key);
+    ok(offered.every((k) => k in done) && Object.keys(done).length === offered.length, 'every one of them: ' + offered.filter((k) => !(k in done)));
+    D.closeSheet(); a.close();
 });
 
 (async () => {

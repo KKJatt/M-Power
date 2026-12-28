@@ -50,17 +50,20 @@ A reading that has not come for a while stays, in gray, until a new one arrives.
 
 | Setting | Choices |
 |---|---|
+| Stay in M Sport | On or off (iDrive 8, see below) |
+| Units | US (mph, °F, gal, lb-ft, psi) or metric (km/h, °C, L, Nm, bar) |
+| Full screen | Covers the car's top and climate bars (iDrive 8). Tap the middle to bring them back. A swipe shows the page names for a moment |
 | Theme | Fiona, Kyalami, M Blue, Stealth |
 | Car color | 24 BMW paints, such as Isle of Man Green, Portimao Blue, Sao Paulo Yellow and Alpine White |
 | Seat color | Black, Silverstone, Ivory White, Fiona Red, Kyalami Orange, Tartufo, Yas Marina Blue, Fjord Blue |
 | Headlight color | 8 ready colors, or mix any color you like |
-| Horsepower and torque dials | Automatic for your car, or type the number where the circle should end (100 to 1500) |
+| Dials | Horsepower and torque on one page: automatic for your car, or type the number where each circle should end (100 to 1500) |
+| Car | Model and transmission on one page: found by itself, or pick your own |
 | Record trips | On or off |
-| One-foot rollout | Starts the 0-60 clock after the first foot, like a drag strip |
 | Gas price | Type yours to see what each trip costs |
-| Units | US (mph, °F, gal, lb-ft, psi) or metric (km/h, °C, L, Nm, bar) |
-| Full screen | Covers the car's top and climate bars (iDrive 8). Tap the middle to bring them back. A swipe shows the page names for a moment |
-| Car and transmission | Found by itself, or pick your own |
+| One-foot rollout | Starts the 0-60 clock after the first foot, like a drag strip |
+| Animations | On or off |
+| Demo | A made-up drive, to look around |
 
 ![Four of the 24 car colors](docs/screens/colors.jpg)
 
@@ -70,7 +73,7 @@ Works with touch and the iDrive controller. In Settings, tap a question mark, or
 
 It's built for any BMW with iDrive 7 or iDrive 8 that can run the MGU Store, not only M cars.
 
-- **It finds your car by itself** (BMWs sold in the US from 2019 on). If it only shows "BMW", pick yours in Settings, Car model. What you pick stays.
+- **It finds your car by itself** (BMWs sold in the US from 2019 on). If it only shows "BMW", pick yours in Settings, Car. What you pick stays.
 - **M cars** can also be picked by hand: M2, M3, M4, M5, M8, X3 M, X4 M, X5 M, X6 M and XM.
 - **Any other BMW** can use "Other BMW", with dials that suit a wide range of cars.
 - **Manual or automatic**: both are supported.
