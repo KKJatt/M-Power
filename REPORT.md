@@ -2,8 +2,8 @@
 
 ## Version 1.6.1: Fuel & Air from the start, less going on after you leave
 
-- **Fuel & Air**: its lines are kept from when M Power opens, on any page but Timer and Health, and after you leave it, while the engine runs.
-- **Leaving M Power**: only trips and the Fuel & Air lines go on. Trips stop when the car is switched off. Peak marks, g-force highs, wheelspin and cold starts are only taken while M Power is on screen, and the highs start again with the next drive. The app itself stays loaded until the car's screen goes to sleep.
+- **Fuel & Air**: its lines are kept from when M Power opens, on every tab but Timer and Health, and after you leave it, while the engine runs.
+- **Leaving M Power**: only trips and the Fuel & Air lines go on. Trips stop when the car is switched off. Peak marks, g-force highs, wheelspin and cold starts are only taken while M Power is on screen, and the highs start again with the next drive. The app itself stays loaded.
 - **Details**: targets are read as often as the values beside them. The two particulate filter rows are gone.
 - **Check page**: the new **Engine values** shows what the engine computer sends for the rows that stayed "--" or looked wrong.
 
