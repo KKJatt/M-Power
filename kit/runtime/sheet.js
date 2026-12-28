@@ -198,7 +198,7 @@ function listSheet(settings, title, opts) {
             } else if (version) {
                 const head = 'M Power ' + version, more = opts.note && opts.note();
                 r.text(head, 44, TOP + 40, 32, t.text, { font: 'bold' });
-                r.text((more ? more + '  ·  ' : '') + 'built on JattTube by KKJatt', 44 + r.textWidth(head, 32, { font: 'bold' }) + 28, TOP + 39, 22, t.dim);
+                if (more) r.text(more, 44 + r.textWidth(head, 32, { font: 'bold' }) + 28, TOP + 39, 22, t.dim);
             }
             const targets = [];
             // Back: top right on every page

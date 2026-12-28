@@ -18,7 +18,7 @@ function decode(way, d) {
     if (!d || d.length < way.at + n) return null;
     let r = 0;
     for (let i = 0; i < n; i++) r = r * 256 + d[way.at + i];
-    if (way.bad === r) return null;
+    if (way.bad === r || (way.has && !(d[0] & way.has))) return null;
     if (way.t[0] === 's' && r >= Math.pow(2, 8 * n - 1)) r -= Math.pow(2, 8 * n);
     if (way.pick) return way.pick(r);
     return r * way.k + way.o;
@@ -69,7 +69,7 @@ const VALUES = {
     low: v('Low pressure fuel', 'psi oil', 0, [did('58F3', 'u16', 0.001), did('5463', 's16', 0.001)], [0, 220], psi),
     quality: v('Fuel quality', 'RON', 0, [did('5776', 'u8', -7 * 0.00390625, 98)], [90, 98.1]),
 
-    target: v('Boost target', 'psi', 1, [did('4AB0', 'u16', 0.0390625), pid(0x70, 'u16', 0.3125, 0, { at: 1 })], [3, 80], hPa, { minus: 'ambient' }),
+    target: v('Boost target', 'psi', 1, [did('4AB0', 'u16', 0.0390625), pid(0x70, 'u16', 0.3125, 0, { at: 1, has: 1 })], [3, 80], hPa),
     manifold: v('Manifold, absolute', 'psi', 1, [did('4A2D', 'u16', 0.078125), pid(0x0B, 'u8', 10, 0, { bad: 255 })], [0, 80], hPa),
     mass: v('Air flow', 'lb/min', 1, [did('5511', 's16', 0.1, 0, { bad: 0 }), did('4ABC', 'u16', 0.1, 0, { bad: 0 }), did('56BA', 'u16', 0.03125, 0, { bad: 0 }), pid(0x10, 'u16', 0.036, 0, { bad: 0 })], [0, 160], (n) => n * 0.0367437),
     fill: v('Air charge', '%', 0, [did('5813', 'u8', 0.75), pid(0x43, 'u16', 100 / 255)], [0, 400]),

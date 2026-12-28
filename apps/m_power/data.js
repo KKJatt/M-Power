@@ -6,6 +6,7 @@
  */
 const { commas } = require('./units');
 const { backdrop, demoTag } = require('./backdrop');
+const { speed } = require('./overview');
 
 // (the number font has every digit equally wide, so numbers stand still as they change; it has no letters: P, R, N)
 const fontOf = (v) => (/[A-Z]/.test(v) ? 'bold' : 'num');
@@ -24,7 +25,7 @@ function texts(d) {
         blocks: [
             { name: 'ENGINE', rows: [['Engine speed', num(none(d.rpm) ? null : Math.round(d.rpm / 10) * 10), 'rpm'], ['Horsepower', w('hp', d.hp), n('hp')], ['Torque', w('lb-ft', d.torque), n('lb-ft')], ['Boost', w('psi', d.boost), n('psi')], ['Engine load', num(d.load), '%']] },
             { name: 'TEMPERATURES', rows: [['Engine oil', num(d.oil), n(F)], ['Coolant', num(d.coolant), n(F)], ['Intake air', num(d.intake), n(F)], ['Outside', num(d.outside), n(F)], ['Air pressure', w('psi', d.air), n('psi')]] },
-            { name: 'DRIVING', rows: [['Speed', num(d.speed), n('mph')], ['Gear', d.gear === null ? '--' : d.gear, ''], ['G force', num(g ? Math.sqrt(d.gLong * d.gLong + d.gLat * d.gLat) : null, 2), 'g'], ['Highest G', num(m && m.seen ? m.all : null, 2), 'g'], ['Driving time', clock(d.time), 'h']] },
+            { name: 'DRIVING', rows: [['Speed', speed(d), n('mph')], ['Gear', d.gear === null ? '--' : d.gear, ''], ['G force', num(g ? Math.sqrt(d.gLong * d.gLong + d.gLat * d.gLat) : null, 2), 'g'], ['Highest G', num(m && m.seen ? m.all : null, 2), 'g'], ['Driving time', clock(d.time), 'h']] },
             { name: 'FUEL AND BATTERY', rows: [['Fuel', w('gal', d.fuel), n('gal')], ['Range', num(d.range), n('mi')], ['Average', w('mpg', d.avg), n('mpg')], ['Odometer', commas(num(d.odo)), n('mi')], ['Battery', num(d.volts, 1), 'V']] },
         ],
         tires: [0, 1, 2, 3].map((i) => { const t = d.tires && d.tires[i] || { p: null, t: null }; return { p: w('psi tire', t.p), t: none(t.t) ? '--' : num(t.t) + n(F) }; }),

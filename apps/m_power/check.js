@@ -92,23 +92,24 @@ function checkSheet(feed, info) {
     };
 
     const drawGears = (r, t, top, bottom) => {
-        const x = feed.gears(), g = 16, n = x.list.length, w = (RIGHT - LEFT - g * (n - 1)) / n, h = bottom - top - 74;
+        const x = feed.gears(), g = 16, n = x.list.length, w = (RIGHT - LEFT - g * (n - 1)) / n, h = bottom - top - 98;
         x.list.forEach((s, i) => {
             const X = LEFT + i * (w + g), cx = X + w / 2;
             // the one in use: lighter, with the theme's line over it, as the page shown in the bar
             r.fillRect(X, top, w, h, withAlpha(ink(t), s.used ? 0.1 : 0.04));
             if (s.used) r.fillRect(X, top, w, 4, t.sel);
             const C = { align: 'center', font: 'bold' };
-            r.text(s.name, cx, top + 36, 25, t.text, C);
-            r.text('raw value', cx, top + 72, 19, t.dim, { align: 'center' });
+            r.text(s.name, cx, top + 34, 25, t.text, C);
+            r.text('raw value', cx, top + 62, 19, t.dim, { align: 'center' });
             // a source with two parts: one under the other
-            const parts = String(s.raw).split(' / '), two = parts.length > 1, size = two ? 40 : 76;
-            parts.forEach((p, k) => r.text(p, cx, top + (two ? 116 + k * 46 : 144), fit(r, p, size, w - 28, BOLD), p === '--' ? t.dim : t.text, C));
-            r.text('reads as', cx, top + h - 92, 19, t.dim, { align: 'center' });
-            r.text(s.means, cx, top + h - 44, 48, s.means === '--' ? t.dim : t.text, C);
+            const parts = String(s.raw).split(' / '), two = parts.length > 1, size = two ? 34 : 60;
+            parts.forEach((p, k) => r.text(p, cx, top + (two ? 96 + k * 35 : 120), fit(r, p, size, w - 28, BOLD), p === '--' ? t.dim : t.text, C));
+            r.text('reads as', cx - 4, top + h - 42, 19, t.dim, { align: 'right' });
+            r.text(s.means, cx + 12, top + h - 40, 34, s.means === '--' ? t.dim : t.text, { font: 'bold' });
             r.text(s.answers === 'yes' ? s.rate.toFixed(1) + ' a second' : s.answers, cx, top + h - 14, 19, t.dim, { align: 'center' });
         });
         const u = x.used, from = x.list.find((s) => s.used);
+        const s = 'Display data, sent:  ' + feed.display.sent + '   \u00b7   asked:  ' + feed.display.asked; r.text(s, LEFT + 4, bottom - 66, fit(r, s, 19, RIGHT - LEFT - 8), t.dim);
         r.text('The main pages show:  ' + (u.text === null ? '--' : u.text) + (from ? '   (from ' + from.name + ')' : ''), LEFT + 4, bottom - 24, 30, t.text, BOLD);
         r.text('Clutch down, parked: go through N, 1 to 6 and R, a photo of each.', RIGHT, bottom - 25, 21, t.dim, { align: 'right' });
         most = 0;

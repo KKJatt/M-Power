@@ -1,7 +1,7 @@
 'use strict';
 /**
  * details.js - Details: all the engine computer tells, on one page. Eight groups in six columns, and a table for the cylinders under
- * the first two. A value this car does not have stays "--".
+ * the first two. Each value stays until its next reading; one older than a minute is dimmed, and one this car does not have stays "--".
  */
 const { GROUPS, CYLINDERS, about } = require('./engine');
 const { written } = require('./fuelair');
@@ -19,13 +19,13 @@ function layout(L) {
 /** The page's words: { groups: { key: [[label, value, unit], ...] }, table: [[label, value of cylinder 1, ...], ...] } */
 function texts(d) {
     const vals = d.vals || {}, has = (k) => vals[k] !== undefined, groups = {};
-    GROUPS.forEach((g) => { groups[g.key] = g.list.filter(has).map((k) => { const w = written(k, vals[k], d.units); return [about(k).name, w.v, w.u]; }); });
+    GROUPS.forEach((g) => { groups[g.key] = g.list.filter(has).map((k) => { const w = written(k, vals[k], d.units); return [about(k).name, w.v, w.u, !!(d.old && d.old[k])]; }); });
     return { groups, table: CYLINDERS.map((c) => [c[0]].concat(c[1].map((k) => (has(k) ? written(k, vals[k], d.units).v : '')))) };
 }
 
 function details(p, t, d, L) {
     const G = layout(L), s = texts(d), colX = (c) => G.x + c * (G.cw + G.gap), base = (row, size) => G.top + (row + 0.5) * G.step + size * 0.36;
-    const value = (v, x, row) => p.text(v, x, base(row, G.size), G.size, v === '--' ? t.dim : t.text, { font: /[A-Za-z]/.test(v) ? 'bold' : 'num', align: 'right' });
+    const value = (v, x, row, old) => p.text(v, x, base(row, G.size), G.size, old || v === '--' ? t.dim : t.text, { font: /[A-Za-z]/.test(v) ? 'bold' : 'num', align: 'right' });
     const heading = (name, x, row, w) => { p.text(name, x, base(row, G.head), G.head, t.sel, BOLD); p.rect(x, G.top + (row + 1) * G.step - 3, w, 2, t.edge); };
     backdrop(p, t, L);
     COLUMNS.forEach((keys, c) => {
@@ -40,7 +40,7 @@ function details(p, t, d, L) {
                 // (units in a column of their own, so the numbers end under one another)
                 const uw = p.width(r[2], G.unit, SMALL), room = col - G.unit * 0.4, w = p.width(r[1], G.size, { font: 'num' }), lw = p.width(r[0], G.label, SMALL), most = G.cw - col - w - G.unit * 0.6;
                 p.text(r[0], x, base(row, G.label), lw > most ? G.label * most / lw : G.label, t.dim, SMALL);
-                value(r[1], x + G.cw - col, row);
+                value(r[1], x + G.cw - col, row, r[3]);
                 p.text(r[2], x + G.cw - room, base(row, G.size), uw > room ? G.unit * room / uw : G.unit, t.dim, SMALL);
                 row++;
             });

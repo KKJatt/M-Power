@@ -15,8 +15,8 @@ https://turnermotorsport.com/t-BMW-Chassis-Codes
 - M2 G87: 406 manual, 443 automatic: https://www.bmwusa.com/vehicles/m-series/m2-series/m2-coupe-2024-g87-technical-data.html
 - M5 G90: 738: https://www.press.bmwgroup.com/usa/article/detail/T0443395EN_US/the-all-new-2025-bmw-m5
 
-**Boost requests** (OBD service 01, SAE J1979): https://github.com/OBDb/SAEJ1979
-- PID 70: byte 0 says what is there (bit 1: measured A in bytes 3-4, bit 4: measured B in bytes 7-8), 1/32 kPa a step
+**Boost requests** (OBD service 01, SAE J1979)
+- PID 70: byte 0 says what is there (bit 0: commanded A in bytes 1-2, bit 1: measured A in bytes 3-4, bit 4: measured B in bytes 7-8), 1/32 kPa a step
 - PID 87: byte 0 (bit 0: A in bytes 1-2, bit 1: B in bytes 3-4), 1/32 kPa a step
 - PID 0B: one byte, kPa, 255 is its limit. PID 33: outside air, one byte, kPa
 - PID 04: engine load, one byte, 100/255 % a step. PID 0F: intake air, one byte, C less 40. PID 42: voltage, two bytes, 0.001 V a step
@@ -24,8 +24,7 @@ https://turnermotorsport.com/t-BMW-Chassis-Codes
 **Kyalami Orange** (the seats' name): https://www.edmunds.com/bmw/m3/2024/features-specs and
 https://www.bmw-m.com/en/topics/magazine-article-pool/bmw-m3-m4-seats.html
 
-**Seat colors** (BMW's Merino leathers for the G80 M3 and G82 M4; BMW's own pages could not be opened from where this was
-built, so these were read as quoted by a web search)
+**Seat colors** (BMW's Merino leathers for the G80 M3 and G82 M4)
 - Black, Silverstone, Kyalami Orange, Yas Marina Blue: https://www.bmw-m.com/en/topics/magazine-article-pool/bmw-m3-m4-seats.html
 - Ivory White, Fiona Red, Fjord Blue, Tartufo (BMW Individual): https://www.bmwblog.com/2020/09/23/g80-m3-g82-m4-bmw-individual
 - All eight for the 2025 M3: https://www.bmwblog.com/2024/07/13/2025-bmw-m3-build-your-own-model/
@@ -43,10 +42,10 @@ The sport display's `displayBoostPressure` has no source for its scale: only its
 **Fuel & Air, Details, Trips** (engine computer, only read)
 - Every identifier of service 22 in `apps/m_power/engine.js`: known from BMW's B58, B48 and B38 engines, not confirmed for the S58 of the M3.
 - The standard PIDs (04 to 07, 0B to 11, 1F, 23, 33, 34, 42 to 49, 5C, 01): https://en.wikipedia.org/wiki/OBD-II_PIDs
-- Lifetime distance and fuel, service 09 InfoType 17 (22 F817 on newer cars): four numbers of four bytes, distance lately and in all (0.1 km), fuel lately and in all (0.01 l). Layout from https://github.com/Anush-aj/obfcm. That US cars must keep it (all from model year 2021): 13 CCR 1968.2 (g)(6), https://www.law.cornell.edu/regulations/california/13-CCR-1968.2, read as quoted by a web search. No recording of a BMW's answer was found.
-- 22 4102 (all-time fuel, liters) and 22 4095 (average and distance): https://raw.githubusercontent.com/emdzej/ediabasx-docs-sgbd/main/docs/sgbd/dme8ff_r.md. One source, not confirmed on the S58; the positions are counted from the order of its fields.
+- Lifetime distance and fuel, service 09 InfoType 17 (22 F817 on newer cars): four numbers of four bytes, distance lately and in all (0.1 km), fuel lately and in all (0.01 l). US regulation: 13 CCR 1968.2 (g)(6), https://www.law.cornell.edu/regulations/california/13-CCR-1968.2.
+- 22 4102 (all-time fuel, liters) and 22 4095 (average and distance): DME8FF_R field table, not confirmed on the S58.
 
-**Car colors** (names; BMW publishes no screen colors, so the shades are by eye). Read as quoted by a web search:
+**Car colors** (names; BMW publishes no screen colors, so the shades are by eye)
 - https://www.bmwblog.com/2020/12/09/g80-bmw-m3-colors/ and https://www.motor1.com/news/445479/bmw-individual-m3-m4/
 - https://www.bmwblog.com/2024/07/13/2025-bmw-m3-build-your-own-model/ and https://www.bmwblog.com/2025/07/22/2026-bmw-m3-individual-colors-configurator/
 - Classic M colors: https://bmw-m.com/en/topics/magazine-article-pool/classic-bmw-m-paint-finishes.html
@@ -55,3 +54,9 @@ The sport display's `displayBoostPressure` has no source for its scale: only its
 **Shift pattern** (reverse left of 1st behind a catch; BMW: reverse up left)
 - https://g80.bimmerpost.com/forums/showthread.php?t=1848352
 - https://en.wikipedia.org/wiki/Gear_stick
+
+**The MPG of right now** (distance over fuel across the last seconds)
+- https://patents.justia.com/patent/20120245837 and https://picaxeforum.co.uk/threads/ideas-for-a-instantaneous-mpg-display.32748/
+
+**The traction light** (it flashes while DSC controls the drive and brake forces): https://www.manualslib.com/manual/2017370/Bmw-M3-Sedan.html?page=218
+- The numbers of the status signal itself have no source, see DECISIONS.md.

@@ -2,7 +2,7 @@
   "id": "m_power",
   "title": "M Power",
   "description": "Horsepower, torque, boost and gear for BMW M cars, and the car at a glance. Read-only.",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "vendor": "jsktut",
   "loggingId": "MPWR",
   "mguHmi": ["ID7", "ID8"],
@@ -27,6 +27,8 @@
     "de.bmw.infotainment.displaydataserver.DisplayDataServer": { "_optional": "a manual's gear, and the speed the cluster shows", "functionalLibraryData": "rs" },
     "de.bmw.infotainment.displaydata.DisplayDataServer2": { "_optional": "one more gear reading on the check page", "functionalLibraryData": "rs" },
     "de.bmw.infrastructure.VehicleCondition": { "_optional": "knowing when a new drive starts, and letting the car sleep", "VehicleCondition": "rs", "vehicleConditionNoCrc": "rs" },
+    "de.bmw.infrastructure.analytics.BasicDataSet": { "_optional": "gearbox oil temperature on the Warm Up page", "basicDataSet": "s" },
+    "de.bmw.infotainment.KombiInterface_2": { "_optional": "service requirements on the Health page", "cbsDataServiceList": "rs" },
     "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": { "_optional": "boost, a manual's gear and fuel use from the engine computer", "_instances": "SystemFunctionsInternalTasuInst1", "_methods": ["sendTasuRequest"], "_broadcasts": ["sendTasuResponse"] }
   },
   "settings": [
@@ -95,6 +97,9 @@
       "help": ["What a gallon costs you, for the cost of your trips.",
         "Type it in cents: 389 is $3.89.",
         "A trip keeps the price it was driven with. Without a price the cost shows \"--\"."] },
+    { "key": "rollout", "label": "One-foot rollout", "type": "bool", "default": false,
+      "help": ["Starts standing acceleration times after the car has rolled one foot, like a drag strip beam.",
+        "Off by default. Rollout runs keep separate best times from standing start times."] },
     { "key": "animations", "label": "Animations", "type": "bool", "default": true,
       "help": ["Turns these on or off:",
         "The headlights when the app opens.",

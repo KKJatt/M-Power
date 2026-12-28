@@ -22,7 +22,7 @@ const minutes = Number(process.argv[2]) || 31;
         a.car.set({ mph: d.speed, rpm: d.rpm, gLong: d.gLong, gLat: d.gLat, coolF: d.coolant, nm: d.torque / 0.737562, psi: d.boost, slip: d.slip, shown: d.speed + 1, using: d.rpm / 400, gear: d.gear, litres: 40 - Math.floor((Date.now() - t0) / 120000) });
         a.car.ecu.dids[0x5881] = [Number(d.gear) || 0]; a.car.ecu.flow = d.rpm / 400;
         await wait(100); step++;
-        if (step % 300 === 0) a.hu.display.onTab((step / 300) % 6);
+        if (step % 300 === 0) a.hu.display.onTab((step / 300) % 9);
         if (step % 900 === 450) { a.settings(); await wait(1500); await a.pick('Check page'); await wait(3000); a.hu.display.closeSheet(); }
         // the car's colours: a finger along the headlight's bar, then a seat, picked over and over
         if (step % 900 === 750) {

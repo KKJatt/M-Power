@@ -10,7 +10,7 @@ const { shot } = require('./shot');
 const { ENGINE } = require('./fakecar');
 const HMI = Number(process.argv[2]), dir = path.resolve(process.argv[3]), ref = process.argv[4];
 const car = { mph: 54, rpm: 4200, nm: 420, oilF: 203, litres: 38, km: 412, odoKm: 24859, gear: '4', psi: 14.2, gLong: 0.42, gLat: -0.18 }, fuel = { flow: 11 };
-const jobs = {}, NAMES = ['overview', 'power', 'data', 'fuelair', 'trips', 'details'], PAGES = NAMES.map((n, i) => i);
+const jobs = {}, NAMES = ['overview', 'power', 'data', 'fuelair', 'trips', 'timer', 'details', 'warmup', 'health'], PAGES = NAMES.map((n, i) => i);
 ['fiona', 'kyalami', 'm_blue', 'stealth'].forEach((theme) => {
     PAGES.forEach((page) => (HMI === 8 ? [0, 1] : [0]).forEach((full) => {
         const n = [NAMES[page], theme].concat(full ? 'full' : []).join('-');
@@ -50,8 +50,8 @@ jobs['dial pad typed'] = { theme: 'm_blue', car, do: ['settings', 'Horsepower di
 // Power near its end, with the wheels spinning, with dials of its own, and in every gear
 const hard = Object.assign({}, car, { rpm: 6400, nm: 640, psi: 24, slip: 0.2 });
 ['fiona', 'kyalami', 'm_blue', 'stealth'].forEach((theme) => { jobs['power-hot-' + theme] = { theme, page: 1, car: Object.assign({}, hard, { slip: 0 }), sets: { animations: true, hpmax: '600' }, wait: 1700 }; });
-jobs['power-slip'] = { page: 1, car: hard, sets: { hpmax: '800' } };
-if (HMI === 8) jobs['power-slip-full'] = { page: 1, car: hard, sets: { hpmax: '600', fullscreen: true, theme: 'm_blue' } };
+jobs['power-slip'] = { page: 1, car: hard, sets: { hpmax: '800' }, do: [{ spin: 0.2 }], wait: 50 };
+if (HMI === 8) jobs['power-slip-full'] = { page: 1, car: hard, sets: { hpmax: '600', fullscreen: true, theme: 'm_blue' }, do: [{ spin: 0.2 }], wait: 50 };
 ['350', '475', '1250'].forEach((hpmax) => { jobs['power-dial-' + hpmax] = { page: 1, car, sets: { hpmax, tqmax: '330' } }; });
 ['N', '1', '2', '3', '5', '6'].forEach((gear) => { jobs['power-gear-' + gear] = { page: 1, car: Object.assign({}, car, { gear }) }; });
 // Fuel & Air after a while, Trips with some behind it, and all three in Demo
@@ -62,9 +62,14 @@ kept.cur.end = now - 1000;
 [0, 1, 2, 3].forEach((i) => { const d = new Date(now - i * DAY), k = [d.getFullYear(), ('0' + (d.getMonth() + 1)).slice(-2), ('0' + d.getDate()).slice(-2)].join('-'); kept.days[k] = { n: 3, mi: 61.6 * (i + 1), gal: 3.12 * (i + 1), fmi: 61.6 * (i + 1), cost: 12.13 * (i + 1), open: 0 }; });
 const trips = { page: 4, car, trips: kept, sets: { price: '389' } };
 jobs['trips-some'] = trips; jobs['trips-some-metric'] = Object.assign({}, trips, { sets: { price: '389', units: 'metric' }, theme: 'm_blue' });
+// Timer with some runs behind it, and Health with its codes read
+const t60 = [3.94, 4.02, 3.87, 4.11, 3.98], ran = t60.map((s, i) => ({ id: i + 1, at: now - (i + 1) * DAY / 3, kind: 'stand', result: { '0-30mph': Math.round((s * 0.44) * 100) / 100, '0-60mph': s, '0-100mph': Math.round(s * 2.17 * 100) / 100, em: Math.round((s + 3.9) * 100) / 100, qm: Math.round((s + 8.1) * 100) / 100 }, trap: { em: 149.7, qm: 188.3 }, vmax: 192, trace: [], shifts: [], slope: {}, slopeAll: 0.3 }));
+ran.push({ id: 6, at: now - 2 * DAY, kind: 'brake', result: { '60-0mph': { m: 33.4, s: 2.51 } }, peakG: 1.18, vmax: 101, trace: [], shifts: [] });
+jobs['timer-some'] = { page: 5, car: { mph: 0, rpm: 780, gear: 'N' }, files: { 'timer.json': { v: 1, seq: 7, runs: ran } }, wait: 1500 };
+jobs['health-read'] = { page: 8, sets: { demo: true }, do: [{ key: 'health_read_codes' }, { wait: 1500 }] };
 jobs['trips-off'] = Object.assign({}, trips, { sets: { trips: false } });
 // (Fuel & Air for two minutes, so its lines are full)
-[3, 4, 5].forEach((page) => { jobs[NAMES[page] + '-demo'] = { page, sets: { demo: true, price: '389' }, wait: page === 3 ? 126000 : 400 }; });
+[3, 4, 5, 6, 7, 8].forEach((page) => { jobs[NAMES[page] + '-demo'] = { page, sets: { demo: true, price: '389' }, wait: page === 3 ? 126000 : 400 }; });
 if (HMI === 8) { jobs['trips-some-full'] = Object.assign({}, trips, { sets: { price: '389', fullscreen: true } });  }
 jobs['price pad'] = { car, sets: { price: '389' }, do: ['settings', 'Gas price'], wait: 300 };
 Object.keys(jobs).forEach((n) => { if (!jobs[n].nocar) jobs[n].ecu = Object.assign({ dids: jobs[n].page > 2 ? ENGINE : undefined }, fuel); if (jobs[n].page > 2 && !jobs[n].stale && !jobs[n].wait) jobs[n].wait = jobs[n].page === 4 ? 300 : jobs[n].page === 5 ? 9000 : 2600; });

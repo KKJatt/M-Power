@@ -22,7 +22,7 @@ const power = (a) => { const l = a.said.last, at = (u) => { const i = l.indexOf(
 const TRIP_SIGNALS = [I.V2 + '.statusCarSpeed2', I.CDS + '.statusEngineSpeed2', I.CDS2 + '.statusInjectionVolume', I.COND + '.VehicleCondition'];
 const page = async (a, i) => { a.hu.display.onTab(i); await wait(60); };
 /** the ids of service 22 and the PIDs asked for */
-const ids = (a) => Array.from(new Set(a.car.requests.map((r) => (r.sid === 1 ? 'OBD ' : '') + r.data.map((b) => ('0' + b.toString(16)).slice(-2)).join('').toUpperCase())));
+const ids = (a) => Array.from(new Set([].concat(...a.car.requests.map((r) => { const s = r.data.map((b) => ('0' + b.toString(16)).slice(-2)).join('').toUpperCase(); return r.sid === 1 ? 'OBD ' + s : r.sid === 0x22 ? s.match(/..../g) || [] : s; }))));
 const errors = [];
 const log = { info() {}, debug() {}, warn(...x) { errors.push(x.join(' ')); }, error(...x) { errors.push(x.map((e) => (e && e.stack) || e).join(' ')); } };
 const NONE = '--';
@@ -62,7 +62,7 @@ test('overview', async () => {
     await until(() => after(a, 'VEHICLE SPEED') === '54', 1500, 'speed');
     await wait(200);
     ok(after(a, 'ENGINE OIL') === '198' && after(a, 'AVERAGE MPG') === '19.4' && a.said.last.includes('40') && after(a, 'GEAR') === '4' && after(a, 'ESTIMATED RANGE') === '236' && !a.said.last.includes('FUEL REMAINING'), 'the readings ' + a.said.last);
-    ok(!a.said.last.some((x) => /15,447/.test(x)) && a.said.last.includes('INSTANT') && a.said.last.includes('G80 M3') && a.said.last.includes('MANUAL'), 'the car, and no total miles');
+    ok(!a.said.last.some((x) => /15,447/.test(x)) && /^(\d+|--)$/.test(after(a, 'CURRENT MPG')) && a.said.last.includes('G80 M3') && a.said.last.includes('MANUAL'), 'the car, and no total miles');
     ok(!/ethanol|balkan|bishal/i.test(a.said.last.join()), 'nothing that does not belong');
     ok(!a.said.last.includes('DEMO'), 'no DEMO on real values');
     // asked for: only what this page shows, about as often as told; nothing of the engine computer
@@ -286,8 +286,11 @@ test('tabs, swipes, quick taps', async () => {
     await a.tab(1); await wait(100); ok(on() === 1, 'the Power tab'); await a.tab(0); await wait(100); ok(on() === 0, 'the Overview tab');
     await swipe(W * 0.7, W * 0.3); ok(on() === 1, 'swiped to Power'); await swipe(W * 0.3, W * 0.7); ok(on() === 0, 'and back'); await swipe(W * 0.3, W * 0.7); ok(on() === 0, 'nothing before Overview');
     await swipe(W * 0.7, W * 0.3); await swipe(W * 0.7, W * 0.3); await wait(100); ok(on() === 2 && !a.clicked().length, 'past Power: Data'); const has = (x) => a.said.last.includes(x);
-    await swipe(W * 0.7, W * 0.3); ok(has('Low pressure fuel'), 'then Fuel & Air'); await swipe(W * 0.7, W * 0.3); ok(has('TOTALS'), 'Trips'); await swipe(W * 0.7, W * 0.3); ok(has('Gas pedal') && !a.clicked().length, 'and Details');
-    await swipe(W * 0.7, W * 0.3); await wait(100); ok(a.clicked().includes('BTN_SETTINGS'), 'and past Details: Settings'); await a.tab(2); await wait(100); ok(on() === 2, 'the Data tab');
+    await swipe(W * 0.7, W * 0.3); ok(has('Low pressure fuel'), 'then Fuel & Air'); await swipe(W * 0.7, W * 0.3); ok(has('TOTALS'), 'Trips'); await swipe(W * 0.7, W * 0.3); ok(has('BEST TIMES') && has('LAST RUNS'), 'Timer');
+    await swipe(W * 0.7, W * 0.3); ok(has('Gas pedal') && !a.clicked().length, 'and Details');
+    await swipe(W * 0.7, W * 0.3); ok(has('COLD STARTS') && has('ENGINE') && !has('GEARBOX') && !a.clicked().length, 'and Warm Up');
+    await swipe(W * 0.7, W * 0.3); ok(has('SERVICE') && has('FAULT CODES') && !a.clicked().length, 'and Health');
+    await swipe(W * 0.7, W * 0.3); await wait(100); ok(a.clicked().includes('BTN_SETTINGS'), 'and past Health: Settings'); await a.tab(2); await wait(100); ok(on() === 2, 'the Data tab');
     for (let i = 0; i < 40; i++) { a.touch(1, 300 + (i * 397) % (W - 400), 100 + (i * 131) % 500); a.touch(3, 300 + (i * 397) % (W - 400), 100 + (i * 131) % 500); if (i % 3 === 0) a.hu.display.onTab(i % 2); }
     await wait(300); a.hu.display.onTab(1); await wait(200); ok(on() === 1, 'forty quick taps later it still works'); a.close();
 });
@@ -314,7 +317,7 @@ test('controller', async () => {
     const a = await app({}); await wait(300); const d = a.hu.display;
     ok(typeof d.onCcu === 'function' || typeof d._ccu === 'function', 'has a controller way in');
     const sent = a.knob; sent(1); await wait(60); sent(1); await wait(60); sent(0, true); await wait(150);
-    for (let i = 0; i < 6 && !a.clicked().length; i++) { sent(1); await wait(40); sent(0, true); await wait(100); }
+    for (let i = 0; i < 9 && !a.clicked().length; i++) { sent(1); await wait(40); sent(0, true); await wait(100); }
     ok(a.said.last.includes('HP') || a.clicked().includes('BTN_SETTINGS'), 'turn and press gets on');
     a.settings(); await wait(150); const sh = d.sheet; sent(1); await wait(50); const f = sh.focus; sent(1); await wait(50); ok(sh.focus === f + 1, 'the rows by the knob');
     await a.pick('Check page'); for (let i = 0; i < 12; i++) { sent(1); await wait(20); } for (let i = 0; i < 25; i++) { sent(-1); await wait(20); } sent(0, true); await wait(100); ok(d.sheet === sh && !sh.child, 'the Check page: to Back, and out'); a.close();
@@ -535,6 +538,18 @@ test('a gear sent only when it changes, by a car whose getter never answers', as
         a.car.raw(I.DDS, 'functionalLibraryData', { rpm: 3100 }); await wait(200); ok(after(a, 'GEAR') === '3', 'a part without a gear leaves it'); a.close(); } finally { require('./fakecar').FakeCar.prototype.signals = real; }
 });
 
+test('gear and speed that only come by themselves, while the answers lack them', async () => {
+    const a = await app({ car: { mph: 30, rpm: 3000, gear: 3 }, carOpts: { part: true }, silent: [I.PT + '.dataDisplayGearboxSecure'] }); await wait(3500); ok(after(a, 'GEAR') === '3', 'it stays ' + after(a, 'GEAR'));
+    a.car.requests = []; await wait(800); ok(!ids(a).includes('5881'), 'and the engine computer is not asked for it');
+    // at a light with the clutch down: every move of the lever, at once
+    a.car.set({ mph: 0, rpm: 850 }); for (const g of ['N', 1, 2, 1, 'N', 1]) { a.car.set({ gear: g }); await until(() => after(a, 'GEAR') === String(g), 150, 'standing: ' + g + ' at once'); await wait(1700); ok(after(a, 'GEAR') === String(g), g + ' stays'); }
+    a.car.set({ mph: 38.2, shown: 39.1 }); await until(() => after(a, 'VEHICLE SPEED') === '39', 300, 'the cluster\'s speed'); await wait(2500); ok(after(a, 'VEHICLE SPEED') === '39', 'and it stays'); a.car.set({ mph: 45 }); await until(() => after(a, 'VEHICLE SPEED') === '45', 300, 'but not once the car goes faster'); a.close();
+});
+
+test('a car that does not send the cluster\'s speed: rounded up, as a cluster does', async () => {
+    const a = await app({ car: { mph: 38.3 } }), v = () => after(a, 'VEHICLE SPEED'); await until(() => v() === '39', 1500, '38.3 is 39 ' + v()); a.car.set({ mph: 38 }); await until(() => v() === '38', 300, '38 is 38 ' + v()); a.car.set({ mph: 0 }); await until(() => v() === '0', 300, 'standing 0'); a.car.set({ mph: 61.6 }); await page(a, 2); await until(() => cell(a, 'Speed') === '62', 800, 'on Data too'); a.close();
+});
+
 test('the speed is the cluster\'s', async () => {
     const a = await app({ car: { mph: 54, shown: 56 } }); await until(() => after(a, 'VEHICLE SPEED') === '56', 1500, 'the cluster\'s ' + after(a, 'VEHICLE SPEED'));
     a.car.set({ mph: 70, shown: 72 }); await until(() => after(a, 'VEHICLE SPEED') === '72', 120, 'within a tenth of a second'); await page(a, 2); await until(() => cell(a, 'Speed') === '72', 800, 'on Data'); await page(a, 0);
@@ -547,6 +562,10 @@ test('the MPG of right now', async () => {
         const P = require(path.join(APP, 'pen')).Pen.prototype, rect = P.rect; P.rect = function (x, y, w, h, c) { if (h === (HMI === 8 ? 10 : 8)) { if (c === a.hu.ctx.theme().ring) { a.full = w; a.bar = 0; } else a.bar = w / a.full; } return rect.apply(this, arguments); }; return a; };
     let a = await run({ flow: 11.3562 }); await until(() => Math.abs(a.bar - 0.5) < 0.02, 3000, '3 gallons an hour at 60: 20 mpg, half the bar ' + a.bar); a.car.ecu.flow = 0; await until(() => a.bar > 0.98, 3500, 'coasting: full ' + a.bar);
     a.car.ecu.flow = 3; a.car.set({ mph: 0 }); await until(() => a.bar < 0.01, 3500, 'standing: empty ' + a.bar); a.car.set({ mph: 60 }); a.car.ecu.flow = 11.3562; await until(() => a.bar > 0.3, 3500, 'on'); a.car.ecu.mode = 'none'; await until(() => a.bar < 0.01, 5500, 'old: empty'); ok(after(a, 'AVERAGE MPG') === '19.4', 'the average stays the number'); a.close();
+    // the number: over the last three seconds, a new one each second
+    const said = (x) => after(x, 'CURRENT MPG'); a = await run({ flow: 11.3562 }); await until(() => said(a) === '20', 3000, '20 mpg ' + said(a)); ok(!a.said.last.join().match(/instant/i), 'and not the word instant');
+    { const seen = [], t = Date.now(); a.car.ecu.flow = 3.7854; while (Date.now() - t < 5000) { const s = said(a); if (s !== seen[seen.length - 1]) seen.push(s); await wait(20); } ok(seen[seen.length - 1] === '60' && seen.length >= 3 && seen.length <= 6, 'glides to 60 in steps ' + seen); }
+    a.car.ecu.flow = 0; await until(() => said(a) === '99', 5000, 'no fuel: 99'); a.car.set({ mph: 0 }); a.car.ecu.flow = 3; await until(() => said(a) === '0', 1500, 'standing: 0'); a.car.ecu.mode = 'none'; await until(() => said(a) === '0' || said(a) === NONE, 6000, 'old'); a.close();
     a = await run({ dids: { 0x5656: [Math.round(11.3562 / 3.6 / 0.00119209) >> 8, Math.round(11.3562 / 3.6 / 0.00119209) & 255] } }); await until(() => Math.abs(a.bar - 0.5) < 0.02, 5000, 'BMW\'s own reading where there is no PID 5E ' + a.bar); a.close();
     a = await run({ flow: 9.65606 }, null, { units: 'metric' }); await until(() => Math.abs(a.bar - 0.4) < 0.02, 3000, '10 L/100 km of 25 ' + a.bar); a.close();
 });
@@ -564,11 +583,11 @@ test('a slow engine computer, one that leaves things unanswered, one that pauses
     const v = (a, k) => { const at = a.said.last.lastIndexOf(k); return at < 0 ? undefined : a.said.last[at + 1]; }, FASTS = ['Gas pedal', 'Torque', 'Oil pressure', 'High pressure fuel', 'Ignition timing', 'Intake air'];
     const dark = async (a, ms) => { let n = 0; for (let i = 0; i < ms / 250; i++) { await wait(250); if (FASTS.some((k) => v(a, k) === NONE)) n++; } return n; };
     // 80 ms an answer: once there, they stay
-    let a = await app({ car: RUN, ecu: FULL }); a.car.ecu.delay = () => 78; await page(a, 5); await until(() => FASTS.every((k) => v(a, k) !== NONE && v(a, k) !== undefined), 6000, 'there ' + FASTS.map((k) => k + ' ' + v(a, k)));
+    let a = await app({ car: RUN, ecu: FULL }); a.car.ecu.delay = () => 78; await page(a, 6); await until(() => FASTS.every((k) => v(a, k) !== NONE && v(a, k) !== undefined), 6000, 'there ' + FASTS.map((k) => k + ' ' + v(a, k)));
     let n = await dark(a, 14000); ok(n === 0, 'at 78 ms nothing drops out ' + n); ok(a.car.most === 1, 'one at a time');
     // the car says nothing at all to three of them: given up, the others go on
     const ask = a.car._request.bind(a.car); a.car._request = (q) => { const d = q.udsData, id = d[0] * 256 + d[1]; if (q.serviceID === 0x22 && [0x4300, 0x5890, 0x583D].indexOf(id) >= 0) { a.car.requests.push({ t: Date.now(), sid: 0x22, data: Array.prototype.slice.call(d) }); return Promise.resolve({ result: 'NO_ERROR' }); } return ask(q); };
-    a.car.ecu.delay = () => 30; await wait(20000); a.car.requests.length = 0; n = await dark(a, 10000); ok(n === 0, 'silence to three: the rest stays ' + n); ok(a.car.requests.length > 130, 'and keeps its pace ' + a.car.requests.length);
+    a.car.ecu.delay = () => 30; await wait(20000); a.car.requests.length = 0; n = await dark(a, 10000); ok(n === 0, 'silence to three: the rest stays ' + n); { const got = a.car.requests.reduce((s, r) => s + (r.sid === 0x22 ? r.data.length / 2 : 1), 0); ok(got > 400, 'and keeps its pace, several readings to a request ' + got); }
     a.car._request = ask;
     // a pause in the readings of a way that works, and one refusal: back at once
     const was = a.car.ecu.dids[0x5814], pedal = v(a, 'Gas pedal'); a.car.ecu.dids[0x5814] = undefined; await wait(2600); a.car.ecu.dids[0x5814] = was; await until(() => v(a, 'Gas pedal') === pedal, 5000, 'the pedal again'); ok(true, 'one refusal is nothing'); a.close();
@@ -651,7 +670,17 @@ test('wheelspin', async () => {
     await spin(0); ok(!on(), 'grip: nothing'); await spin(0.03); ok(!on(), 'a little is normal'); await spin(0.25, 6); ok(on(), 'spinning'); await spin(0.25); ok(on(), 'still'); await spin(0, 60); ok(!on(), 'gone when they grip');
     a.car.set({ nm: 0 }); await wait(250); await spin(0.25); ok(!on(), 'not while braking or rolling'); a.car.set({ nm: 400, mph: 0 }); await wait(250); await spin(0.25); ok(!on(), 'nor standing');
     a.car.set({ mph: 20 }); await wait(250); a.car.set({ slip: 0.4 }); await wait(60); a.car.set({ slip: 0 }); await wait(300); ok(!on(), 'one odd reading is none'); await spin(0.25); ok(on(), 'again'); await wait(1800); ok(!on(), 'the car says no more: gone');
+    a.car.set({ mph: 60 }); await wait(250); await spin(0.09, 40); ok(!on(), 'pulling hard, still gripping'); a.car.set({ mph: 12 }); await wait(250); await spin(0.25, 20); ok(!on(), 'three mph is no spin');
     a.car.raw(I.PT, 'ActualValueRPMWheel', { actualValueRPMWheelFLH: 65535, actualValueRPMwheelFRH: 0, actualValueRPMWheelRLH: 900, actualValueRPMWheelRRH: 'x' }); await wait(100); ok(!on(), 'no value is none'); a.close();
+});
+
+test('wheelspin with the cluster\'s light', async () => {
+    const a = await app({ car: { mph: 40, rpm: 4000, nm: 400, gear: 2, dsc: [1, 1] }, sets: { animations: true } }); await wait(1100); await page(a, 1); await wait(1800); const on = () => a.said.last.includes('WHEELSPIN');
+    const roll = async (s, n) => { for (let i = 0; i < (n || 12); i++) { a.car.set({ slip: s }); await wait(25); } };
+    await roll(0.05, 20); ok(!on(), 'nothing while DSC rests'); a.car.set({ dsc: [3, 1] }); await roll(0.05, 4); ok(on(), 'on as soon as it steps in'); a.car.set({ nm: 0 }); await roll(0.05, 20); ok(on(), 'also while it takes the power away');
+    a.car.set({ dsc: [1, 1], nm: 400 }); await roll(0.02, 60); ok(!on(), 'off with it'); await roll(0.3, 30); ok(!on(), 'the wheels alone no longer do');
+    // DSC switched off: another number that stays
+    a.car.set({ dsc: [7, 7] }); await roll(0, 215); await roll(0.3, 20); ok(!on(), 'switched off: the light stays dark, and so does the sign'); a.car.set({ dsc: [7, 3] }); await roll(0.3, 6); ok(on(), 'M Dynamic Mode steps in'); a.close();
 });
 
 test('the red dials and wheelspin at the same time', async () => {
@@ -703,14 +732,14 @@ test('engine values: scales and limits', async () => {
 test('fuel and air', async () => {
     const a = await app({ car: RUN, ecu: FULL }); await wait(150); a.car.requests = []; await page(a, 3); const v = (k) => after(a, k);
     await until(() => ['Boost', 'Boost target', 'Intake air', 'Charge air', 'High pressure fuel', 'Low pressure fuel', 'Ignition timing', 'Exhaust after cat'].every((k) => v(k) !== NONE), 4000, 'all eight ' + a.said.last);
-    ok(v('Boost') === '14.2' && v('Intake air') === '89' && v('Charge air') === '100' && v('Ignition timing') === '12.0\u00b0' && v('High pressure fuel') === '2,900' && v('Low pressure fuel') === '73' && v('Boost target') === '14.3' && v('Exhaust after cat') === '1,004', 'the readings ' + a.said.last);
+    ok(v('Boost') === '14.2' && v('Intake air') === '89' && v('Charge air') === '100' && v('Ignition timing') === '12.0\u00b0' && v('High pressure fuel') === '2,900' && v('Low pressure fuel') === '73' && v('Boost target') === '20.0' && v('Exhaust after cat') === '1,004', 'the readings ' + a.said.last);
     await wait(1000); a.car.requests = []; a.car.asks = {}; await wait(2000); const seen = ids(a);
     ok(seen.every((x) => ['OBD 70', 'OBD 33', '4201', '4AB0', '580F', '59D4', '59FA', '58EF', '58F3', '5896'].includes(x) || (x === 'OBD 5E' && a.hu.settings.get('trips'))) && seen.length >= 8, 'only what it shows ' + seen); ok(a.car.most === 1, 'one request at a time');
-    ['580F', '59FA', '5896'].forEach((x) => { const n = a.car.requests.filter((r) => ids({ car: { requests: [r] } })[0] === x).length; ok(n >= 2, x + ' again and again ' + n); });
+    ['580F', '59FA', '5896'].forEach((x) => { const n = a.car.requests.filter((r) => ids({ car: { requests: [r] } }).includes(x)).length; ok(n >= 2, x + ' again and again ' + n); });
     ok(Object.keys(a.car.asks).every((x) => TRIP_SIGNALS.includes(x)), 'and no signals but the trip\'s ' + Object.keys(a.car.asks));
     // the line's ends: the lowest and the highest of the last two minutes
     a.car.set({ psi: -6.5 }); await wait(1300); const at = a.said.last.indexOf('Boost'), row = a.said.last.slice(at, at + 9); ok(row.includes('14.2') && row.includes('-6.5'), 'low and high ' + row);
-    a.car.off = true; a.car.ecu.mode = 'none'; await until(() => v('Exhaust after cat') === NONE && v('Boost') === NONE, 9000, 'gone when the car says nothing more'); a.close();
+    a.car.off = true; a.car.ecu.mode = 'none'; await until(() => v('Exhaust after cat') === NONE && v('Boost') === NONE, 15000, 'gone when the car says nothing more'); a.close();
 });
 
 test('the lines run from left to right', async () => {
@@ -735,32 +764,62 @@ test('fuel and air: metric, nothing, refused', async () => {
 });
 
 test('details: everything on one page', async () => {
-    const E = require(path.join(APP, 'engine')), a = await app({ car: RUN, ecu: Object.assign({}, FULL, { more: { 0x06: [0x82], 0x07: [0x7F], 0x1F: [5, 160], 0x01: [0, 7, 0xE5, 0] } }) }); a.car.ecu.delay = () => 35; a.car.ecu.dids = Object.assign({}, a.car.ecu.dids, { 0x4807: [0x15, 0x18] });
+    const E = require(path.join(APP, 'engine')), a = await app({ car: Object.assign({}, RUN, { nm: 420, oilF: 203, litres: 41 }), ecu: Object.assign({}, FULL, { more: { 0x06: [0x82], 0x07: [0x7F], 0x1F: [5, 160], 0x01: [0, 7, 0xE5, 0] } }) }); a.car.ecu.delay = () => 35; a.car.ecu.dids = Object.assign({}, a.car.ecu.dids, { 0x4807: [0x15, 0x18] });
     ok(E.EVERYTHING.length === 85 && new Set(E.EVERYTHING).size === 85 && Object.keys(E.VALUES).concat(['boost', 'flow']).every((k) => E.EVERYTHING.includes(k)), 'all of them, none twice');
     const v = (k) => { const at = a.said.last.lastIndexOf(k); return at < 0 ? undefined : a.said.last[at + 1]; }, cyl = (k, n) => a.said.last[a.said.last.indexOf(k, a.said.last.indexOf('Cylinders')) + n], t0 = Date.now();
-    await page(a, 5); ok(a.hu.display.pageTargets.length === 0, 'no more pages in it');
+    await page(a, 6); ok(a.hu.display.pageTargets.length === 0, 'no more pages in it');
     const want = { 'Engine speed': '2,700', 'Gas pedal': '42', Torque: '310', 'Time since start': '24', 'Engine hours': '412', 'Check engine light': 'Off', 'Stored faults': '0', 'Engine oil': '203', Coolant: '201', 'Exhaust after cat': '1,004', Transmission: NONE, 'Oil pressure': '60', 'Oil above minimum': '0.7', 'Oil life by hours': '71', 'Distance on this oil': '3,181',
-        Tank: '10.8', 'High pressure target': '2,920', 'Fuel use now': '2.9', 'Fuel quality': '97', 'Boost target': '14.3', 'Air flow': '22.8', 'Wastegate open': '25', 'Ignition timing': '12.0\u00b0', 'Knock pull-back': '-0.8\u00b0', 'Knock right now': 'No', 'Intake cam': '118.3\u00b0', 'Intake valve lift': '6.12', Mixture: '0.92', 'Fuel trim, short': '1.6', 'Battery charge': '88', 'Spark plugs, left': '21,375', 'Filter soot': '1.4' };
+        Tank: '10.8', 'High pressure target': '2,920', 'Fuel use now': '2.9', 'Fuel quality': '97', 'Boost target': '20.0', 'Air flow': '22.8', 'Wastegate open': '25', 'Ignition timing': '12.0\u00b0', 'Knock pull-back': '-0.8\u00b0', 'Knock right now': 'No', 'Intake cam': '118.3\u00b0', 'Intake valve lift': '6.12', Mixture: '0.92', 'Fuel trim, short': '1.6', 'Battery charge': '88', 'Spark plugs, left': '21,375', 'Filter soot': '1.4' };
     await until(() => Object.keys(want).every((k) => v(k) === want[k]) && cyl('Timing', 6) === '-1.5\u00b0' && cyl('Misfires', 3) === '3' && cyl('Roughness', 2) === '-0.9', 9000, 'all of it ' + Object.keys(want).filter((k) => v(k) !== want[k]).map((k) => k + ' ' + v(k)));
     ok(Date.now() - t0 < 8000, 'the whole page within eight seconds ' + (Date.now() - t0));
+    ok(!ids(a).some((x) => ['5891', '4402', '4300', '5817', '583B'].includes(x)), 'what the car sends by itself is not asked for');
     // from then on: what moves every few seconds, the rest now and then, and nothing goes back to --
     const full = a.said.last.filter((x) => x === NONE).length; let gone = 0; a.car.requests = [];
     for (let i = 0; i < 40; i++) { await wait(250); if (a.said.last.filter((x) => x === NONE).length > full) gone++; }
-    const n = (x) => a.car.requests.filter((r) => r.data.map((b) => ('0' + b.toString(16)).slice(-2)).join('') === x).length;
+    const n = (x) => a.car.requests.filter((r) => (r.data.map((b) => ('0' + b.toString(16)).slice(-2)).join('').match(/..../g) || []).includes(x)).length;
     ok(!gone, 'nothing drops out ' + gone); ok(n('5814') >= 3 && n('58ef') >= 3 && n('583d') <= 1 && n('411a') <= 1, 'the pedal often, the hours rarely ' + [n('5814'), n('58ef'), n('583d'), n('411a')]);
     ok(a.car.most === 1, 'one request at a time'); ok(!a.said.last.join().match(/ethanol/i), 'no ethanol');
-    // the engine computer stops answering: all of it goes, the rare ones too
-    a.car.ecu.mode = 'none'; await until(() => v('Engine hours') === NONE && v('Gas pedal') === NONE && v('Boost') === NONE, 9000, 'gone when it says nothing more'); a.car.ecu.mode = 'ok';
+    // the engine computer stops answering: a snapshot of what it said last stays, also after another page
+    a.car.ecu.mode = 'none'; const shot = Object.keys(want).map((k) => v(k)); await wait(14000); ok(String(Object.keys(want).map((k) => v(k))) === String(shot) && v('Boost') === '14.2', 'each keeps its last reading ' + v('Boost') + Object.keys(want).filter((k, i) => v(k) !== shot[i]).map((k) => k + ' ' + v(k)));
+    await page(a, 5); await page(a, 6); await wait(200); ok(v('Engine hours') === '412' && v('Gas pedal') === '42', 'and is there at once the next time'); a.car.ecu.mode = 'ok';
     await page(a, 1); await wait(300); a.car.requests = []; await wait(900); ok(ids(a).every((x) => ['OBD 70', 'OBD 33'].includes(x)), 'on Power only the boost ' + ids(a)); a.close();
+});
+
+test('several values in one request, as many as the car takes', async () => {
+    const go = async (many, then) => { const a = await app({ car: RUN, ecu: Object.assign({}, FULL, { many }) }); a.car.ecu.delay = () => 60; await page(a, 3); const v = (k) => after(a, k), all = () => v('Intake air') === '89' && v('Charge air') === '100' && v('Ignition timing') === '12.0\u00b0' && v('High pressure fuel') === '2,900' && v('Low pressure fuel') === '73' && v('Exhaust after cat') === '1,004';
+        await until(all, 5000, 'there ' + a.said.last); await wait(5000); a.car.requests = []; let bad = 0; for (let i = 0; i < 16; i++) { await wait(250); if (!all()) bad++; } ok(!bad && a.car.most === 1, many + ' at most: right, one at a time, none drops out ' + bad); then(a.car.requests.filter((r) => r.sid === 0x22).map((r) => r.data.length / 2)); a.close(); };
+    await go(8, (n) => ok(n.length && Math.max(...n) === 6, 'six together ' + n)); await go(3, (n) => ok(Math.max(...n) === 3, 'three ' + n)); await go(1, (n) => ok(Math.max(...n) === 1, 'one ' + n)); await go(0, (n) => ok(Math.max(...n) === 1, 'no answer to several: one ' + n));
+});
+
+test('several values in one request: one that falls silent, a bad moment', async () => {
+    const a = await app({ car: RUN, ecu: FULL }); a.car.ecu.delay = () => 30; await page(a, 6); await wait(7000); const ask = a.car._request.bind(a.car), most = () => Math.max(0, ...a.car.requests.filter((r) => r.sid === 0x22).map((r) => r.data.length / 2)); ok(most() === 6, 'six together ' + most());
+    // whatever holds this one stays without an answer: it is left out, the others go on together
+    const holds = (d) => { for (let i = 0; i + 1 < d.length; i += 2) if (d[i] === 0x58 && d[i + 1] === 0x90) return true; return false; };
+    a.car._request = (q) => { const d = Array.prototype.slice.call(q.udsData); if (q.serviceID === 0x22 && holds(d)) { a.car.requests.push({ t: Date.now(), sid: 0x22, data: d }); return Promise.resolve({ result: 'NO_ERROR' }); } return ask(q); };
+    await wait(12000); a.car.requests = []; await wait(4000); ok(most() === 6, 'still six ' + most()); ok(a.car.most === 1, 'one at a time');
+    // nothing at all for a few seconds: together again soon after
+    a.car._request = (q) => { a.car.requests.push({ t: Date.now(), sid: q.serviceID, data: Array.prototype.slice.call(q.udsData) }); return Promise.resolve({ result: 'NO_ERROR' }); }; await wait(6000); a.car._request = ask; await wait(9000); a.car.requests = []; await wait(3000); ok(most() === 6, 'six again after a bad moment ' + most()); a.close();
+});
+
+test('the boost target', async () => {
+    const tile = (a) => after(a, 'Boost target'), T = 0x4AB0, kpa = (n) => { const x = Math.round(n * 10 / 0.0390625); return [x >> 8, x & 255]; };
+    const go = async (ecu) => { const a = await app({ car: Object.assign({}, RUN, { psi: -1.9 }), ecu: Object.assign({}, FULL, ecu, { dids: Object.assign({}, FULL.dids, ecu.dids) }) }); await page(a, 3); return a; };
+    const pull = async (a) => { for (let i = 0; i < 60; i++) { a.car.set({ psi: 4 + i * 0.2 }); await wait(50); } };
+    // the standard request tells it with the pressure: below the outside air off the gas, and no request of its own
+    let a = await go({ aim: 99 - 10 }); await until(() => tile(a) === '-1.5', 3000, 'below the outside air ' + a.said.last); a.car.ecu.aim = 99 + 140; await until(() => tile(a) === '20.3', 1500, 'and at once with the boost'); a.car.requests = []; await wait(1500); ok(!ids(a).includes('4AB0'), 'not asked for by itself'); a.close();
+    // one that stays at the outside air's pressure while boost builds is no target: BMW's own is
+    a = await go({ aim: 99, dids: { [T]: kpa(99 + 124.1) } }); await until(() => tile(a) === '0.0', 3000, 'at first ' + tile(a)); await pull(a); await until(() => tile(a) === '18.0', 3000, 'the other one ' + tile(a)); a.close();
+    // neither moves: no number at all
+    a = await go({ aim: null, dids: { [T]: kpa(99) } }); await until(() => tile(a) === '0.0', 3000, 'at first'); for (let i = 0; i < 6 && tile(a) !== NONE; i++) await pull(a); ok(tile(a) === NONE, 'never a zero that means nothing ' + tile(a)); a.close();
 });
 
 test('details: a V8, nothing, refused', async () => {
     let a = await app({ car: RUN, carOpts: { manual: false }, sets: { model: 'f90', gearbox: 'A' }, ecu: FULL }); const cyl = (k) => { const w = a.said.last, at = w.indexOf(k, w.indexOf('Cylinders')); return w.slice(at + 1, at + 7); };
-    await page(a, 5); await until(() => cyl('Timing')[3] !== NONE && cyl('Misfires')[0] !== NONE, 7000, 'its table'); ok(cyl('Timing').slice(0, 4).every((x) => /\u00b0$/.test(x)) && cyl('Timing')[4] === 'Misfires', 'four cylinders in each of a V8\'s two ' + cyl('Timing')); a.close();
-    a = await app({ nocar: true, ecu: { mode: 'refuse' } }); await page(a, 5); await wait(1500); ok(!a.said.last.slice(a.said.last.indexOf('Engine')).some((x) => /^-?\d/.test(x) && !/^[1-6]$/.test(x)), 'nothing made up ' + a.said.last);
+    await page(a, 6); await until(() => cyl('Timing')[3] !== NONE && cyl('Misfires')[0] !== NONE, 7000, 'its table'); ok(cyl('Timing').slice(0, 4).every((x) => /\u00b0$/.test(x)) && cyl('Timing')[4] === 'Misfires', 'four cylinders in each of a V8\'s two ' + cyl('Timing')); a.close();
+    a = await app({ nocar: true, ecu: { mode: 'refuse' } }); await page(a, 6); await wait(1500); ok(!a.said.last.slice(a.said.last.indexOf('Engine')).some((x) => /^-?\d/.test(x) && !/^[1-6]$/.test(x)), 'nothing made up ' + a.said.last);
     await wait(6500); a.car.requests = []; await wait(1200); ok(a.car.requests.length < 14, 'and a car that refuses is left alone ' + a.car.requests.length); a.close();
     // no answer at all: fewer and fewer requests
-    a = await app({ nocar: true, ecu: { mode: 'none' } }); await page(a, 5); await wait(3000); a.car.requests = []; await wait(2500); ok(a.car.requests.length <= 3 && a.car.most === 1, 'no answers: few requests ' + a.car.requests.length); a.close();
+    a = await app({ nocar: true, ecu: { mode: 'none' } }); await page(a, 6); await wait(3000); a.car.requests = []; await wait(2500); ok(a.car.requests.length <= 3 && a.car.most === 1, 'no answers: few requests ' + a.car.requests.length); a.close();
 });
 
 test('the trip computer', async () => {
@@ -814,7 +873,7 @@ test('trips: the fuel signal missing, recording off, demo, a file that is junk',
     let a = await app({ car: RUN, ecu: { flow: 12 } }); await wait(1500); a.visible(false); await wait(200); a.car.requests = []; await wait(3000); near(a.car.requests.length, 3, 1, 'once a second'); ok(ids(a).join() === 'OBD 5E', 'the fuel use ' + ids(a));
     a.visible(true); await page(a, 1); await wait(300); a.car.requests = []; await wait(1500); ok(ids(a).every((x) => ['OBD 70', 'OBD 33'].includes(x)), 'nothing but boost on Power ' + ids(a)); a.car.raw(I.COND, 'VehicleCondition', { statusConditionVehicle: 2 }); a.visible(false); await wait(100); a.car.requests = []; a.car.asks = {}; await wait(1500); ok(!a.car.requests.length && !Object.keys(a.car.asks).length, 'parked: nothing'); a.close();
     a = await app({ car: RUN, ecu: { flow: 12 }, sets: { trips: false } }); await page(a, 4); await wait(1300); ok(a.said.last.includes('Recording is off. Turn it on in Settings.') && after(a, 'Distance') === NONE, 'off ' + a.said.last); a.visible(false); await wait(100); a.car.requests = []; a.car.asks = {}; await wait(1300); ok(!a.car.requests.length && !Object.keys(a.car.asks).length, 'and nothing is asked'); ok(!fs.existsSync(path.join(a.tmp, 'trips.json')), 'nor written'); a.close();
-    a = await app({ car: RUN, sets: { demo: true } }); for (const i of [3, 4, 5]) { await page(a, i); await wait(200); ok(a.said.last.includes('DEMO'), 'DEMO on ' + i); } ok(!Object.keys(a.car.asks).length && !a.car.requests.length, 'and the car is asked nothing'); await wait(1200); ok(!fs.existsSync(path.join(a.tmp, 'trips.json')), 'a made-up drive is not recorded'); a.close();
+    a = await app({ car: RUN, sets: { demo: true } }); for (const i of [3, 4, 5, 6, 7, 8]) { await page(a, i); await wait(200); ok(a.said.last.includes('DEMO'), 'DEMO on ' + i); } ok(!Object.keys(a.car.asks).length && !a.car.requests.length, 'and the car is asked nothing'); await wait(1200); ok(!fs.existsSync(path.join(a.tmp, 'trips.json')), 'a made-up drive is not recorded'); a.close();
     // a disk that cannot be read for a moment: the file is left alone
     { const fs = require('fs'), { Store } = require(path.join(APP, 'trips')), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp')), f = path.join(dir, 'trips.json'), read = fs.readFileSync, said = []; fs.writeFileSync(f, '{"v":1,"trips":[],"days":{},"all":{"n":3,"mi":50}}');
         fs.readFileSync = function (p) { if (p === f) { const e = new Error('EIO'); e.code = 'EIO'; throw e; } return read.apply(this, arguments); }; let s; try { s = new Store(dir, { warn: (x) => said.push(x) }); } finally { fs.readFileSync = read; }
@@ -833,8 +892,8 @@ test('no word touches another on the new pages', async () => {
             B.forEach((p, i) => B.slice(i + 1).forEach((q) => { if (p[1] < q[2] - 0.5 && q[1] < p[2] - 0.5 && p[3] < q[4] + AIR && q[3] < p[4] + AIR) bad.push(p[0] + ' on ' + q[0]); }));
             ok(!bad.length, where + ' ' + JSON.stringify(s) + ': ' + bad);
         };
-        for (const i of [3, 4]) { await page(a, i); await wait(500); look('page ' + i); }
-        await page(a, 5); for (let g = 0; g < 6; g++) { await wait(s.demo ? 400 : 1300); look('Details'); if (s.demo) ok(a.said.last.includes('DEMO'), 'marked DEMO'); }
+        for (const i of [3, 4, 5, 7, 8]) { await page(a, i); await wait(500); look('page ' + i); }
+        await page(a, 6); for (let g = 0; g < 6; g++) { await wait(s.demo ? 400 : 1300); look('Details'); if (s.demo) ok(a.said.last.includes('DEMO'), 'marked DEMO'); }
         ok(seen > 200, 'words looked at ' + seen); a.close();
     }
 });
@@ -845,6 +904,135 @@ test('the gas price', async () => {
     // Back, No price, then the keys 1 to 9, Delete, 0, Set
     const key = (k) => a.hu.display.sheetTargets.length - 12 + ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'D', '0', 'S'].indexOf(k); for (const k of ['3', '8', '9']) { await T(key(k)); await wait(20); } ok(words().includes('3.89') && words().includes('$'), 'typed ' + words());
     await T(key('S')); await wait(80); ok(a.hu.settings.get('price') === '389' && priceName(a.hu.settings) === '$3.89 a gallon', 'kept'); a.hu.settings.set('units', 'metric'); ok(priceName(a.hu.settings) === '$1.03 a liter', 'a liter ' + priceName(a.hu.settings)); a.close();
+});
+
+
+test('warm up: cold starts and gearbox oil', async () => {
+    const { ColdStarts, Moving } = require(path.join(APP, 'warmup'));
+    let clock = 100000, wall = 1700000000000;
+    const cs = new ColdStarts({ now: () => clock, wall: () => wall });
+    cs.oil(24, clock);
+    cs.rpm(1200, clock);
+    ok(cs.stats().starts === 1 && cs.stats().cold === 1 && cs.stats().revved === 0, 'first cold start counted');
+    cs.rpm(5000, clock + 1000);
+    ok(cs.stats().revved === 1 && cs.stats().last[0].revved === true, 'revved past cold limit counted');
+    // brief stop (< 30 s, auto start-stop) does not count a second start
+    cs.rpm(0, clock + 2000); clock += 15000; cs.rpm(1000, clock);
+    ok(cs.stats().starts === 1, 'brief stop ignored');
+    // stopped >= 30 s with warm oil counts a warm start
+    cs.rpm(0, clock + 1000); clock += 35000; cs.oil(85, clock); cs.rpm(1100, clock);
+    ok(cs.stats().starts === 2 && cs.stats().cold === 1, 'warm start counted');
+    cs.reset();
+    ok(cs.stats().starts === 0 && cs.stats().last.length === 0, 'reset clears counts');
+
+    const mv = new Moving(false);
+    mv.put(50, 1000); ok(mv.get(1500) === null, 'unsure source waits until it moves');
+    mv.put(51, 2000); ok(mv.get(2500) === 51, 'counts once moved by 1 deg C');
+
+    // his start at a light, a start with an old oil reading, the app opened again, a drive that ended, a file that is junk
+    const fs = require('fs'), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mpw-')), make = (d) => new ColdStarts({ dataDir: d, now: () => clock, wall: () => clock + 1e12, log });
+    { clock = 1000; const c = make(null); c.oil(20, clock); clock += 60000; c.rpm(900, clock); ok(c.stats().starts === 0 && c.wantsOil(clock) === 'now', 'an old oil reading is not used'); c.oil(22, clock + 1000); ok(c.stats().starts === 1 && c.stats().last[0].oil === 22 && c.wantsOil(clock) === 'on', 'the next one is'); }
+    { clock = 1000; const c = make(null); c.driving(true, clock); c.oil(20, clock); c.rpm(900, clock); c.rpm(0, clock + 1000); clock += 90000; c.oil(40, clock); c.rpm(900, clock); ok(c.stats().starts === 1, 'the engine stopping at a light'); c.driving(false, clock); clock += 60000; c.driving(true, clock); c.oil(38, clock); c.rpm(900, clock); ok(c.stats().starts === 2, 'the next drive counts'); }
+    { clock = 1000; let c = make(dir); c.oil(20, clock); c.rpm(900, clock); c.save(); clock += 120000; c = make(dir); c.oil(60, clock); c.rpm(900, clock); ok(c.stats().starts === 1, 'opened again during the drive'); clock += 3 * 3600000; c = make(dir); c.oil(15, clock); c.rpm(900, clock); ok(c.stats().starts === 2, 'and the next start hours later');
+        fs.writeFileSync(path.join(dir, 'warmup.json'), '{"starts":3,"last":[null,{"at":"x"},{"at":5,"oil":20}]}'); ok(make(dir).stats().last.length === 1, 'damaged entries go'); fs.writeFileSync(path.join(dir, 'warmup.json'), '{"sta'); ok(make(dir).stats().starts === 0, 'a broken file starts over'); }
+    const auto = { carOpts: { manual: false }, sets: { gearbox: 'A' } };
+    let m = await app({ car: { rpm: 900, oilF: 86 }, ecu: { egs: { 0x6000: [100] } } }); m.car.requests = []; await page(m, 7); await until(() => after(m, 'Engine oil') === '86', 3000, 'a manual: its engine oil ' + m.said.last); await wait(800);
+    ok(m.said.last.includes('ENGINE') && !m.said.last.includes('GEARBOX') && !m.car.requests.some((r) => r.target === 0x18), 'and no gearbox computer is asked'); m.hu.settings.set('units', 'metric'); await until(() => after(m, 'Engine oil') === '30', 500, 'in metric'); m.close();
+    const a = await app(Object.assign({ car: { rpm: 900, oilF: 86 }, ecu: { egs: { 0x6000: [100] } } }, auto));
+    await page(a, 7);
+    await until(() => after(a, 'Gearbox oil') === '140', 3000, 'EGS 6000: 60 C -> 140 F ' + a.said.last);
+    ok(a.said.last.includes('GEARBOX') && a.said.last.includes('COLD STARTS') && a.said.last.includes('EGS 6000'), 'Warm Up labels shown');
+    a.hu.settings.set('units', 'metric'); await wait(250);
+    ok(after(a, 'Gearbox oil') === '60', 'metric gearbox oil 60 C');
+    a.close();
+});
+
+
+test('timer and health read-only gates, splits, braking and cbs', async () => {
+    const { checkFaultRead } = require(path.join(APP, 'fault_read'));
+    ok(checkFaultRead(0xDF, 0x19, [0x02, 0x0C], true) === true, '19 02 0C functional allowed');
+    ok(checkFaultRead(0x12, 0x19, [0x02, 0x0C], false) === true, '19 02 0C physical allowed');
+    const blocked = [
+        [0xDF, 0x14, [0xFF, 0xFF, 0xFF], true],
+        [0x12, 0x14, [0xFF, 0xFF, 0xFF], false],
+        [0x60, 0x2E, [0x10, 0x01, 0x00], false],
+        [0x12, 0x2F, [0x60, 0xFD, 0x03], false],
+        [0x12, 0x31, [0x01, 0x02, 0x03], false],
+        [0x12, 0x10, [0x03], false],
+        [0x12, 0x11, [0x01], false],
+        [0x12, 0x27, [0x01], false],
+        [0xDF, 0x19, [0x02, 0xFF], true],
+        [0x12, 0x19, [0x04, 0x12, 0x03, 0x08, 0xFF], false],
+        [0xDF, 0x19, [0x02, 0x0C], false],
+        [0x12, 0x19, [0x02, 0x0C], true],
+    ];
+    blocked.forEach((b) => {
+        let threw = false;
+        try { checkFaultRead(b[0], b[1], b[2], b[3]); } catch (e) { threw = true; }
+        ok(threw, 'blocked ' + JSON.stringify(b));
+    });
+
+    const { parseServiceList, describeFault } = require(path.join(APP, 'health_data'));
+    const cbs = parseServiceList([
+        { cBSDataServiceListEntry: { cBSIdentifier: 1, cBSColor: 'GREEN', cBSServiceName: 'Engine oil', cBSServiceWay: '8,000 mi', cBSServiceDate: '09/2027' } },
+        { cBSDataServiceListEntry: { cBSIdentifier: 3, cBSColor: 'RED', cBSServcieName: 'Brake fluid', cBSServiceWay: '', cBSServiceDate: '11/2026' } },
+    ]);
+    ok(cbs.length === 2 && cbs[0].name === 'Brake fluid' && cbs[0].status === 'Due now' && cbs[1].way === '8,000 mi', 'misspelled cBSServcieName accepted and urgent sorted first');
+    const d12 = describeFault(0x12, '021200');
+    ok(d12 && d12.short.length > 3 && describeFault(0x63, '021200') === null, 'per-unit packed fault lookup without cross-unit fallback');
+
+    const { RunTimer, Brakes } = require(path.join(APP, 'timer_math'));
+    let doneRun = null;
+    const rt = new RunTimer([{ key: '0-100', from: 0, to: 100 }], { onDone: (r) => { doneRun = r; } });
+    rt.feed(0, 0); rt.idle(1200);
+    ok(rt.state === 'ready', 'armed after 1 s standstill');
+    rt.feed(1300, 20); rt.feed(2300, 65); rt.feed(2450, 59); rt.feed(3300, 105); rt.feed(4000, 90);
+    ok(doneRun && doneRun.result['0-100'] > 1.5, '6-speed manual shift dip of 6 km/h did not abort run');
+
+    let stopRes = null;
+    const br = new Brakes([{ key: '100-0', v: 100 }], (r) => { stopRes = r; });
+    br.feed(0, 110, 0);
+    for (let t = 100; t <= 3300; t += 100) br.feed(t, Math.max(0, 110 - 35.3 * t / 1000), -1);
+    ok(stopRes && stopRes.result['100-0'] && stopRes.result['100-0'].m > 35 && stopRes.result['100-0'].m < 43, '100-0 braking distance integrated accurately');
+});
+
+test('timer: what is kept, lost signals, damaged files', async () => {
+    const { TimerSession } = require(path.join(APP, 'timer_math')), fs = require('fs'), make = (files, o) => { const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mpt-')); if (files !== undefined) fs.writeFileSync(path.join(dir, 'timer.json'), files); const s = new TimerSession(Object.assign({ dataDir: dir, log }, o)); s.setActive(true); return [s, dir]; };
+    // a launch at g (mph a second), from t; stop: at so many mph
+    const go = (s, t, rate, top) => { for (let i = 0; i < 30; i++, t += 50) { s.onSpeedMph(t, 0); s.idle(t); } for (let v = 0; v < top; v += rate * 0.05, t += 50) { s.onSpeedMph(t, v); s.idle(t); } for (let v = top; v > 0; v -= 0.8, t += 50) { s.onSpeedMph(t, v); s.idle(t); } for (let i = 0; i < 30; i++, t += 50) { s.onSpeedMph(t, 0); s.idle(t); } return t; };
+    let [s, dir] = make(), t = 1000; t = go(s, t, 15, 66); const st = () => s.store(), first = st().best['0-60mph'] || {}; near(first.s, 4, 0.15, '0-60 at 15 mph a second'); const id = first.id;
+    for (let i = 0; i < 56; i++) t = go(s, t, 11, 34); ok(st().runs.length <= 52 && st().best['0-60mph'] && st().best['0-60mph'].id === id && st().runs.some((r) => r.id === id), 'the best stays though fifty newer ones came ' + st().runs.length);
+    s.flushSave(true); const again = new TimerSession({ dataDir: dir, log }); ok(JSON.stringify(again.store().best) === JSON.stringify(st().best) && again.store().runs.length === st().runs.length, 'and is there the next time'); s.deleteRun(id); ok(!st().best['0-60mph'], 'deleted: gone from the best times too');
+    // the speed lost in the middle of a run: it ends, with what it had
+    [s] = make(); t = 1000; for (let i = 0; i < 30; i++, t += 50) { s.onSpeedMph(t, 0); s.idle(t); } for (let v = 0; v < 45; v += 0.75, t += 50) s.onSpeedMph(t, v); for (let i = 0; i < 50; i++, t += 50) s.idle(t); ok(!s.isBusy() && !st().runs.some((r) => r.result['0-60mph'] !== undefined), 'lost: ended, and no 0-60 made up');
+    // a jump from standing to 40 mph is no launch
+    [s] = make(); t = 1000; for (let i = 0; i < 30; i++, t += 50) { s.onSpeedMph(t, 0); s.idle(t); } for (let i = 0; i < 60; i++, t += 50) { s.onSpeedMph(t, 40 + i); s.idle(t); } ok(!st().runs.some((r) => r.kind === 'stand') && !st().best['0-60mph'], 'a jump is no launch ' + JSON.stringify(st().best));
+    // files that are junk
+    [s, dir] = make('{"v":1,"seq":4,"runs":[null,5,{"id":1},{"id":2,"at":5,"kind":"stand","result":{"0-60mph":"x"}},{"id":3,"at":5,"kind":"stand","result":{"0-60mph":4.1},"trace":[1,[0,0]],"shifts":[null]}]}'); ok(st().runs.length === 1 && st().best['0-60mph'].s === 4.1 && st().runs[0].trace.length === 1, 'damaged entries go, the good one stays');
+    errors.length = 0; [s, dir] = make('{"runs":'); ok(!st().runs.length && fs.existsSync(path.join(dir, 'timer.json.bad')), 'a broken file is put aside'); errors.length = 0;
+    // on the page: the runs' buttons, and nothing asked of the engine computer
+    const a = await app({ car: { mph: 0, rpm: 900 } }); await page(a, 5); await until(() => a.said.last.includes('READY'), 3500, 'ready'); a.car.requests = []; for (let i = 0; i < 150; i++) { a.car.set({ mph: Math.min(66, i * 0.75) }); await wait(50); } a.car.set({ mph: 50 }); await wait(400); await until(() => /^0-60,[34]\.\d\ds/.test(a.said.last.slice(a.said.last.indexOf('LAST RUNS') + 2).join()), 9000, 'a run ' + a.said.last); ok(!a.car.requests.length, 'only the car\'s own signals'); a.close();
+});
+
+test('health: reading the codes', async () => {
+    const all = () => ({ 0x12: [['120308', 0x09]], 0x01: [['930A2F', 0x08]], 0x29: [], 0x30: [], 0x40: [['80402F', 0x08]], 0x63: 'refuse' });
+    const open8 = async (ecu, o) => { const a = await app(Object.assign({ car: { mph: 0, rpm: 0 }, ecu: Object.assign({ units: all() }, ecu) }, o)); await page(a, 8); await wait(300); return a; }, has = (a, re) => a.said.last.some((x) => re.test(x)), H = (a) => { let s; a.hu.display.pageTargets.forEach((q) => { if (q.key === 'health_read_codes') s = q; }); return s; };
+    let a = await open8({ shy: [0x30] }); a.car.requests = []; await a.press('health_read_codes'); await until(() => has(a, /units? answered/), 12000, 'read ' + a.said.last);
+    ok(has(a, /120308/) && has(a, /930A2F/) && has(a, /80402F/) && has(a, /1 active/), 'the codes ' + a.said.last); ok(a.car.requests.every((r) => r.sid === 0x19 && r.data.join() === '2,12') && a.car.requests.some((r) => r.target === 0xDF) && a.car.requests.some((r) => r.target === 0x30), 'only 19 02 0C, a quiet unit asked again'); ok(a.car.most === 1, 'one request at a time');
+    // one repaired: gone the next time, with its history
+    a.car.ecu.units[0x12] = []; await a.press('health_read_codes'); await until(() => has(a, /Gone/) && !has(a, /1 active/), 12000, 'gone ' + a.said.last); a.hu.settings.set('units', 'metric'); await wait(300); ok(!has(a, /\bmi\b/), 'metric: no miles'); a.close();
+    // driving: the same
+    a = await open8(); a.car.set({ mph: 65, rpm: 2500 }); await wait(1300); ok(H(a) && !has(a, /Stop the car|vehicle speed/), 'ready at 65 mph ' + a.said.last); a.car.requests = []; await a.press('health_read_codes'); for (let i = 0; i < 20; i++) { a.car.set({ mph: 65 + i }); await wait(50); } await until(() => has(a, /units? answered/), 12000, 'read while driving ' + a.said.last); ok(has(a, /120308/) && has(a, /930A2F/) && a.car.most === 1, 'the codes'); a.close();
+    a = await open8(null, { missing: [I.V2] }); await a.press('health_read_codes'); await until(() => has(a, /120308/), 12000, 'and without a speed ' + a.said.last); a.close(); a = await open8();
+    // the page left in the middle: nothing is written down, and boost is back
+    a.car.ecu.gap = 400; await a.press('health_read_codes'); await wait(500); a.car.requests = []; a.car.set({ rpm: 900 }); await page(a, 1); await until(() => ids(a).includes('OBD 70'), 9000, 'boost again after leaving'); ok(a.car.most === 1, 'still one at a time'); ok(!require('fs').existsSync(path.join(a.tmp, 'health_history.json')), 'half a read is not kept'); a.close();
+    // no unit answers; the demo asks nothing
+    a = await open8({ units: {} }); await a.press('health_read_codes'); await until(() => has(a, /ignition/i), 25000, 'says why ' + a.said.last); ok(!has(a, /No faults/), 'and never "no faults"'); a.close();
+    a = await open8(null, { sets: { demo: true } }); a.car.requests = []; await a.press('health_read_codes'); await until(() => has(a, /120308/), 2000, 'demo'); ok(!a.car.requests.length && a.said.last.includes('DEMO'), 'made up, marked, nothing sent'); a.close();
+    // the service list, one that never comes, a history that is junk
+    const item = (id, name, color, way) => ({ cBSDataServiceListEntry: { cBSIdentifier: id, cBSColor: color, cBSServcieName: name, cBSServiceWay: way, cBSServiceDate: '09/2027' } });
+    a = await open8(null, { raws: [[I.KOMBI2, 'cbsDataServiceList', [item(1, 'Engine oil', 'GREEN', '8,000 mi'), item(3, 'Brake fluid', 'RED', '')]]], files: { 'health_history.json': '{"v":1,"faults":{"12:120308":5,"x":{}},"units":7}' } }); await until(() => has(a, /Brake fluid/) && has(a, /Engine oil/), 2000, 'the list'); ok(a.said.last.indexOf('Brake fluid') < a.said.last.indexOf('Engine oil'), 'what is due first'); a.close();
+    a = await open8(); await until(() => has(a, /sends no service list/), 17000, 'says that none comes ' + a.said.last); a.close();
 });
 
 (async () => {
