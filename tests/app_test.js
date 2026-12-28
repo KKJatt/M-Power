@@ -304,6 +304,16 @@ test('tabs, swipes, quick taps', async () => {
     await wait(300); a.hu.display.onTab(1); await wait(200); ok(on() === 1, 'forty quick taps later it still works'); a.close();
 });
 
+test('swiping out of Settings', async () => {
+    const a = await app({ car: { mph: 54 } }), d = a.hu.display, W = HMI === 8 ? 2880 : 1920; await wait(300);
+    const swipe = async (from, to) => { for (let i = 0; i <= 8; i++) { a.touch(i ? 2 : 1, from + (to - from) * i / 8, 300); await wait(8); } a.touch(3, to, 300); await wait(200); };
+    const back = () => swipe(W * 0.3, W * 0.7), on = () => swipe(W * 0.7, W * 0.3), health = () => a.said.last.includes('FAULT CODES');
+    a.settings(); await wait(200); await on(); ok(d.sheet, 'a swipe onward stays in Settings');
+    await back(); ok(!d.sheet && health(), 'a swipe back: Health');
+    a.settings(); await wait(200); const sh = d.sheet; await a.pick('Theme'); await wait(100); ok(sh.open, 'a list of values');
+    await back(); ok(d.sheet === sh && !sh.open, 'first back to Settings'); await back(); ok(!d.sheet && health(), 'then out'); a.close();
+});
+
 test('settings', async () => {
     const a = await app({ car: { mph: 54 } }); await wait(200); a.settings(); await wait(200);
     const sh = a.hu.display.sheet, labels = sh.rows().map((r) => r.label);
@@ -330,6 +340,14 @@ test('controller', async () => {
     ok(a.said.last.includes('HP') || a.clicked().includes('BTN_SETTINGS'), 'turn and press gets on');
     a.settings(); await wait(150); const sh = d.sheet; sent(1); await wait(50); const f = sh.focus; sent(1); await wait(50); ok(sh.focus === f + 1, 'the rows by the knob');
     await a.pick('Check page'); for (let i = 0; i < 12; i++) { sent(1); await wait(20); } for (let i = 0; i < 25; i++) { sent(-1); await wait(20); } sent(0, true); await wait(100); ok(d.sheet === sh && !sh.child, 'the Check page: to Back, and out'); a.close();
+});
+
+if (HMI === 8) test('full screen: a swipe shows the pages for a moment', async () => {
+    const a = await app({ sets: { fullscreen: true }, car: { mph: 54 } }), d = a.hu.display, ALL = '0,0,2880,960'; await wait(3200);
+    const box = () => [d.place.x, d.place.y, d.place.w, d.place.h].join(), names = () => a.said.last.includes('Fuel & Air') && a.said.last.includes('Settings');
+    const swipe = async (from, to) => { for (let i = 0; i <= 8; i++) { a.touch(i ? 2 : 1, from + (to - from) * i / 8, 300); await wait(8); } a.touch(3, to, 300); await wait(250); };
+    ok(box() === ALL && !names(), 'no bar'); await swipe(2000, 800); ok(a.said.last.includes('HP') && names() && box() === ALL, 'swiped: the names, the page where it was');
+    await wait(1200); ok(!names() && box() === ALL, 'gone again'); a.close();
 });
 
 if (HMI === 8) test('full screen', async () => {
@@ -728,10 +746,26 @@ test('wheelspin', async () => {
 test('wheelspin with the cluster\'s light', async () => {
     const a = await app({ car: { mph: 40, rpm: 4000, nm: 400, gear: 2, dsc: [1, 1] }, sets: { animations: true } }); await wait(1100); await page(a, 1); await wait(1800); const on = () => a.said.last.includes('WHEELSPIN');
     const roll = async (s, n) => { for (let i = 0; i < (n || 12); i++) { a.car.set({ slip: s }); await wait(25); } };
-    await roll(0.05, 20); ok(!on(), 'nothing while DSC rests'); a.car.set({ dsc: [3, 1] }); await roll(0.05, 4); ok(on(), 'on as soon as it steps in'); a.car.set({ nm: 0 }); await roll(0.05, 20); ok(on(), 'also while it takes the power away');
+    await roll(0.05, 20); ok(!on(), 'nothing while DSC rests'); await roll(0.3, 30); ok(!on(), 'the wheels alone are no light, not even before DSC has stepped in');
+    a.car.set({ dsc: [3, 1] }); await roll(0, 6); ok(on(), 'on as soon as it steps in, however the wheels turn'); a.car.set({ nm: 0 }); await roll(0.05, 20); ok(on(), 'also while it takes the power away');
     a.car.set({ dsc: [1, 1], nm: 400 }); await roll(0.02, 60); ok(!on(), 'off with it'); await roll(0.3, 30); ok(!on(), 'the wheels alone no longer do');
     // DSC switched off: another number that stays
-    a.car.set({ dsc: [7, 7] }); await roll(0, 215); await roll(0.3, 20); ok(!on(), 'switched off: the light stays dark, and so does the sign'); a.car.set({ dsc: [7, 3] }); await roll(0.3, 6); ok(on(), 'M Dynamic Mode steps in'); a.close();
+    a.car.set({ dsc: [7, 7] }); await roll(0, 260); await roll(0.3, 20); ok(!on(), 'switched off: the light stays dark, and so does the sign'); a.car.set({ dsc: [7, 3] }); await roll(0.3, 6); ok(on(), 'M Dynamic Mode steps in'); a.close();
+});
+
+test('the wheelspin sign follows DSC\'s own state, and the Check page keeps its changes', async () => {
+    // opened while DSC is already at work: 32 / 32 is calm on the G80 whatever it said first
+    const a = await app({ car: { mph: 30, rpm: 4000, nm: 400, gear: 2, dsc: [172, 32] }, sets: { animations: true } }); await wait(1100); await page(a, 1); await wait(1800);
+    const on = () => a.said.last.includes('WHEELSPIN'), roll = async (n) => { for (let k = 0; k < n; k++) { a.car.set({ slip: 0.01 }); await wait(25); } };
+    a.car.set({ dsc: [32, 32] }); await roll(20); ok(!on(), 'calm: nothing');
+    a.car.set({ dsc: [172, 32] }); await roll(8); ok(on(), 'it steps in'); a.car.set({ dsc: [32, 32] }); await roll(60); ok(!on(), 'and is done');
+    a.car.set({ mph: 0 }); await wait(250); a.car.set({ dsc: [172, 32] }); await roll(8); ok(!on(), 'standing with the wheels even: DSC\'s button, no sign'); a.car.set({ dsc: [32, 32] }); await roll(8);
+    a.car.set({ mph: 20 }); await wait(250);
+    a.visible(false); await wait(100); a.car.set({ dsc: [172, 32] }); await wait(400); a.car.set({ dsc: [32, 32] }); await wait(100); a.visible(true); await wait(300); ok(!on(), 'a step while another app was up is over');
+    a.car.set({ dsc: [7, 7] }); await roll(260); a.car.set({ dsc: [172, 7] }); await roll(260); a.car.set({ dsc: [7, 7] }); await roll(60); ok(!on(), 'back from a long one to another mode\'s rest: calm at once');
+    a.car.set({ dsc: [32, 32] }); await roll(20);
+    a.settings(); await wait(150); await a.pick('Check page'); await wait(600); const seen = []; for (let i = 0; i < 12; i++) { seen.push(...boostPage(a)); a.hu.display.sheet.child.scroll(120); }
+    ok(seen.some((x) => x.startsWith('DSC change at ')) && seen.includes('172 / 32') && seen.some((x) => /^for \d+\.\d s, 20 mph/.test(x)), 'the Check page keeps them: ' + seen.join(' | ')); a.close();
 });
 
 test('the red dials and wheelspin at the same time', async () => {
@@ -761,6 +795,7 @@ test('the car\'s paint', async () => {
         });
     });
     out = {}; p.tint(null); const same = Object.keys(out).every((i) => Buffer.compare(Buffer.from(out[i].d), Buffer.from(plain[i].d)) === 0); ok(same, 'Matte Black: the photo as it is');
+    p.tint({ paint: PAINTS.isle, seats: null, lights: null }); ok(Object.keys(p.src).every((k) => !p.src[k].painted === !!p.src[k].data) && !Object.keys(p.masks).length, 'a painted picture\'s original is not kept');
     const a = await app({}); await until(() => a.hu.display.gpu && a.hu.display.active('MAIN') && a.said.last.length > 5, 4000, 'drawn'); await wait(300); a.settings(); await wait(100); await a.pick('Car color'); a.hu.display._paintSheet(); const n = a.hu.display.sheetTargets; ok(n.length === 25, 'Back and 24 colours'); const q = n[1 + 6]; await poke(a, q.x + q.w / 2, q.y + q.h / 2); await wait(80); ok(a.hu.settings.get('paint') === 'isle' && a.hu.display.sheet.child, 'a tap picks it');
     a.hu.display.sheet.move(1); await a.hu.display.sheet.press(); ok(a.hu.settings.get('paint') === 'urban', 'and the controller'); a.close();
 });
@@ -847,15 +882,15 @@ test('fuel and air: metric, nothing, refused', async () => {
 });
 
 test('details: everything on one page', async () => {
-    const E = require(path.join(APP, 'engine')), a = await app({ car: Object.assign({}, RUN, { nm: 420, oilF: 203, litres: 41 }), ecu: Object.assign({}, FULL, { more: { 0x06: [0x82], 0x07: [0x7F], 0x1F: [5, 160], 0x01: [0, 7, 0xE5, 0] } }) }); a.car.ecu.delay = () => 35; a.car.ecu.dids = Object.assign({}, a.car.ecu.dids, { 0x4807: [0x15, 0x18] });
+    const E = require(path.join(APP, 'engine')), a = await app({ car: Object.assign({}, RUN, { nm: 420, oilF: 203, litres: 41, batt: 83 }), ecu: Object.assign({}, FULL, { more: { 0x06: [0x82], 0x07: [0x7F], 0x1F: [5, 160], 0x01: [0, 7, 0xE5, 0] } }) }); a.car.ecu.delay = () => 35; a.car.ecu.dids = Object.assign({}, a.car.ecu.dids, { 0x4807: [0x15, 0x18] });
     ok(E.EVERYTHING.length === 83 && new Set(E.EVERYTHING).size === 83 && Object.keys(E.VALUES).concat(['boost', 'flow']).every((k) => E.EVERYTHING.includes(k)), 'all of them, none twice');
     const v = (k) => { const at = a.said.last.lastIndexOf(k); return at < 0 ? undefined : a.said.last[at + 1]; }, cyl = (k, n) => a.said.last[a.said.last.indexOf(k, a.said.last.indexOf('Cylinders')) + n], t0 = Date.now();
     await page(a, 6); ok(a.hu.display.pageTargets.length === 0, 'no more pages in it');
     const want = { 'Engine speed': '2,700', 'Gas pedal': '42', Torque: '310', 'Time since start': '24', 'Engine hours': '412', 'Check engine light': 'Off', 'Stored faults': '0', 'Engine oil': '203', Coolant: '201', 'Exhaust after cat': '1,004', Transmission: NONE, 'Oil pressure': '60', 'Oil above minimum': '0.7', 'Oil life by hours': '71', 'Distance on this oil': '3,181',
-        Tank: '10.8', 'High pressure target': '2,920', 'Fuel use now': '2.9', 'Fuel quality': '97', 'Boost target': '20.0', 'Air flow': '22.8', 'Wastegate open': '25', 'Ignition timing': '12.0\u00b0', 'Knock pull-back': '-0.8\u00b0', 'Knock right now': 'No', 'Intake cam': '118.3\u00b0', 'Intake valve lift': '6.12', Mixture: '0.92', 'Fuel trim, short': '1.6', 'Battery charge': '88', 'Spark plugs, left': '21,375' };
+        Tank: '10.8', 'High pressure target': '2,920', 'Fuel use now': '2.9', 'Fuel quality': '97', 'Boost target': '20.0', 'Air flow': '22.8', 'Wastegate open': '25', 'Ignition timing': '12.0\u00b0', 'Knock pull-back': '-0.8\u00b0', 'Knock right now': 'No', 'Intake cam': '118.3\u00b0', 'Intake valve lift': '6.12', Mixture: '0.92', 'Fuel trim, short': '1.6', 'Battery charge': '83', 'Spark plugs, left': '21,375' };
     await until(() => Object.keys(want).every((k) => v(k) === want[k]) && cyl('Timing', 6) === '-1.5\u00b0' && cyl('Misfires', 3) === '3' && cyl('Roughness', 2) === '-0.9', 9000, 'all of it ' + Object.keys(want).filter((k) => v(k) !== want[k]).map((k) => k + ' ' + v(k)));
     ok(Date.now() - t0 < 8000, 'the whole page within eight seconds ' + (Date.now() - t0));
-    ok(!ids(a).some((x) => ['5891', '4402', '4300', '5817', '583B'].includes(x)), 'what the car sends by itself is not asked for');
+    ok(!ids(a).some((x) => ['5891', '4402', '4300', '5817', '583B', '56F0'].includes(x)), 'what the car sends by itself is not asked for');
     // from then on: what moves every few seconds, the rest now and then, and nothing goes back to --
     const full = a.said.last.filter((x) => x === NONE).length; let gone = 0; a.car.requests = [];
     for (let i = 0; i < 40; i++) { await wait(250); if (a.said.last.filter((x) => x === NONE).length > full) gone++; }
@@ -874,11 +909,11 @@ test('a value and its target are read equally often', async () => {
 });
 
 test('check page: the engine computer\'s answers as they come', async () => {
-    const dids = Object.assign({}, ENGINE, { 0x411A: [0x40, 0x00, 0x00, 0x00, 0x00, 0x1A, 0x5E, 0x00] }); delete dids[0x4604];
+    const dids = Object.assign({}, ENGINE, { 0x411A: [0x40, 0x00, 0xFF, 0x00, 0x00, 0x1A, 0x5E, 0x00], 0xF150: [0x0F, 0x26, 0xB4] }); delete dids[0x4604];
     const a = await app({ car: RUN, ecu: { dids, flow: 11 } }); await wait(200); a.settings(); await wait(100); await a.pick('Check page'); await wait(300);
     const asked = () => ids(a).includes('4604'); ok(!asked(), 'not before its part is open');
     a.hu.display._paintSheet(); await a.hu.display.sheetTargets[4].act(); const now = () => a.said.now.concat(a.said.last);
-    await until(() => now().includes('refused, code 31') && now().includes('3,200 %, not possible') && now().includes('40 00 00 00 00 1A 5E 00'), 9000, 'the answers ' + now());
+    await until(() => now().includes('refused, code 31') && now().includes('32 %') && now().includes('128 %, not possible') && now().includes('40 00 FF 00 00 1A 5E 00') && now().includes('0F 26 B4'), 9000, 'the answers ' + now());
     ok(a.car.most === 1 && a.car.requests.every((r) => r.sid === 1 || r.sid === 0x22 || r.sid === 0x09), 'read only, one at a time');
     a.hu.display.closeSheet(); await wait(1500); a.car.requests = []; await wait(1500); ok(!asked(), 'and not after'); a.close();
 });
@@ -1160,6 +1195,7 @@ test('timer and health read-only gates, splits, braking and cbs', async () => {
     br.feed(0, 110, 0);
     for (let t = 100; t <= 3300; t += 100) br.feed(t, Math.max(0, 110 - 35.3 * t / 1000), -1);
     ok(stopRes && stopRes.result['100-0'] && stopRes.result['100-0'].m > 35 && stopRes.result['100-0'].m < 43, '100-0 braking distance integrated accurately');
+    for (let t = 3400; t < 13400; t += 50) br.feed(t, 0, -0.12); ok(br.curve.length < 3, 'standing on a slope is not braking that goes on and on');
 });
 
 test('timer: what is kept, lost signals, damaged files', async () => {

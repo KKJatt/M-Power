@@ -84,6 +84,8 @@ const NUMBERS = {
     sport: { i: I.FES, f: 'statusSwitchDriveDynamicSport2', m: 'displayBoostPressure', k: () => null, ms: FAST, old: 1500, name: 'Sport display boost', u: '', d: 0, raw: true },
     // what the car counts of the fuel it injects: its step is learned (trips.js Flow)
     inject: { i: I.CDS2, f: 'statusInjectionVolume', m: 'injectionVolumeFuelEngine', k: () => null, ms: SLOW, old: 3500, name: 'Fuel counter', u: '', d: 0, raw: true },
+    // what the car itself says of the 12 V battery (Details, where the engine computer does not give it)
+    battery: { i: I.CDS, f: 'statusBattery2', m: 'conditionBatteryChargingCondition', k: (r) => (r > 100 || r <= 0 ? null : r), ms: RARE, old: 35000, name: 'Battery charge', u: '%', d: 0 },
     // the Data page
     coolant: { i: I.CDS, f: 'statusEngineTemperature', m: 'temperatureEngineDrive', k: (r) => (r >= 255 || r < 0 ? null : F(r - 48)), ms: SLOW, old: 6000, name: 'Coolant', u: '\u00b0F', d: 0 },
     outside: { i: I.ENV, f: 'ExteriorTemperature', m: 'temperatureExterior', k: (r) => (r >= 255 || r < 0 ? null : F(r * 0.5 - 40)), ms: RARE, old: 35000, name: 'Outside temperature', u: '\u00b0F', d: 0 },
@@ -106,12 +108,14 @@ const RAWS = {
 const RAW_KEYS = Object.keys(RAWS);
 // spinning: from this much on and so many mph, until under that; seen so often in a row and for so long; at least this long on screen; only under power (lb-ft) and
 // rolling (mph). A tire that pulls hard and still grips slips up to a tenth, and shows nothing in the cluster either
-const SLIP = { on: 0.15, off: 0.06, mph: 4, hold: 700, hits: 3, ms: 120, torque: 60, speed: 2, old: 500, with: 0.03, rest: 5000 };
+const SLIP = { on: 0.15, off: 0.06, mph: 4, hold: 700, hits: 3, ms: 120, torque: 60, speed: 2, old: 500, with: 0.03, rest: 5000, flash: 300 };
+// what traction control and DSC say while they do nothing, as photographed on a G80 M3. CHANGES: how many of their changes the Check page keeps
+const CALM = '32 / 32', CHANGES = 12;
 const OWN_UNITS = { i: I.VEH, f: 'statusNewCurrentUnitsStatusExt' };
 const PAGE = {
     overview: ['speed', 'shown', 'rpm', 'oil', 'range', 'avg'], power: ['rpm', 'torque', 'speed'],
     data: ['speed', 'shown', 'rpm', 'torque', 'oil', 'coolant', 'outside', 'gLong', 'gLat', 'fuel', 'range', 'odo', 'avg', 'time'].concat(TIRE_KEYS),
-    fuelair: ['rpm'], trips: ['speed', 'rpm', 'odo', 'avg'], timer: ['speed', 'rpm', 'gLong', 'outside'], details: ['rpm', 'torque', 'oil', 'coolant', 'outside', 'fuel'], warmup: ['rpm', 'oil', 'coolant'], health: ['odo'],
+    fuelair: ['rpm'], trips: ['speed', 'rpm', 'odo', 'avg'], timer: ['speed', 'rpm', 'gLong', 'outside'], details: ['rpm', 'torque', 'oil', 'coolant', 'outside', 'fuel', 'battery'], warmup: ['rpm', 'oil', 'coolant'], health: ['odo'],
 };
 const GEARED = ['overview', 'power', 'data', 'timer'];       // the pages that show or log the gear
 const TRIP = ['speed', 'rpm', 'inject'];            // what a trip is recorded from
@@ -123,7 +127,7 @@ const GEARS = {
 };
 const NO_PEAKS = () => ({ hp: null, torque: null, boost: null }), NO_G = () => ({ up: 0, down: 0, left: 0, right: 0, all: 0 });
 // what Details shows that the car sends by itself (engine.js: feed): nothing has to be asked for it
-const SENT = { rpm: 'rpm', torque: 'torque', oil: 'oil', coolant: 'coolant', outside: 'outside', tank: 'fuel' };
+const SENT = { rpm: 'rpm', torque: 'torque', oil: 'oil', coolant: 'coolant', outside: 'outside', tank: 'fuel', soc: 'battery' };
 const SNAP_MS = 10 * 60000, SNAP_DIM = 60000;       // Details keeps a reading until the next one, so long at most; older than a minute it is dimmed
 const ECO_MS = 3000, ECO_NEW = 1000;               // the mileage now: over the last three seconds, a new number each second
 const GEAR_OLD = 1500, PAIR_MS = 250, NO_GEAR_MS = 1000, RUN_MS = 3000, RUN_RPM = 400;
@@ -146,7 +150,7 @@ class Feed {
         this.display = { asked: '--', sent: '--' };  // the display data as they came, for the Gear test
         this.snap = {}; this.eco = []; this.ecoV = null; this.ecoT = -1e9; this.even = 0;
         this.gearT = steady(); this.runT = -RUN_MS; this.slip = { v: null, t: 0, hits: 0, on: false, since: 0, last: 0 };
-        this.dsc = { key: null, rest: null, t: 0, sure: false, last: '' };
+        this.dsc = { key: null, rest: null, before: null, t: 0, on: false, since: -1e9, last: '', changes: [] };
         this.found = null; this.getVin = getVin; this.vinTries = 0; this.vinState = 'not asked yet';
         this.peak = NO_PEAKS();
         this.demo = new DemoDrive();
@@ -339,7 +343,7 @@ class Feed {
     _part(k, asked) { if (asked) this.partial[k] = (this.partial[k] || 0) + 1; }
     /**
      * The driven rear wheels against the front one on the same side (in a bend the rear one runs a little slower, never faster).
-     * Three readings in a row, under power and rolling: a locked front wheel while braking is no wheelspin.
+     * On a car that says nothing of DSC they also decide the sign: three readings in a row, under power and rolling (a locked front wheel while braking is no wheelspin).
      */
     _wheels(v, now) {
         const w = WHEELS.map((m) => num(v[m])), s = this.slip, tq = this._get('torque', now), mph = this._get('speed', now);
@@ -351,34 +355,62 @@ class Feed {
         if (tq !== null && tq < SLIP.torque && mph !== null && mph >= 25 && Math.abs(raw) < 0.05) this.even += (raw - this.even) * 0.02;
         const x = raw - this.even, may = tq !== null && tq >= SLIP.torque && mph !== null && mph >= SLIP.speed;
         s.v = x;
+        const c = this.dsc.changes[0];
+        if (c && c.ms === null) c.wheels = Math.max(c.wheels === null ? x : c.wheels, x);
         if (!(may && x >= SLIP.on && x * mph >= SLIP.mph)) s.hits = 0; else if (!s.hits++) s.from = now;
-        // as the cluster's light: while DSC or traction control steps in. The wheels alone only on a car that has not been seen to tell that
-        const D = this.dsc, steps = this._steps(now) && x >= SLIP.with && mph !== null && mph >= SLIP.speed;
-        if (steps) D.sure = true;
-        if (D.sure ? steps : s.hits >= SLIP.hits && now - s.from >= SLIP.ms) { if (!s.on) s.since = now; s.on = true; s.last = now; s.most = x; }
-        else if (s.on && (D.sure || !may || x < SLIP.off) && now - s.since >= SLIP.hold) s.on = false;
+        if (s.hits >= SLIP.hits && now - s.from >= SLIP.ms) { if (!s.on) s.since = now; s.on = true; s.last = now; s.most = x; }
+        else if (s.on && (!may || x < SLIP.off) && now - s.since >= SLIP.hold) s.on = false;
     }
     /**
-     * What DSC says of itself (traction control and DSC, without ABS). Which number means what BMW does not publish, so the one it rests at is learned:
-     * another one, for a moment, is DSC stepping in; one that stays for five seconds is a new rest (switched off or to M Dynamic Mode).
+     * What DSC says of itself (traction control and DSC, without ABS): the car's own word for the cluster's light. Which number means what BMW does not
+     * publish: it rests at CALM, or at a number that has stayed for five seconds (switched off or to M Dynamic Mode); any other one is DSC stepping in.
+     * The last changes are kept for the Check page, to hold against what the cluster showed.
      */
     _stab(v, now) {
         const D = this.dsc, key = [v.qualifierFunctionASC, v.qualifierFunctionFDR].join(' / ');
         if (v.qualifierFunctionASC === undefined && v.qualifierFunctionFDR === undefined) return;
         this._steps(now);
-        if (key !== D.key) { D.key = key; D.t = now; if (D.rest !== null && key !== D.rest) D.last = key; }
-        if (D.rest === null) D.rest = key;
+        if (key !== D.key) {
+            const open = D.changes[0];
+            if (open && open.ms === null) open.ms = now - open.t;
+            D.key = key; D.t = now;
+            // (back to CALM, or to what it rested at before the last five-second stay, is at rest at once)
+            if (key === CALM || key === D.before || D.rest === null) D.rest = key;
+            else if (key !== D.rest) {
+                D.last = key;
+                D.changes.unshift({ key, t: now, at: new Date(), ms: null, wheels: this.slip.v !== null && now - this.slip.t <= SLIP.old ? this.slip.v : null, mph: this._get('speed', now) });
+                D.changes.length = Math.min(D.changes.length, CHANGES);
+            }
+        }
+        const on = this._steps(now);
+        if (on && !D.on) D.since = now;
+        D.on = on;
     }
     _steps(now) {
         const D = this.dsc;
-        if (D.key !== D.rest && now - D.t >= SLIP.rest) D.rest = D.key;
+        if (D.key !== D.rest && now - D.t >= SLIP.rest) { D.before = D.rest; D.rest = D.key; }
         return D.key !== D.rest;
     }
-    /** How much faster the driven wheels turn while they spin, 0 while they grip, null: the car does not say. */
+    /**
+     * The wheelspin sign: 0 while it is dark, else how much faster the driven wheels turn (never under SLIP.off), null: the car does not say.
+     * A car that says what DSC does: the sign is that and nothing else, however the wheels turn (with DSC off they spin and the cluster stays dark).
+     */
     slipping(t) {
-        const s = this.slip;
-        if (!s.t || t - s.t > SLIP.old || s.v === null) return s.on && t - s.last < SLIP.hold ? s.most : null;
+        const s = this.slip, D = this.dsc, fresh = s.t && t - s.t <= SLIP.old && s.v !== null;
+        if (D.key !== null) {
+            // (a flash too short to see is held; DSC's button pressed standing changes the number too: not before the car rolls or the wheels turn)
+            const mph = this._get('speed', t), lit = (this._steps(t) || t - D.since < SLIP.flash) && ((mph !== null && mph >= SLIP.speed) || (fresh && s.v >= SLIP.with));
+            return lit ? Math.max(fresh ? s.v : 0, SLIP.off) : 0;
+        }
+        if (!fresh) return s.on && t - s.last < SLIP.hold ? s.most : null;
         return s.on ? Math.max(s.v, SLIP.off) : 0;
+    }
+    /** For the Check page: DSC's last changes, newest first. */
+    _changes(t) {
+        const two = (n) => (n < 10 ? '0' : '') + n;
+        return this.dsc.changes.map((c, i) => ({ key: 'dsc' + i, name: 'DSC change at ' + (c.at.getHours() % 12 || 12) + ':' + two(c.at.getMinutes()) + ':' + two(c.at.getSeconds()), answers: 'yes', raw: c.key,
+            value: 'for ' + ((c.ms === null ? t - c.t : c.ms) / 1000).toFixed(1) + ' s' + (c.mph === null ? '' : ', ' + Math.round(c.mph) + ' mph') + (c.wheels === null ? '' : ', rear ' + (c.wheels >= 0 ? '+' : '') + Math.round(c.wheels * 100) + ' %'),
+            age: t - c.t, rate: 0 }));
     }
     _gPeak(p, long, lat) {
         if (long === null || lat === null || Math.abs(long) > 3 || Math.abs(lat) > 3) return;
@@ -720,11 +752,13 @@ class Feed {
         const t = steady(), U = units(this.settings.get('units') === 'metric');
         const rate = (r) => { const a = r.at.filter((x) => t - x < 3000); return a.length / 3; };
         const has = (i) => { const s = this.subs[i]; return !s ? 'waiting' : s.error ? 'not there' : s.available ? 'yes' : 'no'; };
-        return Object.keys(NUMBERS).concat(RAW_KEYS).map((k) => {
+        const list = Object.keys(NUMBERS).concat(RAW_KEYS).map((k) => {
             if (RAWS[k]) { const s = RAWS[k], r = this.raw[k]; return { key: k, name: s.name, answers: r && r.n ? 'yes' : has(s.i) === 'yes' ? 'no value yet' : has(s.i), raw: r && r.n ? r.v : '--', value: k === 'stab' && this.dsc.last ? 'changed to ' + this.dsc.last : k !== 'wheels' ? 'scale not known' : this.slip.v === null || t - this.slip.t > 2000 ? '--' : 'rear ' + (this.slip.v >= 0 ? '+' : '') + Math.round(this.slip.v * 100) + ' %', age: r && r.n ? t - r.t : null, rate: r ? rate(r) : 0 }; }
             const s = NUMBERS[k], r = this.raw[k], v = this._get(k, t);
             return { key: k, name: s.name, answers: r && r.n ? 'yes' : has(s.i) === 'yes' ? 'no value yet' : has(s.i), raw: r && r.v !== null && r.v !== undefined ? String(r.v) : '--', value: k === 'inject' ? (this.store.flow.lph(t) === null ? 'step not learned' : U.text('gal/h', this.store.flow.lph(t) * GAL) + ' ' + U.name('gal/h')) : s.raw ? 'scale not known' : v === null ? '--' : (KIND[k] || /^[pt][FR][LR]$/.test(k) ? U.text(s.u, v, U.metric ? undefined : s.d) : v.toFixed(s.d)) + ' ' + U.name(s.u), age: r && r.n ? t - r.t : null, rate: r ? rate(r) : 0 };
         });
+        list.splice(list.findIndex((s) => s.key === 'stab') + 1, 0, ...this._changes(t));
+        return list;
     }
     gears() {
         const t = steady(), { READ, NAMES } = require('./gear');
