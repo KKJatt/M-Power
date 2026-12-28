@@ -11,10 +11,10 @@ const SERVICES = {
     [DRIVE]: { id: 0xb51f, events: { statusMDriveThree: 0x8005, controlDisplayMSystems: 0x8007, statusMConfigurationMDrive: 0x8018, statusMDriveTwo: 0x8001 } },
     [CONDITION]: { id: 0x1531, events: { vehicleConditionNoCrc: 0x8002 } },
 };
-const BUTTON_ID = 4, PRESS_MS = 500, CALL_MS = 450, BASELINE_MS = 2000, ASK_AGAIN_MS = 5000;
+const BUTTON_ID = 4, PRESS_MS = 500, CALL_MS = 450, HUNG_MS = 1500, BASELINE_MS = 2000, ASK_AGAIN_MS = 5000;
 const MODES = { 1: 'road', 2: 'sport', 3: 'track' };
 const STATES = [1, 2, 3, 5, 7, 8, 10, 12];
-const SETUP_MS = 8000, RETRY_MS = 10000, RELEASE_MAX_MS = 60000;
+const SETUP_MS = 8000, RETRY_MS = 10000, RETRY_MAX_MS = 60000, RELEASE_MAX_MS = 4000;
 const OK_CODES = ['', '0', 'ok', 'eok', 'noerror', 'success', 'errorcodeok', 'errorcodenone', 'true'];
 
 const idOf = (x) => Number(x && typeof x === 'object' ? (x.id === undefined ? x.methodId : x.id) : x);
@@ -68,7 +68,7 @@ function plan(database, name) {
  */
 function createCar(o) {
     const raws = {}, readers = {}, ends = {};
-    let command = null, stopped = false, pressing = false, stuck = false, modeFrom = null, since = 0, askAt = 0, retryAt = 0, setting = false;
+    let command = null, stopped = false, pressing = false, stuck = false, modeFrom = null, since = 0, askAt = 0, retryAt = 0, setting = false, retryWait = RETRY_MS;
     let releaseAt = 0, releaseWait = 1000, lane = Promise.resolve();
     let commandName = null, layout = null, reason = 'reading the car\'s list', haveMode = false, haveState = false;
 
@@ -151,7 +151,8 @@ function createCar(o) {
         const config = (await o.generate(o.database, { [name]: p.rule }))[name];
         if (!config || Number(config.serviceId) !== SERVICES[name].id || (config.version && Number(config.version.major) !== 1)) throw new Error('no configuration for ' + name);
         const end = { proxy: await native(() => o.native.buildProxy(config, p.instance), SETUP_MS), online: false, getters: {}, fields: [], subscribed: {} };
-        await native(() => end.proxy.init(), SETUP_MS);
+        const drop = () => { if (typeof end.proxy.shutdown === 'function') native(() => end.proxy.shutdown(), SETUP_MS).catch(() => {}); };
+        try { await native(() => end.proxy.init(), SETUP_MS); } catch (e) { drop(); throw e; }
         Object.keys(SERVICES[name].events).forEach((f) => {
             const info = (config.fields || {})[f];
             if (!info || !p.rule.attributes[f]) return;
@@ -180,7 +181,7 @@ function createCar(o) {
             }
             // without the mode there is nothing to go by
             if (!end.fields.some((f) => f === 'statusMDriveThree' || f === 'controlDisplayMSystems')) { command = null; reason = 'the car does not tell its M Mode'; }
-        } else if (!end.fields.length) throw new Error('the car\'s state has another layout');
+        } else if (!end.fields.length) { drop(); throw new Error('the car\'s state has another layout'); }
         const available = (yes) => {
             if (typeof yes !== 'boolean' || yes === end.online || stopped) return;
             end.online = yes;
@@ -193,7 +194,7 @@ function createCar(o) {
             since = o.now();
             await follow(end);
             if (typeof end.proxy.isAvailable === 'function') available(await native(() => end.proxy.isAvailable(), SETUP_MS).catch(() => undefined));
-        } catch (e) { delete ends[name]; throw e; }
+        } catch (e) { delete ends[name]; drop(); throw e; }
     }
 
     /** What could not be set up is tried again: the car's messaging may not be ready at boot. */
@@ -210,7 +211,7 @@ function createCar(o) {
     /** One call of the button, failing also when the car answers with an error. */
     async function button(args) {
         // (not behind the other calls: the release does not wait for a getter)
-        const no = refused(await within(fresh(() => command.call(args)), CALL_MS * 2));
+        const no = refused(await within(fresh(() => command.call(args)), HUNG_MS));
         if (no) throw new Error('refused: ' + no);
     }
     /** Let the button go. Tried three times; what is still pressed stays noted and is tried again, ever less often. */
@@ -229,7 +230,8 @@ function createCar(o) {
         pressing = true;
         await release();
         pressing = false;
-        if (stuck && !o.release.due()) o.stuck();
+        // a call that hangs is only cured by a fresh process, which lets go again if this one could not
+        if (stuck) o.stuck();
     }
 
     async function push(mode) {
@@ -241,12 +243,17 @@ function createCar(o) {
         try {
             o.release.set(true);                  // noted first: a restart in the middle still lets go
             const at = o.now();
-            let failed = null;
-            // not waited for past the release's time: a press that hangs must not hold the button down
-            try { const no = refused(await within(fresh(() => command.call(command.args[mode])), PRESS_MS)); if (no) failed = new Error('refused: ' + no); }
-            catch (e) { failed = e; if (e.stuck) stuck = true; }
+            let failed = null, answered = false;
+            const call = within(fresh(() => command.call(command.args[mode])), HUNG_MS)
+                .then((r) => { const no = refused(r); if (no) failed = new Error('refused: ' + no); }, (e) => { failed = e; })
+                .then(() => { answered = true; });
             await sleep(Math.max(0, PRESS_MS - (o.now() - at)));
+            // not waited for past this: a press that hangs must not hold the button down
             await release();                      // always, also when the press timed out
+            await call;
+            if (failed && failed.stuck) stuck = true;
+            // a late press may still have reached the car after the release: let go once more
+            if (!answered || (failed && failed.stuck)) await release();
             if (failed) throw new Error('the press was not answered: ' + failed.message);
         } finally {
             pressing = false;
@@ -264,7 +271,11 @@ function createCar(o) {
         tick() {
             if (stopped) return;
             if (o.now() >= releaseAt) letGo();
-            if (o.now() >= retryAt) { retryAt = o.now() + RETRY_MS; setUp(); }
+            if (o.now() >= retryAt) {
+                retryAt = o.now() + retryWait;
+                if (!ends[DRIVE] || !ends[CONDITION]) retryWait = Math.min(RETRY_MAX_MS, retryWait * 2);
+                setUp();
+            }
             if (o.now() < askAt) return;
             askAt = o.now() + ASK_AGAIN_MS;
             const c = ends[CONDITION], d = ends[DRIVE];
@@ -273,6 +284,7 @@ function createCar(o) {
         },
         letGo,
         busy: () => pressing,
+        stuck: () => stuck,
         stop() { stopped = true; },
         /** the bytes last read from each mode and M1 / M2 signal, as BMW's layout orders them */
         raw: () => Object.keys(raws).filter((f) => f !== 'vehicleConditionNoCrc').sort()

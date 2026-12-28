@@ -158,6 +158,20 @@ test('a restart of the tool in the middle of the tries goes on with them', async
     assert.strictEqual(again.sent.length, 2); assert.strictEqual(again.view().now, 'stopped, the car did not switch');
 });
 
+test('a try, then a long gap: no more tries', async () => {
+    const w = await started({ takes: 'ignore' }); w.logic.lost('drive'); await w.run(1200000); w.logic.mode('road'); await w.run(30000); assert.strictEqual(w.sent.length, 1);
+});
+test('a fresh ROAD is kept through an MDrive blip and a restart of the tool', async () => {
+    let w = await started(); w.sent = []; await w.mode('road'); await w.run(500); w.logic.lost('drive'); w.logic.mode('road'); w.m(0); w.m(1); await w.run(5000); assert.deepStrictEqual(w.sent, []);
+    w = await started(); await w.mode('road'); await w.run(500); const again = world({ saved: w.saved }); again.t = w.t; again.logic.mode('road'); again.logic.condition(10); again.m(0); again.m(1); await again.run(5000); assert.deepStrictEqual(again.sent, []);
+});
+test('M1\'s SPORT interrupted leaves your ROAD as it was', async () => {
+    const w = await started(); w.sent = []; await w.mode('road'); await w.run(5000); await w.mode('sport'); w.logic.condition(8); w.logic.condition(10); w.m(1); await w.run(5000); w.m(0); await w.mode('road'); await w.run(5000); assert.deepStrictEqual(w.sent, []);
+});
+test('after a restart mid-drive, a first panel saying "off" is where things stand', async () => {
+    const w = await started(); const again = world({ saved: w.saved, mode: 'sport' }); again.t = w.t; again.logic.mode('sport'); again.logic.condition(10); again.logic.setup('panel', 6, false); await again.mode('road'); await again.run(5000); assert.deepStrictEqual(again.sent, []);
+});
+
 /* ---------------- the car's list and layout ---------------- */
 const database = () => new FakeHeadUnit().database();
 test('the command is found by id 4, exactly one', () => {
@@ -190,7 +204,7 @@ async function unit(o) {
     if (o.installed !== false) file('m_power.json', JSON.stringify({ appId: 'm_power', userId: o.userId || 12300 }));
     const s = await service.run({
         database: file('db.json', JSON.stringify(o.database || hu.database())), native: hu.native(), generate: hu.generate, registry,
-        data: path.join(dir, 'data'), runtime: path.join(dir, 'run'), state: path.join(dir, 'state.json'), uptime: file('uptime', '100 0\n'), tickMs: 50, onSlept: o.onSlept,
+        data: path.join(dir, 'data'), runtime: path.join(dir, 'run'), state: path.join(dir, 'state.json'), uptime: file('uptime', '100 0\n'), tickMs: 50, onSlept: o.onSlept, ownerMs: o.ownerMs, goneMs: o.goneMs,
     });
     await wait(200);
     return { hu, s, dir, ask: (m) => ask(s.socket, m), stop: () => new Promise((r) => s.close(r)) };
@@ -233,7 +247,7 @@ test('end to end: the head unit sleeps: the process starts afresh', async () => 
 });
 
 test('end to end: a press that never answers is still released, and the process starts afresh', async () => {
-    let gone = false; const u = await unit({ hang: true, onSlept: () => { gone = true; } }); await u.ask({ op: 'sport' }); await wait(1500); assert.deepStrictEqual(u.hu.presses, [2, 0]); assert(gone);
+    let gone = false; const u = await unit({ hang: true, onSlept: () => { gone = true; } }); await u.ask({ op: 'sport' }); await wait(3000); assert.deepStrictEqual(u.hu.presses, [2, 0, 0]); assert(u.hu.times[1] - u.hu.times[0] < 700); assert(gone);
 });
 test('end to end: an error answered to the release is not taken as released', async () => {
     const u = await unit({ errorRelease: 2 }); await u.ask({ op: 'sport' }); await wait(2000); assert.deepStrictEqual(u.hu.presses, [2, 0, 0, 0]); await u.stop();
@@ -257,9 +271,21 @@ test('end to end: M Power installed anew: the setting is off', async () => {
     const u = await unit(); await u.ask({ op: 'set', on: true }); await u.stop();
     const again = await unit({ dir: u.dir, userId: 12301 }); assert.strictEqual((await again.ask({ op: 'status' })).enabled, false); await again.stop();
 });
+test('end to end: M Power uninstalled for a while: the setting is off', async () => {
+    const u = await unit({ ownerMs: 50, goneMs: 200 }); await u.ask({ op: 'set', on: true }); fs.unlinkSync(path.join(u.dir, 'm_power.json')); await wait(600);
+    assert.strictEqual(u.s.status().enabled, false); await u.stop();
+});
 test('two signals during a press: the button is still let go (main.js and the unit)', async () => {
     const src = fs.readFileSync(path.join(tool, 'service.js'), 'utf8'); assert(/process\.on\('SIGTERM'/.test(src) && !/process\.once\('SIGTERM'/.test(src));
     assert(/^KillMode=mixed$/m.test(fs.readFileSync(path.join(tool, 'm-power-mmode.service'), 'utf8')));
+});
+
+test('end to end: a press answered late is not taken for a hang', async () => {
+    let gone = false; const u = await unit({ late: 505, onSlept: () => { gone = true; } }); await u.ask({ op: 'sport' }); await wait(1500); assert.deepStrictEqual(u.hu.presses, [2, 0]); assert(!gone); await u.stop();
+});
+test('end to end: a release that hangs asks for a fresh process, also with nothing but the release to send', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mmode-')); fs.writeFileSync(path.join(dir, 'state.json'), '{"release":true}');
+    let gone = false; await unit({ dir, hangRelease: true, onSlept: () => { gone = true; } }); await wait(9000); assert(gone); assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'state.json'))).release, true);
 });
 
 (async () => {

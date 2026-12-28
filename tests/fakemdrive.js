@@ -51,6 +51,8 @@ class FakeHeadUnit {
             const mode = { KEINE: 0, ROAD: 1, SPORT: 2 }[value.mode];
             hu.used.push(name); hu.presses.push(mode); hu.times.push(Date.now());
             if (hu.o.hang && mode) return new Promise(() => {});
+            if (hu.o.hangRelease && !mode) return new Promise(() => {});
+            if (hu.o.late && mode) return new Promise((r) => setTimeout(r, hu.o.late));
             if (hu.o.timeout && mode) return new Promise((r, reject) => setTimeout(() => reject(new Error('timeout')), 450));
             if (!mode && hu.errors > 0) { hu.errors--; return Promise.resolve({ errorCode: 'E_TIMEOUT' }); }
             if (mode && !hu.o.deaf) setTimeout(() => hu.notify('statusMDriveThree', { head: 0, mode }), 30);

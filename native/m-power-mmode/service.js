@@ -11,7 +11,7 @@ const { createLogic } = require('./logic');
 const { generator } = require('./firmware');
 
 const VERSION = '1.0.0';
-const TICK_MS = 250, BEAT_MS = 2000, OWNER_MS = 5000, SLEPT_S = 10, AFTER_MS = 1500;
+const GONE_MS = 60000, TICK_MS = 250, BEAT_MS = 2000, OWNER_MS = 5000, SLEPT_S = 10, AFTER_MS = 1500;
 const DEFAULTS = {
     database: '/etc/oap/someip/someip-interfaces.json',
     native: '/usr/lib/someip.node',
@@ -97,8 +97,15 @@ async function run(options) {
     });
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(socket, resolve); });
     fs.chmodSync(socket, 0o600);
+    let gone = null;
     function owner() {
         const next = appUid(c.registry);
+        // uninstalled for a while: off, so a reinstall (the user number may be used again) starts off
+        if (next !== null || uid === null && !fs.existsSync(userFile)) gone = null;
+        else if (!fs.existsSync(c.registry)) {
+            gone = gone === null ? monotonic() : gone;
+            if (monotonic() - gone >= (c.goneMs || GONE_MS) && logic) logic.set(false);
+        }
         if (next === uid) return;
         try { fs.chownSync(socket, next === null ? process.getuid() : next, process.getgid()); uid = next; }
         catch (e) { console.warn('socket owner:', e.message); return; }
@@ -109,7 +116,7 @@ async function run(options) {
     }
     owner();
 
-    const timers = [setInterval(owner, OWNER_MS)];
+    const timers = [setInterval(owner, c.ownerMs || OWNER_MS)];
     const database = readJson(c.database);
     if (!database) console.warn('the car\'s list of interfaces cannot be read');
     car = createCar({
@@ -139,7 +146,7 @@ async function run(options) {
         timers.forEach(clearInterval);
         // a press on its way is let go before the process ends
         for (let i = 0; i < 40 && car.busy(); i++) await new Promise((r) => setTimeout(r, 100));
-        await car.letGo();
+        if (!car.stuck()) await car.letGo();      // (hung: the fresh process does it)
         car.stop();
         clients.forEach((x) => x.destroy());
         server.close();
