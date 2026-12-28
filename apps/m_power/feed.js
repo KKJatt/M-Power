@@ -3,11 +3,16 @@
  * feed.js - the car's readings: asked for only as the open page needs them, converted to US units (units.js turns them into metric ones), and never older than
  * they may be. A reading that is missing or old is null, and the pages show "--".
  *
- *   feed.mode('overview' | 'power' | 'data' | 'check' | 'off')     what is asked for from now on
+ *   feed.mode('overview' | 'power' | 'data' | 'fuelair' | 'trips' | 'details' | 'check' | 'off')     what is asked for from now on
  *   feed.now()      { speed mph (as the cluster shows it), oil F, fuel gal, range mi, odo mi, hp, torque lb-ft, boost psi, avg mpg, instant mpg,
  *                     gear, slip (the driven wheels spin: how much faster than the front ones, else 0; null: not known), manual, car, demo,
  *                     and on the Data page rpm, coolant, intake, outside F, air psi, load %, volts, gLong, gLat,
- *                     time, tires: front left, front right, rear left, rear right { p psi, t F } }
+ *                     time, tires: front left, front right, rear left, rear right { p psi, t F },
+ *                     on Fuel & Air and Details vals { key: reading } (engine.js), on Fuel & Air also trend, on Trips trips (trips.js view) }
+ *
+ * Trips are recorded while the car drives, whatever is on screen (Settings: Record trips): its speed, engine speed and fuel signal
+ * once a second. Nothing is asked any more once the car is switched off, so it can sleep.
+ *
  *   feed.signals()  every signal as the check page lists it
  */
 const { Gear, RAW, SOURCES } = require('./gear');
@@ -15,6 +20,9 @@ const { Boost } = require('./boost');
 const { identify, named, nameOf, Dials } = require('./cars');
 const { units, KIND } = require('./units');
 const { DemoDrive } = require('./demo');
+const { EVERYTHING, TILES, VALUES, wanted } = require('./engine');
+const { Store } = require('./trips');
+const { perGallon } = require('./numpad');
 const { ReadOnlyDiag } = require('./kit/readonly-diag');
 const { watchCondition } = require('./kit/condition');
 const { steady } = require('./kit/steady');
@@ -67,6 +75,8 @@ const NUMBERS = {
     odo: { i: I.KOMBI, f: 'statusRangeTankStatus', m: 'mileageKilometre', k: (r) => (r >= 16777215 || r < 0 ? null : r * KM), ms: RARE, old: 35000, name: 'Odometer', u: 'mi', d: 0 },
     // the sport display's boost: no source confirms its scale, so it has no value, only its raw number on the check page
     sport: { i: I.FES, f: 'statusSwitchDriveDynamicSport2', m: 'displayBoostPressure', k: () => null, ms: FAST, old: 1500, name: 'Sport display boost', u: '', d: 0, raw: true },
+    // what the car counts of the fuel it injects: its step is learned (trips.js Flow)
+    inject: { i: I.CDS2, f: 'statusInjectionVolume', m: 'injectionVolumeFuelEngine', k: () => null, ms: SLOW, old: 3500, name: 'Fuel counter', u: '', d: 0, raw: true },
     // the Data page
     coolant: { i: I.CDS, f: 'statusEngineTemperature', m: 'temperatureEngineDrive', k: (r) => (r >= 255 || r < 0 ? null : F(r - 48)), ms: SLOW, old: 6000, name: 'Coolant', u: '\u00b0F', d: 0 },
     outside: { i: I.ENV, f: 'ExteriorTemperature', m: 'temperatureExterior', k: (r) => (r >= 255 || r < 0 ? null : F(r * 0.5 - 40)), ms: RARE, old: 35000, name: 'Outside temperature', u: '\u00b0F', d: 0 },
@@ -93,15 +103,22 @@ const OWN_UNITS = { i: I.VEH, f: 'statusNewCurrentUnitsStatusExt' };
 const PAGE = {
     overview: ['speed', 'shown', 'rpm', 'oil', 'range', 'avg'], power: ['rpm', 'torque', 'speed'],
     data: ['speed', 'shown', 'rpm', 'torque', 'oil', 'coolant', 'outside', 'gLong', 'gLat', 'fuel', 'range', 'odo', 'avg', 'time'].concat(TIRE_KEYS),
+    fuelair: ['rpm'], trips: ['speed', 'rpm', 'odo', 'avg'], details: ['rpm'],
 };
+const GEARED = ['overview', 'power', 'data'];       // the pages that show the gear
+const TRIP = ['speed', 'rpm', 'inject'];            // what a trip is recorded from
 // asked for more or less often than usual on a page
-const PACE = { overview: { speed: QUICK, shown: QUICK, rpm: SLOW }, power: { speed: FAST } };
+const PACE = { overview: { speed: QUICK, shown: QUICK, rpm: SLOW }, power: { speed: FAST }, fuelair: { rpm: SLOW }, trips: { speed: SLOW, rpm: SLOW }, details: { rpm: SLOW } };
 const GEARS = {
     box: { i: I.INFO, f: 'statusGearboxDrive' }, select: { i: I.INFO, f: 'DataPowerTrain2' }, data: { i: I.DDS, f: 'functionalLibraryData' },
     cluster: { i: I.PT, f: 'dataDisplayGearboxSecure' }, data2: { i: I.DDS2, f: 'functionalLibraryData' },
 };
 const NO_PEAKS = () => ({ hp: null, torque: null, boost: null }), NO_G = () => ({ up: 0, down: 0, left: 0, right: 0, all: 0 });
 const GEAR_OLD = 1500, PAIR_MS = 250, NO_GEAR_MS = 1000, RUN_MS = 3000, RUN_RPM = 400;
+const STILL_MS = 15 * 60000;                // the engine off this long: nothing more is asked for trips, whatever the car's state says
+const TREND_MS = 500, TREND_N = 240;        // the lines on Fuel & Air: two minutes
+
+const EIGHT = ['F90', 'G90', 'G99', 'F91', 'F92', 'F93', 'F95', 'F96', 'G09'];
 
 class Feed {
     /** ctx: the kit's (settings, signals, log, onPanic); getVin: () => Promise of the VIN, inside the car only */
@@ -117,6 +134,9 @@ class Feed {
         this.demoPeak = NO_PEAKS();
         this.g = NO_G(); this.demoG = NO_G();        // the highest g each way: up = pulling away, down = braking
         this.stopped = false;
+        this.trend = {}; this.demoTrend = {}; this.trendT = 0; this.trendN = 0;
+        this.store = new Store(ctx.dataDir, ctx.log); this.rec = false; this.learnT = 0;
+        this.cond = null; this.condN = undefined; this.condT = -1e9;
         carUnits.press = carUnits.temp = null;
         this._watch();
         this.link = new ReadOnlyDiag(ctx.signals, ctx.log, { gapMs: 1, busyMs: 60, silentAfter: 1e9 });
@@ -126,7 +146,13 @@ class Feed {
         this._drives();
         this._who();
         this._car();
-        ctx.settings.onChange((k) => { if (k === 'model' || k === 'gearbox') this._car(); if (k === 'demo') { this.demo.restart(); this._apply(); } });
+        // (trips go on without a page: a timer of their own. A throw here would end the app)
+        let threw = 0;
+        this.timer = setInterval(() => { try { this._trips(); } catch (e) { if (threw++ % 600 === 0) this.log.error('trips', e); } }, 1000);
+        if (this.timer.unref) this.timer.unref();
+        this.ending = () => this.store.save(steady(), true);
+        process.on('exit', this.ending);
+        ctx.settings.onChange((k) => { if (k === 'model' || k === 'gearbox') this._car(); if (k === 'demo') { this.demo.restart(); this.demoTrend = {}; this._apply(); } if (k === 'trips') this._trips(); });
     }
 
     /* ---------------- which car ---------------- */
@@ -215,6 +241,7 @@ class Feed {
             this._count(k, now).v = !v ? null : s.whole ? JSON.stringify(v[s.m]).replace(/["{}]/g, '').slice(0, 60) : v[s.m];
             this.val[k] = { v: x === null ? null : s.whole ? x : s.k(x, v), t: now, x };
             if (k === 'rpm' && this.val.rpm.v >= RUN_RPM) this.runT = now;
+            if (k === 'inject') this.store.flow.feed(x, now);
             if (k === 'gLong' || k === 'gLat') this._gPeak(this.g, this._get('gLong', now), this._get('gLat', now));
             if (k === 'torque' || k === 'rpm') this._power(now);
             if (k === 'torque') this._peak('torque', this.val.torque.v);
@@ -291,18 +318,19 @@ class Feed {
         const want = !this.stopped && (m === 'check' || (!demo && PAGE[m]));
         const keys = !want ? [] : check ? Object.keys(NUMBERS) : PAGE[m].slice();
         const box = this.gearbox();
-        const gears = !want ? [] : check ? SOURCES : box === 'A' ? ['box', 'select'] : box === 'M' ? ['select', 'data', 'cluster'] : ['box', 'select', 'data', 'cluster'];
+        const gears = !want || (!check && GEARED.indexOf(m) < 0) ? [] : check ? SOURCES : box === 'A' ? ['box', 'select'] : box === 'M' ? ['select', 'data', 'cluster'] : ['box', 'select', 'data', 'cluster'];
         const by = {};
         Object.keys(this.subs).forEach((i) => { by[i] = {}; });
         const add = (s, ms) => { if (by[s.i]) by[s.i][s.f] = Math.min(ms, by[s.i][s.f] || ms); };
         keys.forEach((k) => add(NUMBERS[k], (PACE[m] && PACE[m][k]) || NUMBERS[k].ms));
         gears.forEach((k) => add(GEARS[k], FAST));
+        if (this.rec) TRIP.forEach((k) => add(NUMBERS[k], SLOW));
         // (its units: only with what comes in them)
         if (want && (check || m === 'data')) add(OWN_UNITS, RARE);
         if (want && check) RAW_KEYS.forEach((k) => add(RAWS[k], SLOW));
         Object.keys(by).forEach((i) => { const s = this.subs[i]; if (s && s.poll) s.poll(by[i]); });
-        // (a car that does not tell its state by itself: asked now and then, only while a page is shown)
-        if (this.cond && this.cond.poll) this.cond.poll(want ? { VehicleCondition: RARE, vehicleConditionNoCrc: RARE } : {});
+        // (a car that does not tell its state by itself: asked now and then, only while a page is shown or a trip recorded)
+        if (this.cond && this.cond.poll) this.cond.poll(want || this.rec ? { VehicleCondition: RARE, vehicleConditionNoCrc: RARE } : {});
         this.asked = box;
         this.boost.more(want && (check || m === 'data'));
         this._engine(steady());
@@ -310,17 +338,21 @@ class Feed {
     /**
      * What is asked of the engine computer now: boost on Power and Data; how fast fuel is used on Overview; a manual's gear on any page,
      * once the car's signals have told none for a second. The last two only while the engine runs, so nothing is asked of a parked car.
+     * Fuel & Air and Details have a list of their own (engine.js). For trips the fuel use is asked for once a second, until the car's own
+     * fuel signal can be read without it, and never on Power: there everything is for the boost.
      */
     _engine(t) {
         const m = this.stopped ? 'off' : this.state, demo = !!this.settings.get('demo'), check = m === 'check', runs = t - this.runT < RUN_MS;
-        const page = check || (!demo && !!PAGE[m]), asks = page && runs && !demo && this.gearbox() !== 'A' && t - this.gearT > NO_GEAR_MS;
-        const o = { pressure: page && m !== 'overview', gear: check || asks, inner: check, fuel: check || (page && m === 'overview' && runs) }, key = JSON.stringify(o);
+        const page = check || (!demo && !!PAGE[m]), asks = page && GEARED.indexOf(m) >= 0 && runs && !demo && this.gearbox() !== 'A' && t - this.gearT > NO_GEAR_MS;
+        const list = !page ? null : m === 'fuelair' ? TILES.map((x) => x[0]) : m === 'details' ? this.shown(EVERYTHING) : null;
+        const fuel = check || (page && runs && m === 'overview') || (runs && (m === 'details' && page || (this.rec && m !== 'power' && !this.store.flow.k)) ? 1000 : false);
+        const o = { pressure: page && (check || m === 'power' || m === 'data' || m === 'fuelair' || (m === 'details' && 700)), gear: check || asks, inner: check, fuel, life: page && m === 'trips', list: list && wanted(list) }, key = JSON.stringify(o);
         if (key === this.asksEngine) return;
         this.asksEngine = key;
         this.boost.needs(o);
-        if (!o.pressure && !o.gear && !o.fuel) { this.boost.stop(); return; }
+        if (!o.pressure && !o.gear && !o.fuel && !o.list && !o.life) { this.boost.stop(); return; }
         if (!this.linked) this.linked = this.link.init().catch((e) => this.log.warn('engine computer: ' + e));
-        this.linked.then(() => { const n = this.boost.need; if (n.pressure || n.gear || n.fuel) this.boost.start(); });
+        this.linked.then(() => { const n = this.boost.need; if (n.pressure || n.gear || n.fuel || n.list || n.life) this.boost.start(); });
     }
     /** The gear the pages show: { text, from }. */
     _gear(t, box) {
@@ -340,10 +372,39 @@ class Feed {
         return mph < 2 ? 0 : flow * GAL < mph / 99.9 ? 99.9 : mph / (flow * GAL);
     }
 
+    /* ---------------- trips ---------------- */
+    /** Is a trip recorded now: while the car says it drives; one that never says so, while its engine has run lately. */
+    _records(t) {
+        if (!this.settings.get('trips') || this.settings.get('demo') || this.stopped) return false;
+        if (this.condN === undefined) return t - this.runT < 10000;
+        return this.condN >= 8 && this.condN <= 10 && t - Math.max(this.runT, this.condT) < STILL_MS;
+    }
+    /** A reading asked for once a second */
+    _held(k, t) { const x = this.val[k]; return x && x.v !== null && (t - x.t <= 3500 || this._sentOnly(NUMBERS[k])) ? x.v : null; }
+    /** How fast fuel is used, gallons an hour: the engine computer's figure where it is asked for, else the car's own signal */
+    _flow(t) { const j = this.boost.now('fuel', t), f = j === null ? this.store.flow.lph(t) : j; return f === null ? null : f * GAL; }
+    /** Once a second, with or without a page */
+    _trips() {
+        const t = steady(), S = this.store, rec = this._records(t);
+        if (rec !== this.rec) { this.rec = rec; this._apply(); if (!rec) S.save(t, true); }
+        this._engine(t);
+        const price = perGallon(this.settings.get('price'));
+        if (S.trips.price !== price) S.trips.price = price;
+        const j = this.boost.job('fuel');
+        if (j.raw && j.t !== this.learnT) { this.learnT = j.t; if (t - j.t < 1500 && S.flow.learn(j.v, t)) this.log.info('trips: the fuel signal\'s step is known'); }
+        // (switched off in Settings: the trip going on ends there)
+        if (!this.settings.get('trips')) { if (S.trips.cur) { S.trips.finish(); S.save(t, true); } return; }
+        if (this.settings.get('demo')) return;
+        const rpm = this._held('rpm', t);
+        S.trips.feed(t, { mph: rec ? this._held('speed', t) : null, gph: rec ? this._flow(t) : null, running: rec && rpm !== null && rpm >= RUN_RPM });
+        S.save(t);
+    }
+
     /* ---------------- a new drive ---------------- */
     _drives() {
         let ended = false;
         watchCondition(this.ctx.signals, this.log, (n) => {
+            this.condN = n; this.condT = steady(); this._trips();
             if (n <= 5) ended = true;
             else if (n >= 8 && n <= 10 && ended) { ended = false; this.peak = NO_PEAKS(); this.g = NO_G(); }
         }).then((s) => { this.cond = s; this._apply(); });
@@ -356,11 +417,12 @@ class Feed {
         const t = steady(), demo = !!this.settings.get('demo'), box = this.gearbox();
         if (this.asked !== undefined && this.asked !== box) this._apply();
         const base = { demo, name: nameOf(this.car), box, dials: this.dials() };
+        const page = this.state;
         if (demo) {
             const d = this.demo.at(t, base.dials, box);
             ['hp', 'torque', 'boost'].forEach((k) => { if (d[k] !== null && d[k] > 0 && !(this.demoPeak[k] >= d[k])) this.demoPeak[k] = d[k]; });
             this._gPeak(this.demoG, d.gLong, d.gLat);
-            return Object.assign(base, d, { gMost: this.demoG });
+            return Object.assign(base, d, { gMost: this.demoG }, this._more(t, page, (k) => this.demo.value(k, d, t), () => this.demo.trips(t, perGallon(this.settings.get('price')))));
         }
         const g = this._gear(t, box);
         this._engine(t);
@@ -368,8 +430,56 @@ class Feed {
             speed: this._speed(t), instant: this._instant(t), slip: this.state === 'power' ? this.slipping(t) : null, oil: this._get('oil', t), fuel: this._get('fuel', t), range: this._get('range', t), odo: this._get('odo', t), avg: this._get('avg', t),
             torque: this._get('torque', t), hp: this.power(t), boost: this.boost.value(t),
             gear: g.text, gearFrom: g.from,
-        }, this.state === 'data' ? this._rest(t) : null);
+        }, page === 'data' ? this._rest(t) : this._more(t, page, (k) => this.engine(k, t), () => Object.assign(this.store.trips.view(Date.now()), { car: this._life(t) })));
     }
+
+    /** What only Fuel & Air, Trips and Details show. get(k): a value of engine.js */
+    _more(t, page, get, trips) {
+        if (page === 'trips') return { trips: trips(), records: !!this.settings.get('trips') };
+        const list = page === 'fuelair' ? TILES.map((x) => x[0]) : page === 'details' ? this.shown(EVERYTHING) : null;
+        if (!list) return null;
+        const vals = {};
+        list.forEach((k) => { vals[k] = get(k); });
+        if (page === 'details') return { vals };
+        // the lines: a point each half second, for as long as the page is open (start: the first reading, where the line begins)
+        const T = this.settings.get('demo') ? this.demoTrend : this.trend;
+        if (t - this.trendT >= TREND_MS) {
+            this.trendT = t; this.trendN++;
+            list.forEach((k) => { const a = T[k] || (T[k] = []); while (a.length && t - a[0][0] > TREND_N * TREND_MS) a.shift(); if (vals[k] !== null && !a.some((q) => q[1] !== null)) a.start = t; a.push([t, vals[k]]); });
+        }
+        return { vals, trend: T, trendT: this.trendT, trendN: this.trendN, trendMs: TREND_N * TREND_MS };
+    }
+    /**
+     * The car's whole life: { mi, gal, mpg, worked } or null. The miles are its odometer; the fuel is what the engine computer has counted, if its
+     * miles go with the odometer. Else it is worked out from the odometer and the car's own average (worked: true).
+     */
+    _life(t) {
+        const odo = this._get('odo', t), j = this.boost.job('life'), kept = this.store.life, fits = (x) => odo === null || Math.abs(x.mi - odo) <= Math.max(30, odo * 0.05);
+        if (j.raw && j.v) {
+            if (!fits(j.v)) this.boost.pass('life');
+            else if (!kept || kept.mi !== j.v.mi || kept.gal !== j.v.gal) { this.store.life = { mi: j.v.mi, gal: j.v.gal }; this.store.trips.ver++; if (!kept) this.log.info('trips: the engine computer gives the lifetime fuel, way ' + (j.way + 1)); }
+        }
+        const x = this.store.life;
+        if (x && fits(x)) return { mi: odo === null ? x.mi : odo, gal: x.gal, mpg: x.mi / x.gal, worked: false };
+        if (odo === null) return null;
+        // (not before the engine computer has said no, or nothing: the number would change under your eyes)
+        const avg = j.refused || j.lost ? this._get('avg', t) : null;
+        return { mi: odo, gal: avg ? odo / avg : null, mpg: avg, worked: !!avg };
+    }
+    /** A value of engine.js in US units while it is current, else null */
+    engine(k, t) {
+        const b = this.boost;
+        if (k === 'boost') return b.value(t);
+        if (k === 'flow') { const f = b.now('fuel', t); return f === null ? null : f * GAL; }
+        // (the car sends its engine speed by itself)
+        if (k === 'rpm') { const r = this._held('rpm', t); if (r !== null) return r; }
+        const v = b.val(k, t), off = VALUES[k].minus;
+        if (!off || v === null) return v;
+        const o = b.val(off, t);
+        return o === null ? null : Math.max(0, v - o);
+    }
+    /** The values of a list this car can have: an engine with two engine computers has four of its cylinders in this one. */
+    shown(list) { return this.car && EIGHT.indexOf(this.car.chassis) >= 0 ? list.filter((k) => !(VALUES[k] && VALUES[k].six)) : list; }
 
     /** What only the Data page shows. */
     _rest(t) {
@@ -387,7 +497,7 @@ class Feed {
         return Object.keys(NUMBERS).concat(RAW_KEYS).map((k) => {
             if (RAWS[k]) { const s = RAWS[k], r = this.raw[k]; return { key: k, name: s.name, answers: r && r.n ? 'yes' : has(s.i) === 'yes' ? 'no value yet' : has(s.i), raw: r && r.n ? r.v : '--', value: k !== 'wheels' ? 'scale not known' : this.slip.v === null || t - this.slip.t > 2000 ? '--' : 'rear ' + (this.slip.v >= 0 ? '+' : '') + Math.round(this.slip.v * 100) + ' %', age: r && r.n ? t - r.t : null, rate: r ? rate(r) : 0 }; }
             const s = NUMBERS[k], r = this.raw[k], v = this._get(k, t);
-            return { key: k, name: s.name, answers: r && r.n ? 'yes' : has(s.i) === 'yes' ? 'no value yet' : has(s.i), raw: r && r.v !== null && r.v !== undefined ? String(r.v) : '--', value: s.raw ? 'scale not known' : v === null ? '--' : (KIND[k] || /^[pt][FR][LR]$/.test(k) ? U.text(s.u, v, U.metric ? undefined : s.d) : v.toFixed(s.d)) + ' ' + U.name(s.u), age: r && r.n ? t - r.t : null, rate: r ? rate(r) : 0 };
+            return { key: k, name: s.name, answers: r && r.n ? 'yes' : has(s.i) === 'yes' ? 'no value yet' : has(s.i), raw: r && r.v !== null && r.v !== undefined ? String(r.v) : '--', value: k === 'inject' ? (this.store.flow.lph(t) === null ? 'step not learned' : U.text('gal/h', this.store.flow.lph(t) * GAL) + ' ' + U.name('gal/h')) : s.raw ? 'scale not known' : v === null ? '--' : (KIND[k] || /^[pt][FR][LR]$/.test(k) ? U.text(s.u, v, U.metric ? undefined : s.d) : v.toFixed(s.d)) + ' ' + U.name(s.u), age: r && r.n ? t - r.t : null, rate: r ? rate(r) : 0 };
         });
     }
     gears() {

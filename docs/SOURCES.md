@@ -37,7 +37,14 @@ The sport display's `displayBoostPressure` has no source for its scale: only its
 
 **Gear, fuel use** (engine computer, only read)
 - 22 5881 (gear), 22 564F and 22 5656 (fuel use, 0.00119209 a step).
+- The fuel counter `statusInjectionVolume`: its step is learned from the engine computer's fuel use.
 - PID 5E: engine fuel rate, two bytes, 0.05 l/h a step: https://en.wikipedia.org/wiki/OBD-II_PIDs
+
+**Fuel & Air, Details, Trips** (engine computer, only read)
+- Every identifier of service 22 in `apps/m_power/engine.js`: known from BMW's B58, B48 and B38 engines, not confirmed for the S58 of the M3.
+- The standard PIDs (04 to 07, 0B to 11, 1F, 23, 33, 34, 42 to 49, 5C, 01): https://en.wikipedia.org/wiki/OBD-II_PIDs
+- Lifetime distance and fuel, service 09 InfoType 17 (22 F817 on newer cars): four numbers of four bytes, distance lately and in all (0.1 km), fuel lately and in all (0.01 l). Layout from https://github.com/Anush-aj/obfcm. That US cars must keep it (all from model year 2021): 13 CCR 1968.2 (g)(6), https://www.law.cornell.edu/regulations/california/13-CCR-1968.2, read as quoted by a web search. No recording of a BMW's answer was found.
+- 22 4102 (all-time fuel, liters) and 22 4095 (average and distance): https://raw.githubusercontent.com/emdzej/ediabasx-docs-sgbd/main/docs/sgbd/dme8ff_r.md. One source, not confirmed on the S58; the positions are counted from the order of its fields.
 
 **Car colors** (names; BMW publishes no screen colors, so the shades are by eye). Read as quoted by a web search:
 - https://www.bmwblog.com/2020/12/09/g80-bmw-m3-colors/ and https://www.motor1.com/news/445479/bmw-individual-m3-m4/

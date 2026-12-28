@@ -1,7 +1,7 @@
 'use strict';
 /**
  * boost.js - what the engine computer is asked: the pressure it measures, minus the outside air's (boost), and, where a page
- * needs them, a manual's gear and how fast fuel is used. All of it goes through the one loop here, so there is never more than one request waiting.
+ * needs them, a manual's gear, how fast fuel is used, and the values of engine.js. All of it goes through the one loop here, so there is never more than one request waiting.
  *
  * Standard OBD requests that only read (service 01), one at a time: the next goes out when the last one's answer is in.
  *   PID 70  boost pressure control: bit 1 = actual pressure A is there (bytes 3-4), bit 4 = actual B (7-8), 1/32 kPa
@@ -14,10 +14,14 @@
  * JOBS (docs/SOURCES.md): the gear is the engine computer's own (service 22, identifier 5881, "actual gear": 1 to 8 a gear, anything
  * else none); 564F, its internal gear, is only shown raw on the Check page; fuel is PID 5E (0.05 l/h), else identifier 5656 (ml/s).
  *
+ * The list (needs(): list) is what Fuel & Air or Details shows, over and over, what moves more often than what hardly does (engine.js). A value
+ * the car refuses is tried the next way it can be had, and after the last way once a minute, then less often.
+ *
  * Which PID works is found once, when the Power page opens. A car that answers slowly or not at all is asked less often
  * (up to every 5 s), and faster again as soon as it answers.
  */
 const { steady } = require('./kit/steady');
+const { VALUES, read } = require('./engine');
 
 const PSI = 0.1450377;                  // one kPa
 const ENGINE = 0x12;
@@ -30,14 +34,32 @@ const MORE = {
     intake: { pid: 0x0F, name: 'Intake air', k: (d) => (d[0] - 40) * 1.8 + 32, n: 1 },          // F
     volts: { pid: 0x42, name: 'Battery voltage', k: (d) => (d[0] * 256 + d[1]) / 1000, n: 2 },
 };
+/**
+ * What the car has driven and burnt in its whole life: { mi, gal }, or null when that cannot be. Every US car from 2021 on has to keep it (13 CCR
+ * 1968.2 (g)(6)); BMW keeps it in places of its own as well. No layout is confirmed on this engine, so only an answer of exactly the right length counts.
+ */
+const u32 = (d, i) => ((d[i] << 24 | d[i + 1] << 16 | d[i + 2] << 8 | d[i + 3]) >>> 0), KEPT = (n) => n > 0 && n !== 0xFFFFFFFF && n !== 0x7FFFFFFF;
+function life(km, l) { const mi = km * 0.621371, gal = l * 0.264172, mpg = mi / gal; return mi >= 1 && gal > 0 && mi < 1e6 && mpg >= 4 && mpg <= 80 ? { mi, gal } : null; }
+// SAE J1979 service 09, 17: distance lately and in all (0.1 km), fuel lately and in all (0.01 l). Some put the count, 1, before it
+function tracked(d) {
+    const x = d.length === 17 && d[0] === 1 ? d.slice(1) : d;
+    return x.length === 16 && KEPT(u32(x, 4)) && KEPT(u32(x, 12)) ? life(u32(x, 4) * 0.1, u32(x, 12) * 0.01) : null;
+}
 // what else can be asked for (needs()): name: [{ sid, data, n: bytes the answer needs, k }] (the next one when a car refuses the first), how often, how long it holds
 const JOBS = {
     gear: { ways: [{ sid: 0x22, data: [0x58, 0x81], n: 1, k: (d) => d[0] }], ms: 220, old: 1200 },
     inner: { ways: [{ sid: 0x22, data: [0x56, 0x4F], n: 1, k: (d) => d[0] }], ms: 500, old: 2000 },
     fuel: { ways: [{ sid: 0x01, data: [0x5E], n: 2, k: (d) => (d[0] * 256 + d[1]) * 0.05 }, { sid: 0x22, data: [0x56, 0x56], n: 2, k: (d) => (d[0] * 256 + d[1]) * 0.00119209 * 3.6 }], ms: 400, old: 2000 },
+    life: { ways: [{ sid: 0x09, data: [0x17], n: 1, k: tracked }, { sid: 0x22, data: [0xF8, 0x17], n: 1, k: tracked },
+        { sid: 0x22, data: [0x41, 0x02], n: 1, k: (d) => (d.length === 22 && KEPT(u32(d, 0)) && KEPT(u32(d, 7)) ? life(u32(d, 0), u32(d, 7)) : null) },
+        { sid: 0x22, data: [0x40, 0x95], n: 1, k: (d) => (d.length === 30 && KEPT(u32(d, 2)) ? life(u32(d, 2) * 0.001, u32(d, 2) * 0.001 * (d[0] * 256 + d[1]) * 0.00001) : null) }],
+    ms: 60000, old: 1e9, once: true },          // (once: an answer that does not fit is a no, and one no is enough)
 };
 const JOB_KEYS = Object.keys(JOBS), REFUSED_MS = 60000;
 const MORE_KEYS = Object.keys(MORE), MORE_MS = 600, MORE_OLD = 8000;
+
+const LIST_MS = 30, LIST_OLD = 6000, LIST_SLOW = 45000;       // between two of the list at least; how long one holds, and one that hardly changes
+const BUSY = [0x21, 0x22, 0x24, 0x78];        // refused for now only: asked the same way again
 
 const ok = (kpa) => (kpa > 10 && kpa < 600 ? kpa : null);
 /** The measured pressure (kPa, absolute) in an answer 41 <pid> ..., or null. */
@@ -71,7 +93,8 @@ class Boost {
         this.said = {};
         this.need = {}; this.jobs = {};
         JOB_KEYS.forEach((k) => { this.jobs[k] = { way: 0, due: 0, no: 0, v: null, t: 0, raw: null }; });
-        this.got = {}; this.no = {}; this.turn = 0; this.wantMore = false; this.moreT = 0; this.findT = 0;
+        this.got = {}; this.no = {}; this.turn = 0; this.wantMore = false; this.moreT = 0; this.findT = 0; this.heardT = -1e9;
+        this.askT = -1e9; this.vals = {}; this.listDue = 0; this.listLost = 0; this.listT = -1e9;
     }
     /** The test's figures from here on. */
     reset() { this.sent = 0; this.missed = 0; this.errors = 0; this.slow = 0; this.took = []; this.at = []; this.last = null; }
@@ -80,17 +103,22 @@ class Boost {
         if (this.on) return;
         this.on = true; this.wait = 0; this.findT = 0;
         JOB_KEYS.forEach((k) => { this.jobs[k].due = 0; });
+        this.listDue = 0; this.listLost = 0;
         this.link.wake && this.link.wake();
         if (!this.running) this._run();
     }
     stop() { this.on = false; if (this.link.cancel) this.link.cancel(); if (this.wakeUp) this.wakeUp(); }
 
-    /** What to ask for from now on: { pressure, gear, inner, fuel } */
+    /** What to ask for from now on: { pressure: true or every so many ms, gear, inner, fuel: true or every so many ms, list: keys of engine.js VALUES or null } */
     needs(o) {
         const was = this.need;
-        this.need = o;
-        if (this.wakeUp && Object.keys(o).some((k) => o[k] && !was[k])) { this.wait = 0; this.wakeUp(); }
+        this.need = o; this.findT = 0;
+        if (o.list && String(o.list) !== String(was.list)) this.listDue = 0;
+        if (o.fuel && !was.fuel) this.jobs.fuel.due = Math.min(this.jobs.fuel.due, steady());
+        if (this.wakeUp && Object.keys(o).some((k) => o[k] && (!was[k] || (k === 'list' && String(o.list) !== String(was.list))))) { this.wait = 0; this.wakeUp(); }
     }
+    /** One of engine.js VALUES while it is current, else null */
+    val(k, t) { const x = this.vals[k]; return x && x.v !== null && t - this.listT <= LIST_OLD && t - x.t <= (VALUES[k].every > 5000 ? LIST_SLOW : LIST_OLD) ? x.v : null; }
     /** A job's value while it is current, else null; job(k): { v, t, raw, no } as it came. */
     job(k) { return this.jobs[k]; }
     now(k, t) { const j = this.jobs[k]; return j.raw && t - j.t <= JOBS[k].old ? j.v : null; }
@@ -132,6 +160,7 @@ class Boost {
         if (uds === undefined) { this.sent--; return undefined; }           // dropped before it was sent (the page closed)
         if (!uds) this.missed++;
         else {
+            this.heardT = steady();
             this.patience = Math.max(TIMEOUT_MS, Math.min(TIMEOUT_MAX, ms * 5));
             this.took.push(ms); if (this.took.length > 50) this.took.shift();
             this.slow = Math.max(this.slow, ms); this.last = ms;
@@ -188,18 +217,65 @@ class Boost {
         return !!uds;
     }
 
+    /** The next of the list. One answer can hold more than one of them. */
+    async _askList(list) {
+        const t0 = steady();
+        // the one longest overdue for how often it is wanted (engine.js: every); one never asked for counts as twice overdue, so what is there already stays
+        let k = null, most = 0;
+        const first = (q) => t0 - 2 * VALUES[q].every;
+        list.forEach((q) => { const x = this.vals[q] || (this.vals[q] = { way: 0, no: 0, v: null, t: -1e9, until: 0, asked: first(q), out: 0, good: -1 }), late = x.until > t0 ? 0 : (t0 - x.asked) / VALUES[q].every; if (late > most) { most = late; k = q; } });
+        if (k === null) { this.listDue = t0 + (list.some((q) => !(this.vals[q].until > t0)) ? LIST_MS : 1000); return; }
+        const x = this.vals[k], w = VALUES[k].ways[x.way], uds = await this._send(w.sid, w.data);
+        if (uds === undefined) return;
+        x.asked = t0;
+        this.listDue = Math.max(steady(), t0 + LIST_MS);
+        const next = (q) => { q.no = 0; q.way++; q.asked = first(k); };
+        // (every way tried: this car does not have it; asked for less and less often: after a minute, two, ... ten)
+        const out = () => { if (x.way >= VALUES[k].ways.length) { x.way = 0; x.out = Math.min(10, x.out + 1); x.until = t0 + REFUSED_MS * x.out; x.asked = x.until - 2 * VALUES[k].every; } };
+        // no answer to this one, twice, while others are answered: a no as well
+        if (!uds && t0 - this.heardT < 5000 && (x.lost = (x.lost || 0) + 1) >= 2) { x.lost = 0; next(x); out(); }
+        if (uds) x.lost = 0;
+        if (!uds) { this.listLost = Math.min(6, this.listLost + 1); this.listDue = steady() + Math.min(WAIT_MAX, 100 * Math.pow(2, this.listLost)); return; }
+        this.listLost = 0; this.listT = steady();
+        if (uds[0] === 0x7F) {
+            // (it does not have this one, or has no time for it: the last byte says which)
+            // (a way that has worked is not given up for one refusal: it may have been meant for another app)
+            if ((BUSY.indexOf(uds[2]) < 0 && x.good !== x.way) || ++x.no >= 3) next(x);
+            out(); return;
+        }
+        const d = uds.slice(1 + w.data.length);
+        list.forEach((q) => {
+            const y = this.vals[q] || (q === k ? x : null), z = y && VALUES[q].ways[y.way];
+            if (!z || z.sid !== w.sid || String(z.data) !== String(w.data)) return;
+            y.v = read(q, z, d); y.t = steady(); y.asked = t0; y.out = 0;
+            // no reading in it, three times, and never one before: perhaps the next way has one
+            if (y.v !== null) { y.no = 0; y.good = y.way; } else if (y.good !== y.way && ++y.no >= 3) { next(y); if (y.way >= VALUES[q].ways.length) y.way = 0; }
+        });
+    }
+
     /** The job most overdue, or null. */
     _due(t) { let k = null; JOB_KEYS.forEach((j) => { if (this.need[j] && this.jobs[j].due <= t && (k === null || this.jobs[j].due < this.jobs[k].due)) k = j; }); return k; }
-    /** One request for a job. No answer: asked less and less often (to every 5 s). Refused three times: the next way, or once a minute. */
+    _every(k) { const n = this.need[k]; return typeof n === 'number' ? n : JOBS[k].ms; }
+    /** One request for a job. No answer: asked less and less often (to every 5 s), and the next way if this one never gave one. Refused three times: the next way, or once a minute. */
     async _job(k) {
         const j = this.jobs[k], w = JOBS[k].ways[j.way], t0 = steady(), uds = await this._send(w.sid, w.data);
         if (uds === undefined) return;
         const at = 1 + w.data.length;
-        if (uds && uds[0] === w.sid + 0x40 && uds.length >= at + w.n) { j.raw = uds.slice(at); j.v = w.k(j.raw); j.t = steady(); j.no = 0; j.lost = 0; j.refused = false; j.due = t0 + JOBS[k].ms; return; }
+        const v = uds && uds[0] === w.sid + 0x40 && uds.length >= at + w.n ? w.k(uds.slice(at)) : null;
+        if (JOBS[k].once && uds && v === null) { this.pass(k); return; }
+        if (uds && uds[0] === w.sid + 0x40 && uds.length >= at + w.n) { j.raw = uds.slice(at); j.v = v; j.t = steady(); j.no = 0; j.lost = 0; j.refused = false; j.good = j.way; j.due = t0 + this._every(k); return; }
         if (uds) {
-            j.due = t0 + JOBS[k].ms;
+            j.due = t0 + this._every(k);
             if (++j.no >= 3) { j.no = 0; j.way = (j.way + 1) % JOBS[k].ways.length; if (!j.way) { j.due = t0 + REFUSED_MS; j.refused = true; this._say(k, 'the engine computer does not give: ' + k); } }
-        } else { j.lost = Math.min(6, (j.lost || 0) + 1); j.due = steady() + Math.min(WAIT_MAX, JOBS[k].ms * Math.pow(2, j.lost - 1)); }
+        } else { j.lost = Math.min(1000, (j.lost || 0) + 1); j.due = steady() + Math.min(WAIT_MAX, JOBS[k].ms * Math.pow(2, j.lost - 1)); if (j.good !== j.way && j.lost % 3 === 0) j.way = (j.way + 1) % JOBS[k].ways.length; }
+    }
+
+    /** A job of the kind asked once: on to the next way at once; after the last it rests for ten minutes. */
+    pass(k) {
+        const j = this.jobs[k];
+        j.raw = null; j.v = null; j.lost = 0; j.way = (j.way + 1) % JOBS[k].ways.length; j.due = steady() + (j.way ? 50 : 10 * REFUSED_MS);
+        if (!j.way) { j.refused = true; this._say(k, 'the engine computer does not give: ' + k); }
+        if (this.wakeUp) this.wakeUp();
     }
 
     async _run() {
@@ -210,9 +286,11 @@ class Boost {
                 if (this.wait) { await this._sleep(this.wait); if (!this.on) break; }
                 const k = this._due(steady());
                 if (k) { await this._job(k); if (!this.on) break; }
+                const list = this.need.list;
+                if (list && steady() >= this.listDue) { await this._askList(list); if (!this.on) break; }
                 if (!this.need.pressure) {
                     // only the jobs: until the next is due
-                    const next = Math.min.apply(null, JOB_KEYS.map((x) => (this.need[x] ? this.jobs[x].due : Infinity)));
+                    const next = Math.min.apply(null, JOB_KEYS.map((x) => (this.need[x] ? this.jobs[x].due : Infinity)).concat(this.need.list ? this.listDue : Infinity));
                     this.wait = Math.max(5, Math.min(1000, next - steady()));
                     continue;
                 }
@@ -230,13 +308,17 @@ class Boost {
                     if (this.pid === null && got) more = steady();
                 }
                 if (this.pid === null) {
-                    const busy = steady() - more < 3000;
-                    if (busy && steady() < this.findT) { this.wait = Math.max(20, MORE_MS - (steady() - this.moreT)); continue; }
+                    const others = this.need.list && steady() - this.listT < 3000, busy = others || steady() - more < 3000;
+                    if (busy && steady() < this.findT) { this.wait = Math.max(5, Math.min(this.wantMore ? MORE_MS - (steady() - this.moreT) : 1000, others ? this.listDue - steady() : 1000)); continue; }
                     await this._find();
-                    this.findT = steady() + WAIT_MAX;
+                    this.finds = this.pid === null ? Math.min(4, (this.finds || 0) + 1) : 0;
+                    this.findT = steady() + Math.min(REFUSED_MS, WAIT_MAX * Math.pow(2, others ? this.finds - 1 : 0));
                     if (this.on && this.pid === null) { this._say('none', 'the engine computer gives no measured pressure (tried PIDs 70, 87, 0B)'); this.wait = busy ? 60 : Math.min(WAIT_MAX, Math.max(1000, this.wait * 2)); }
                     continue;
                 }
+                // (on Details the pressure is one of many)
+                if (typeof this.need.pressure === 'number' && steady() - this.askT < this.need.pressure) { this.wait = Math.max(5, Math.min(this.askT + this.need.pressure, list ? this.listDue : Infinity) - steady()); continue; }
+                this.askT = steady();
                 const uds = await this._ask(this.pid);
                 if (!this.on) break;
                 const good = uds ? this._take(this.pid, uds) : false;

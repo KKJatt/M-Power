@@ -1,5 +1,15 @@
 # M Power: report
 
+## Version 1.5.0: three new pages
+
+- **Fuel & Air**: boost, boost target, intake air, charge air, high and low pressure fuel, ignition timing and the exhaust temperature after the catalyst. Each has a line of its last two minutes, from left to right, with the lowest and highest under it.
+- **Trips**: this trip (distance, average, time, fuel, cost, average and top speed, standing), totals for today, 7 days, 30 days and all time, and the last five trips. All time is the car's own: the odometer, and the lifetime fuel its engine computer keeps. If the car does not give that fuel, it is the miles divided by the car's own average MPG, and the page says "fuel estimated".
+- **Details**: about 80 more values of the engine computer on one page. What moves is read every few seconds, what hardly changes about every 15 seconds.
+- **Record trips** (Settings, on from the start): records from when you open M Power on a drive, also while another app is on screen, and stops when the car is switched off.
+- **Gas price** (Settings): type it in cents, 389 is $3.89 a gallon. Until then the cost shows "--".
+
+What only the car can prove: which of the engine values a G80 M3 answers, and whether it gives its lifetime fuel. They are known from BMW's other six cylinder engines of these years, so some may stay at "--". Compare what you can (oil, coolant, tank, battery) with the car before trusting the rest.
+
 ## Version 1.4.1: what changed
 
 - The horsepower and torque dials can be set from 100 to 1500 (it was 3000).
@@ -82,6 +92,8 @@ I went through every value the app shows. These are shown as real, and this is w
 | Speed as the cluster shows it | A field named so in the car's display data. Not confirmed on a car. | Used only within 3 mph and 8% of the measured speed. Otherwise the measured one shows. |
 | Gear from the engine computer | BMW's identifier 5881. | 1 to 6 only. Anything else shows "--". |
 | MPG of right now | Speed divided by the engine computer's fuel use (OBD 5E, or BMW's own 5656). | The bar stays empty without an answer. |
+| Fuel & Air and Details | BMW's own identifiers and scales, not confirmed for this engine. | An impossible number shows "--", and so does a value the car refuses. |
+| Fuel and mpg of a trip | The engine computer's fuel use. The car's own fuel counter takes over once it has been seen to agree with it. | Compare a full trip with the car's own average. |
 | Wheelspin | The rear wheels' speed against the front ones'. | Shows only on real wheel speeds, with the engine pulling. |
 
 Nothing else is worked out from a guess. The ends of the dials and bars (such as 30 psi and 8000 rpm) are only scales, not readings.
@@ -93,15 +105,16 @@ M Power is built and passes every test I could run without a car, on iDrive 8 an
 ## 1. What's done and what isn't
 
 **iDrive 8: done**
-- Overview, Power, Data, and all four themes: Fiona, Kyalami, M Blue and Stealth
+- Overview, Power, Data, Fuel & Air, Trips, Details, and all four themes: Fiona, Kyalami, M Blue and Stealth
 - Full screen, Settings and the Check page
 - The extra touches: headlights lighting up, the dials sweeping up and back once, and peak markers
 
 **iDrive 7: done**
-- The same three pages, themes, Settings and Check page, laid out for the smaller screen
+- The same pages, themes, Settings and Check page, laid out for the smaller screen
 - Full screen is left out there
 
 **Tests**
+- 1.5.0: iDrive 8, 950 checks passed. iDrive 7, 887 passed (Node 8). The 31-minute endurance run passed on both screens, with the new pages in it.
 - 1.4.1: iDrive 8, 687 checks passed. iDrive 7, 639 passed, on the old software version BMW's screen uses (Node 8). The tests new in 1.4.0 fail on the version before it, as they should.
 - The first 31-minute endurance run for 1.3.0 failed on both screens: sliding the headlight color bars slowly used up memory. That is fixed, a test now watches for it, and 1.3.1 passed the run on both screens. 1.3.2 and 1.4.0 passed it too (1.4.0: memory +0.4 MB in 31 minutes). 1.4.1 only changes a limit and a starting value, so it had no run of its own.
 - The Store's own tools built M Power and installed it on their fake iDrive 7 and fake iDrive 8.
@@ -148,7 +161,7 @@ That is best done in the car: turn on **Demo** in Settings and it plays a made-u
 **Look**
 - The car sits exactly in the middle on iDrive 8.
 - On iDrive 7 the car is on the left and all readings are on the right.
-- Swiping past Data opens Settings.
+- Swiping past Details opens Settings.
 
 **Car and Store**
 - Car detection covers BMWs sold in the US from 2019 on. A code that fits more than one model shows "BMW", and you can pick the car in Settings.
@@ -193,6 +206,8 @@ Do this parked, with the engine running:
 4. Open **Gear test**, engine running and clutch in, and go through neutral, 1 to 6 and reverse. Take a photo of each. The column **Engine computer** is the new one. If it stays at "--" while parked, look again while driving (a passenger).
 5. Open **Boost test**. It should find a source and show a number near zero or below at idle.
 6. Try each theme, then Full screen, and see whether anything is cut off at the edges.
-7. Lock the car, come back later, and confirm it went to sleep as usual.
+7. Open **Fuel & Air** and **Details**, engine warm and running, and take a photo of each after 20 seconds. "--" then means your car does not give that value.
+8. After a drive, compare **Trips** with the car's own trip distance and average. See what stands under **All time**: "from the car" or "fuel estimated".
+9. Lock the car, come back later, and confirm it went to sleep as usual.
 
 Have a passenger watch the Power page on the first drive.

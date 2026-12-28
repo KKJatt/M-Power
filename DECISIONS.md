@@ -93,3 +93,22 @@ What was unclear, and the safe simple choice made.
 - Boost keeps its scale: only horsepower and torque were asked for.
 - A dial's end typed in hp is kept in hp, and changes with the units.
 - The paint is recolored in the car from outlines around the painted panels, so the photo is untouched and Matte Black is the photo itself. Carbon, glass, lights and badges stay as they are.
+
+**1.5.0, Fuel & Air, Trips and Details**
+- All of it goes through the one loop that asks for the boost, so there is still never more than one request waiting, and only for the page that is open. Only reading (services 01, 09 and 22).
+- On Power nothing is added: there the engine computer is still asked for boost only (and a manual's gear, when the signals tell none).
+- Trips are recorded with another app on screen as well, or half a drive would be missing. The speed, the engine speed and the fuel counter are asked for once a second, only while the car says it is being driven, and not once the engine has been off for 15 minutes. So the car can sleep. A setting turns it off.
+- The fuel counter's step is not published. It is learned from the engine computer's fuel use, and used only once ten readings agree. Until then the engine computer is asked for its fuel use once a second, but not on Power.
+- M Power does not start by itself with the car, so a trip counts from when it is first opened. A trip is over after ten minutes with the engine off.
+- Miles without a fuel reading are left out of the average, and the page says how many there were.
+- The gas price has no default: a made-up price would give a made-up cost. A trip keeps the price it was driven with. The cost is in dollars.
+- Trips are written to trips.json once a minute and when the car is switched off. A file that is junk is put aside as trips.json.bad; one that cannot be read at that moment is left alone. Neither is written over.
+- Cars with two engine computers (the V8s) show ignition timing for four cylinders: this one only has its own side.
+- Fuel in the oil is left out, because BMW's value counts ethanol with it.
+- Details is one page. What moves is asked for every 2 seconds, the rest every 15, the one most overdue first. A value this car refuses, or never answers, is asked for less and less often, so it does not hold up the others.
+- Fuel & Air: Mixture and Fuel use now were confusing. Boost target and Exhaust after cat stand there instead; the two are on Details.
+- All time comes from the car. The miles are the odometer. For the fuel, the engine computer is asked for the lifetime totals the law wants kept (09 17, or 22 F817), then for BMW's own (22 4102, 22 4095), only with Trips open. Nobody has published what a BMW answers, so an answer counts only with exactly the right length, miles that go with the odometer and an MPG between 4 and 80. It is kept in trips.json.
+- If none of them fits: the odometer divided by the car's own average, marked "fuel estimated". That average starts again whenever it is reset, so it can be off. All time's cost is all those gallons at today's gas price.
+- Days are dropped by their number (31), not by date: one drive with the clock years ahead would have cleared them all.
+- Seven tabs: on iDrive 7 the space between them is smaller, the words are the same size.
+- The lines on Fuel & Air begin at the left with the first reading and grow to the right. Two minutes fill the width, then the oldest leaves at the left. They are not stretched to the width before that, or the whole line would shrink all the time.

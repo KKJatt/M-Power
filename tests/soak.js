@@ -5,12 +5,13 @@
  * A drive that never stops, a look at every page and at Settings now and then, the engine computer's answers uneven.
  */
 const { open, wait } = require('./shot');
+const { ENGINE } = require('./fakecar');
 const { DemoDrive } = require('../dist/m_power/source/javascript/demo');
 const minutes = Number(process.argv[2]) || 31;
 (async () => {
     const said = [], log = { info() {}, debug() {}, warn(...x) { said.push(x.join(' ')); }, error(...x) { said.push(x.map((e) => (e && e.stack) || e).join(' ')); } };
     const a = await open({ hmi: process.env.MP_SCREEN === '7' ? 7 : 8, stream: '/dev/null', sets: { animations: true, theme: 'fiona' }, log, carOpts: { gearless: true } });
-    a.car.ecu.dids = { 0x5881: [0], 0x564F: [0] };
+    a.car.ecu.dids = Object.assign({}, ENGINE, { 0x5881: [0], 0x564F: [0] });
     a.car.ecu.delay = () => 15 + Math.random() * 60 + (Math.random() < 0.01 ? 700 : 0);
     const drive = new DemoDrive(), t0 = Date.now(), marks = [];
     let frames = 0, spent = 0, worst = 0, step = 0;
@@ -18,10 +19,10 @@ const minutes = Number(process.argv[2]) || 31;
     const themes = ['fiona', 'kyalami', 'm_blue', 'stealth'];
     while (Date.now() - t0 < minutes * 60000) {
         const d = drive.at(Date.now(), { hp: 600, torque: 600 }, 'M');
-        a.car.set({ mph: d.speed, rpm: d.rpm, gLong: d.gLong, gLat: d.gLat, coolF: d.coolant, nm: d.torque / 0.737562, psi: d.boost, slip: d.slip, shown: d.speed + 1, gear: d.gear, litres: 40 - Math.floor((Date.now() - t0) / 120000) });
+        a.car.set({ mph: d.speed, rpm: d.rpm, gLong: d.gLong, gLat: d.gLat, coolF: d.coolant, nm: d.torque / 0.737562, psi: d.boost, slip: d.slip, shown: d.speed + 1, using: d.rpm / 400, gear: d.gear, litres: 40 - Math.floor((Date.now() - t0) / 120000) });
         a.car.ecu.dids[0x5881] = [Number(d.gear) || 0]; a.car.ecu.flow = d.rpm / 400;
         await wait(100); step++;
-        if (step % 300 === 0) a.hu.display.onTab((step / 300) % 3);
+        if (step % 300 === 0) a.hu.display.onTab((step / 300) % 6);
         if (step % 900 === 450) { a.settings(); await wait(1500); await a.pick('Check page'); await wait(3000); a.hu.display.closeSheet(); }
         // the car's colours: a finger along the headlight's bar, then a seat, picked over and over
         if (step % 900 === 750) {

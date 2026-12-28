@@ -6,7 +6,7 @@
  */
 const assert = require('assert'), path = require('path');
 const { open, wait } = require('./shot');
-const { I } = require('./fakecar');
+const { I, ENGINE } = require('./fakecar');
 const APP = path.join(__dirname, '..', 'dist', 'm_power', 'source', 'javascript');
 const HMI = process.env.MP_SCREEN === '7' ? 7 : 8;
 let n = 0;
@@ -19,7 +19,10 @@ const after = (a, label) => a.said.last[a.said.last.indexOf(label) + 1];
 /** the Power page's words: hp, torque, boost, gear */
 const power = (a) => { const l = a.said.last, at = (u) => { const i = l.indexOf(u) - 1; return l[i] === '-' ? '-' + l[i - 1] : l[i]; };           // (a minus is drawn after its digits, left of them)
     return { hp: at('HP'), torque: at('LB-FT'), boost: at('PSI'), gear: l.filter((x) => x !== 'DEMO').pop() }; };
+const TRIP_SIGNALS = [I.V2 + '.statusCarSpeed2', I.CDS + '.statusEngineSpeed2', I.CDS2 + '.statusInjectionVolume', I.COND + '.VehicleCondition'];
 const page = async (a, i) => { a.hu.display.onTab(i); await wait(60); };
+/** the ids of service 22 and the PIDs asked for */
+const ids = (a) => Array.from(new Set(a.car.requests.map((r) => (r.sid === 1 ? 'OBD ' : '') + r.data.map((b) => ('0' + b.toString(16)).slice(-2)).join('').toUpperCase())));
 const errors = [];
 const log = { info() {}, debug() {}, warn(...x) { errors.push(x.join(' ')); }, error(...x) { errors.push(x.map((e) => (e && e.stack) || e).join(' ')); } };
 const NONE = '--';
@@ -68,7 +71,9 @@ test('overview', async () => {
     near(k(I.V2, 'statusCarSpeed2'), 38, 7, 'speed twenty times a second'); near(k(I.CDS, 'statusEngineTemperature'), 2, 1, 'oil once a second');
     ok(k(I.KOMBI, 'statusRangeTankStatus') <= 1 && k(I.KOMBI, 'statusBordcomputerAverage') <= 1, 'fuel and mpg rarely'); ok(k(I.CDS, 'statusEngineSpeed2') <= 3 && !k(I.FES, 'statusActualValueTorque2') && !k(I.FES, 'statusSwitchDriveDynamicSport2') && !k(I.DDS2, 'functionalLibraryData'), 'nothing it does not show ' + JSON.stringify(q));
     ok(a.car.requests.every((r) => r.target === 0x12 && (r.sid === 1 ? r.data.join() === '94' : r.sid === 0x22 && r.data.join() === '86,86')) && a.car.most === 1, 'of the engine computer only its fuel use');
-    a.visible(false); await wait(60); a.car.asks = {}; await wait(700); ok(Object.keys(a.car.asks).length === 0, 'off the screen: nothing is asked');
+    // off the screen: only what a trip is recorded from, once a second; without recording nothing at all
+    a.visible(false); await wait(60); a.car.asks = {}; await wait(2050); const off = Object.keys(a.car.asks); ok(off.length && off.every((x) => TRIP_SIGNALS.includes(x)) && off.every((x) => a.car.asks[x] <= 3), 'off the screen: only for the trip ' + JSON.stringify(a.car.asks));
+    a.hu.settings.set('trips', false); await wait(60); a.car.asks = {}; a.car.requests = []; await wait(1500); ok(Object.keys(a.car.asks).length === 0 && !a.car.requests.length, 'and with recording off nothing is asked');
     a.visible(true); await wait(400); ok(k(I.V2, 'statusCarSpeed2') >= 0 && a.car.asks[I.V2 + '.statusCarSpeed2'] > 0, 'and again on it');
     a.close();
 });
@@ -280,7 +285,9 @@ test('tabs, swipes, quick taps', async () => {
     const swipe = async (from, to) => { for (let i = 0; i <= 8; i++) { a.touch(i ? 2 : 1, from + (to - from) * i / 8, 300); await wait(8); } a.touch(3, to, 300); await wait(150); };
     await a.tab(1); await wait(100); ok(on() === 1, 'the Power tab'); await a.tab(0); await wait(100); ok(on() === 0, 'the Overview tab');
     await swipe(W * 0.7, W * 0.3); ok(on() === 1, 'swiped to Power'); await swipe(W * 0.3, W * 0.7); ok(on() === 0, 'and back'); await swipe(W * 0.3, W * 0.7); ok(on() === 0, 'nothing before Overview');
-    await swipe(W * 0.7, W * 0.3); await swipe(W * 0.7, W * 0.3); await wait(100); ok(on() === 2 && !a.clicked().length, 'past Power: Data'); await swipe(W * 0.7, W * 0.3); await wait(100); ok(a.clicked().includes('BTN_SETTINGS'), 'and past Data: Settings'); await a.tab(2); await wait(100); ok(on() === 2, 'the Data tab');
+    await swipe(W * 0.7, W * 0.3); await swipe(W * 0.7, W * 0.3); await wait(100); ok(on() === 2 && !a.clicked().length, 'past Power: Data'); const has = (x) => a.said.last.includes(x);
+    await swipe(W * 0.7, W * 0.3); ok(has('Low pressure fuel'), 'then Fuel & Air'); await swipe(W * 0.7, W * 0.3); ok(has('TOTALS'), 'Trips'); await swipe(W * 0.7, W * 0.3); ok(has('Gas pedal') && !a.clicked().length, 'and Details');
+    await swipe(W * 0.7, W * 0.3); await wait(100); ok(a.clicked().includes('BTN_SETTINGS'), 'and past Details: Settings'); await a.tab(2); await wait(100); ok(on() === 2, 'the Data tab');
     for (let i = 0; i < 40; i++) { a.touch(1, 300 + (i * 397) % (W - 400), 100 + (i * 131) % 500); a.touch(3, 300 + (i * 397) % (W - 400), 100 + (i * 131) % 500); if (i % 3 === 0) a.hu.display.onTab(i % 2); }
     await wait(300); a.hu.display.onTab(1); await wait(200); ok(on() === 1, 'forty quick taps later it still works'); a.close();
 });
@@ -298,7 +305,7 @@ test('settings', async () => {
     let pages = 0;
     for (let i = 0; i < labels.length; i++) { const v = JSON.stringify(sh.rows()[i] && a.hu.settings.values); sh.focus = i; await sh.choose(); await wait(80); if (!sh.child && !sh.open) { a.hu.settings.values = JSON.parse(v); continue; } pages++; await back(); ok(a.hu.display.sheet === sh && !sh.child && !sh.open, 'Back from ' + labels[i]); }
     ok(pages >= 5, 'pages ' + pages);
-    await wait(900); a.car.asks = {}; await wait(500); ok(Object.keys(a.car.asks).length === 0, 'nothing is asked while Settings are open'); a.car.requests = [];
+    await wait(900); a.car.asks = {}; await wait(500); ok(Object.keys(a.car.asks).every((x) => TRIP_SIGNALS.includes(x)), 'nothing but the trip is asked for while Settings are open'); a.hu.settings.set('trips', false); await wait(100); a.car.asks = {}; await wait(1200); ok(Object.keys(a.car.asks).length === 0, 'and without recording nothing'); a.car.requests = [];
     await a.pick('Check page'); await wait(1500); ok(Object.keys(a.car.asks).length >= 9 && a.car.requests.length > 5, 'the Check page asks for everything'); await back(); await wait(900); a.car.asks = {}; a.car.requests = []; await wait(500); ok(!Object.keys(a.car.asks).length && !a.car.requests.length, 'and stops');
     a.close();
 });
@@ -553,6 +560,53 @@ test('the shifter', async () => {
     ok(sh.travel(k, null, 10) === null, 'no gear: no knob');
 });
 
+test('a slow engine computer, one that leaves things unanswered, one that pauses', async () => {
+    const v = (a, k) => { const at = a.said.last.lastIndexOf(k); return at < 0 ? undefined : a.said.last[at + 1]; }, FASTS = ['Gas pedal', 'Torque', 'Oil pressure', 'High pressure fuel', 'Ignition timing', 'Intake air'];
+    const dark = async (a, ms) => { let n = 0; for (let i = 0; i < ms / 250; i++) { await wait(250); if (FASTS.some((k) => v(a, k) === NONE)) n++; } return n; };
+    // 80 ms an answer: once there, they stay
+    let a = await app({ car: RUN, ecu: FULL }); a.car.ecu.delay = () => 78; await page(a, 5); await until(() => FASTS.every((k) => v(a, k) !== NONE && v(a, k) !== undefined), 6000, 'there ' + FASTS.map((k) => k + ' ' + v(a, k)));
+    let n = await dark(a, 14000); ok(n === 0, 'at 78 ms nothing drops out ' + n); ok(a.car.most === 1, 'one at a time');
+    // the car says nothing at all to three of them: given up, the others go on
+    const ask = a.car._request.bind(a.car); a.car._request = (q) => { const d = q.udsData, id = d[0] * 256 + d[1]; if (q.serviceID === 0x22 && [0x4300, 0x5890, 0x583D].indexOf(id) >= 0) { a.car.requests.push({ t: Date.now(), sid: 0x22, data: Array.prototype.slice.call(d) }); return Promise.resolve({ result: 'NO_ERROR' }); } return ask(q); };
+    a.car.ecu.delay = () => 30; await wait(20000); a.car.requests.length = 0; n = await dark(a, 10000); ok(n === 0, 'silence to three: the rest stays ' + n); ok(a.car.requests.length > 130, 'and keeps its pace ' + a.car.requests.length);
+    a.car._request = ask;
+    // a pause in the readings of a way that works, and one refusal: back at once
+    const was = a.car.ecu.dids[0x5814], pedal = v(a, 'Gas pedal'); a.car.ecu.dids[0x5814] = undefined; await wait(2600); a.car.ecu.dids[0x5814] = was; await until(() => v(a, 'Gas pedal') === pedal, 5000, 'the pedal again'); ok(true, 'one refusal is nothing'); a.close();
+    // the standard fuel request without an answer: BMW's own
+    a = await app({ car: RUN, ecu: { dids: { 0x5656: [0x0A, 0x00] } } }); const r = a.car._request.bind(a.car); a.car._request = (q) => (q.serviceID === 1 && q.udsData[0] === 0x5E ? Promise.resolve({ result: 'NO_ERROR' }) : r(q));
+    await page(a, 0); await until(() => a.car.requests.filter((q) => q.sid === 0x22 && q.data[0] === 0x56 && q.data[1] === 0x56).length >= 5, 25000, 'BMW\'s own fuel use'); ok(true, 'fuel'); a.close();
+});
+
+test('all time: the car\'s own miles and fuel', async () => {
+    const be = (v) => [v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255];
+    // 24,859 km on the odometer is 15,447 mi; 3,014 l are 796.2 gallons
+    const std = [].concat(be(5000), be(248590), be(600), be(301400)), own = [].concat(be(24859), [24, 3, 1], be(3014), be(9), be(24859), [0, 0, 0]), drive = [0x2F, 0x5C].concat(be(24859000), new Array(24).fill(0));
+    const row = (a) => { const l = a.said.last, i = l.findIndex((x) => x === 'All time' || x === 'Since install'); return i < 0 ? [] : l.slice(i, i + 6); };
+    const say = async (what, ecu, want, more) => {
+        const a = await app({ car: Object.assign({}, RUN, { avg: 22 }), ecu: Object.assign({ dids: {} }, ecu) }); await page(a, 4);
+        await until(() => String(row(a)).indexOf(want) >= 0, 8000, what + ': ' + want + ' '); ok(true, what); if (more) await more(a);
+        ok(a.car.most <= 1 && a.car.requests.every((q) => [1, 9, 0x22].indexOf(q.sid) >= 0), what + ': reads, one at a time'); a.close();
+    };
+    const T = 'All time,from the car,15,447,796.2,19.4';
+    await say('the standard request', { info: { 0x17: std } }, T, async (a) => {
+        await page(a, 1); await wait(300); a.car.requests.length = 0; await wait(1500); ok(a.car.requests.length > 3 && !a.car.requests.some((q) => q.sid === 9 || (q.sid === 0x22 && q.data[0] !== 0x58)), 'not on Power');
+    });
+    // kept over a restart, and not lost when the car does not answer
+    { const fs = require('fs'), { Store } = require(path.join(APP, 'trips')), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp')), s = new Store(dir, log); s.life = { mi: 15447, gal: 796.2 }; s.trips.ver++; s.save(1e9, true); near(new Store(dir, log).life.gal, 796.2, 0.01, 'kept');
+        const a = await app({ car: RUN, ecu: { mode: 'none' }, trips: JSON.parse(fs.readFileSync(path.join(dir, 'trips.json'), 'utf8')) }); await page(a, 4); await until(() => String(row(a)).indexOf(T) === 0, 3000, 'there at once ' + row(a)); a.close(); }
+    await say('with the count before it', { info: { 0x17: [1].concat(std) } }, T);
+    await say('the newer standard', { dids: { 0xF817: std } }, T);
+    await say('BMW\'s own total', { dids: { 0x4102: own } }, T);
+    await say('BMW\'s average over all miles', { dids: { 0x4095: drive } }, 'All time,from the car,15,447,');
+    // the engine computer has none, or one that cannot be: worked out, and marked so
+    const W = 'All time,fuel estimated,15,447,702.1,22.0';
+    await say('none', {}, W); await say('empty ones', { info: { 0x17: new Array(16).fill(255) } }, W); await say('too short', { info: { 0x17: std.slice(0, 11) } }, W);
+    await say('another car\'s miles', { info: { 0x17: [].concat(be(1), be(900000), be(1), be(1000000)) } }, W); await say('fuel that cannot be', { info: { 0x17: [].concat(be(1), be(248590), be(1), be(30)) } }, W);
+    await say('no answer at all', { mode: 'none' }, W);
+    // no odometer: what was recorded, by its name
+    const a = await app({ car: Object.assign({}, RUN, { odoKm: 16777215 }), ecu: { dids: {} } }); await page(a, 4); await wait(2500); ok(row(a)[0] === 'Since install', 'no odometer ' + row(a)); a.close();
+});
+
 test('dials with an end of one\'s own', async () => {
     const a = await app({ car: { rpm: 5252, nm: 400 } }), D = a.hu.display, set = a.hu.settings, dial = require(path.join(APP, 'dial')), hands = dial.hands, face = dial.face, ends = []; let seen = {}; dial.hands = (p, t, o) => { seen[o.unit] = o; return hands(p, t, o); }; dial.face = (p, t, o) => { ends.push(o.max); return face(p, t, o); };
     await page(a, 1); await until(() => power(a).hp === '295', 1500, 'there'); ok(seen.HP.max === 600 && seen['LB-FT'].max === 600, 'automatic');
@@ -617,6 +671,168 @@ test('the car\'s paint', async () => {
     out = {}; p.tint(null); const same = Object.keys(out).every((i) => Buffer.compare(Buffer.from(out[i].d), Buffer.from(plain[i].d)) === 0); ok(same, 'Matte Black: the photo as it is');
     const a = await app({}); await until(() => a.hu.display.gpu && a.hu.display.active('MAIN') && a.said.last.length > 5, 4000, 'drawn'); await wait(300); a.settings(); await wait(100); await a.pick('Car color'); a.hu.display._paintSheet(); const n = a.hu.display.sheetTargets; ok(n.length === 25, 'Back and 24 colours'); const q = n[1 + 6]; await poke(a, q.x + q.w / 2, q.y + q.h / 2); await wait(80); ok(a.hu.settings.get('paint') === 'isle' && a.hu.display.sheet.child, 'a tap picks it');
     a.hu.display.sheet.move(1); await a.hu.display.sheet.press(); ok(a.hu.settings.get('paint') === 'urban', 'and the controller'); a.close();
+});
+
+/* ---------------- Fuel & Air, Trips, Details ---------------- */
+const FULL = { dids: ENGINE, flow: 11 };
+const RUN = { mph: 54, rpm: 2700, psi: 14.2, gear: 4 };
+
+test('engine values: scales and limits', async () => {
+    const E = require(path.join(APP, 'engine')), get = (k, i, bytes) => E.read(k, E.VALUES[k].ways[i || 0], bytes);
+    near(get('coolant', 0, [0x0E, 0x58]), 201.3, 0.3, 'coolant'); near(get('rail', 0, ENGINE[0x58EF]), 2901, 2, '20 MPa in psi'); near(get('timing', 0, [0xF0]), -12, 0.01, 'below zero');
+    near(get('lifeF', 0, ENGINE[0x411A]), 66, 0.3, 'the second number of an answer'); near(get('oilH', 0, ENGINE[0x411A]), 96, 0.2, 'and the third'); near(get('plugs', 0, ENGINE[0x4163]), 21375, 5, 'spark plugs');
+    ok(get('oilL', 0, [255]) === null && get('lambda', 0, [255, 255]) === null, 'none is none'); ok(get('coolant', 0, [0, 0]) === null && get('coolant', 0, [14]) === null && get('coolant', 0, []) === null, 'impossible and short ones too');
+    ok(get('lamp', 0, [0x83, 1, 2, 3]) === 1 && get('faults', 0, [0x83, 1, 2, 3]) === 3, 'the check engine light and its count');
+    const all = [].concat.apply([], Object.keys(E.VALUES).map((k) => E.VALUES[k].ways)); ok(all.every((w) => w.sid === 1 || w.sid === 0x22), 'only services that read');
+    ok(!all.some((w) => (w.sid === 1 && w.data[0] === 0x52) || w.data.join() === '85,13') && !/ethanol/i.test(JSON.stringify(E)), 'no ethanol');
+    E.GROUPS.forEach((g) => ok(g.list.every((k) => E.about(k)), g.name)); ok(E.TILES.length === 8, 'eight tiles');
+});
+
+test('fuel and air', async () => {
+    const a = await app({ car: RUN, ecu: FULL }); await wait(150); a.car.requests = []; await page(a, 3); const v = (k) => after(a, k);
+    await until(() => ['Boost', 'Boost target', 'Intake air', 'Charge air', 'High pressure fuel', 'Low pressure fuel', 'Ignition timing', 'Exhaust after cat'].every((k) => v(k) !== NONE), 4000, 'all eight ' + a.said.last);
+    ok(v('Boost') === '14.2' && v('Intake air') === '89' && v('Charge air') === '100' && v('Ignition timing') === '12.0\u00b0' && v('High pressure fuel') === '2,900' && v('Low pressure fuel') === '73' && v('Boost target') === '14.3' && v('Exhaust after cat') === '1,004', 'the readings ' + a.said.last);
+    await wait(1000); a.car.requests = []; a.car.asks = {}; await wait(2000); const seen = ids(a);
+    ok(seen.every((x) => ['OBD 70', 'OBD 33', '4201', '4AB0', '580F', '59D4', '59FA', '58EF', '58F3', '5896'].includes(x) || (x === 'OBD 5E' && a.hu.settings.get('trips'))) && seen.length >= 8, 'only what it shows ' + seen); ok(a.car.most === 1, 'one request at a time');
+    ['580F', '59FA', '5896'].forEach((x) => { const n = a.car.requests.filter((r) => ids({ car: { requests: [r] } })[0] === x).length; ok(n >= 2, x + ' again and again ' + n); });
+    ok(Object.keys(a.car.asks).every((x) => TRIP_SIGNALS.includes(x)), 'and no signals but the trip\'s ' + Object.keys(a.car.asks));
+    // the line's ends: the lowest and the highest of the last two minutes
+    a.car.set({ psi: -6.5 }); await wait(1300); const at = a.said.last.indexOf('Boost'), row = a.said.last.slice(at, at + 9); ok(row.includes('14.2') && row.includes('-6.5'), 'low and high ' + row);
+    a.car.off = true; a.car.ecu.mode = 'none'; await until(() => v('Exhaust after cat') === NONE && v('Boost') === NONE, 9000, 'gone when the car says nothing more'); a.close();
+});
+
+test('the lines run from left to right', async () => {
+    const { trace } = require(path.join(APP, 'fuelair')), b = { x: 100, y: 0, w: 480, h: 100, line: 4 };
+    const draw = (pts, start, now) => { const o = { x: [], dot: null, under: [] }; pts.start = start; trace({ rect() {}, line(x0, y0, x1) { o.x.push(x0, x1); }, circle(x) { o.dot = x; }, under(q) { o.under.push([q[0][0], q[q.length - 1][0]]); } }, { arc: '#ff0000' }, b, { pts, now, ms: 120000, span: 1 }); return o; };
+    const some = (n, from) => { const a = []; for (let i = 0; i <= n; i++) a.push([from + i * 500, i % 7]); return a; };
+    let o = draw(some(1, 1000), 1000, 1500); near(o.x[0], 100, 0.01, 'the first reading is at the left edge'); ok(o.dot < 105, 'and the newest beside it ' + o.dot);
+    o = draw(some(60, 1000), 1000, 31000); near(o.x[0], 100, 0.01, 'still at the left'); near(o.dot, 100 + 473.2 / 4, 0.5, 'half a minute: a quarter of the way'); near(o.under[0][1], o.dot, 0.01, 'shaded as far as the line goes');
+    o = draw(some(240, 200000), 1000, 320000); near(o.x[0], 100, 0.01, 'full: from the left edge'); near(o.dot + 6.8, 580, 0.01, 'to the right edge');
+    // no reading at first, and a gap: the line starts with the first reading and does not cross the gap
+    const g = [[1000, null], [1500, null]].concat(some(4, 2000), [[4500, null]], some(4, 9000)); o = draw(g, 2000, 11000); near(o.x[0], 100, 0.01, 'from its first reading'); ok(o.under.length === 2 && o.under[0][1] < o.under[1][0], 'and a gap stays empty');
+    const a = await app({ car: RUN, ecu: FULL }); await page(a, 3); await wait(1500); ok(a.said.last.includes('Fuel & Air') || a.hu.display.pages.indexOf('Fuel & Air') >= 0, 'its name'); a.close();
+});
+
+test('fuel and air: metric, nothing, refused', async () => {
+    let a = await app({ car: RUN, ecu: FULL, sets: { units: 'metric' } }); await page(a, 3); const v = (k, j) => a.said.last[a.said.last.indexOf(k) + 1 + (j || 0)];
+    await until(() => v('Low pressure fuel') === '5.0' && v('High pressure fuel') === '200' && v('Exhaust after cat') === '540' && v('Charge air') === '38', 4000, 'metric ' + a.said.last); ok(v('High pressure fuel', 1) === 'bar' && v('Boost target', 1) === 'bar', 'its units'); a.close();
+    a = await app({ nocar: true, ecu: { mode: 'none' } }); await page(a, 3); await wait(700); ok(['Boost', 'Boost target', 'Intake air', 'Exhaust after cat'].every((k) => v(k) === NONE), 'no car: nothing'); a.close();
+    // a car that knows only the standard requests
+    a = await app({ car: RUN, ecu: { more: { 0x0E: [0x98], 0x23: [0x4E, 0x20], 0x34: [0x80, 0, 0x80, 0] }, flow: 11 } }); await page(a, 3); await until(() => v('Ignition timing') === '12.0\u00b0' && v('High pressure fuel') === '29,010' || (v('Ignition timing') === '12.0\u00b0' && v('Intake air') === '88'), 5000, 'the standard ones instead ' + a.said.last);
+    ok(v('Charge air') === NONE && v('Low pressure fuel') === NONE, 'and what it has not stays --'); await wait(1500); a.car.requests = []; await wait(1500); ok(!ids(a).some((x) => ['59D4', '58F3', '5463', '580F'].includes(x)), 'not asked for again and again ' + ids(a)); a.close();
+});
+
+test('details: everything on one page', async () => {
+    const E = require(path.join(APP, 'engine')), a = await app({ car: RUN, ecu: Object.assign({}, FULL, { more: { 0x06: [0x82], 0x07: [0x7F], 0x1F: [5, 160], 0x01: [0, 7, 0xE5, 0] } }) }); a.car.ecu.delay = () => 35; a.car.ecu.dids = Object.assign({}, a.car.ecu.dids, { 0x4807: [0x15, 0x18] });
+    ok(E.EVERYTHING.length === 85 && new Set(E.EVERYTHING).size === 85 && Object.keys(E.VALUES).concat(['boost', 'flow']).every((k) => E.EVERYTHING.includes(k)), 'all of them, none twice');
+    const v = (k) => { const at = a.said.last.lastIndexOf(k); return at < 0 ? undefined : a.said.last[at + 1]; }, cyl = (k, n) => a.said.last[a.said.last.indexOf(k, a.said.last.indexOf('Cylinders')) + n], t0 = Date.now();
+    await page(a, 5); ok(a.hu.display.pageTargets.length === 0, 'no more pages in it');
+    const want = { 'Engine speed': '2,700', 'Gas pedal': '42', Torque: '310', 'Time since start': '24', 'Engine hours': '412', 'Check engine light': 'Off', 'Stored faults': '0', 'Engine oil': '203', Coolant: '201', 'Exhaust after cat': '1,004', Transmission: NONE, 'Oil pressure': '60', 'Oil above minimum': '0.7', 'Oil life by hours': '71', 'Distance on this oil': '3,181',
+        Tank: '10.8', 'High pressure target': '2,920', 'Fuel use now': '2.9', 'Fuel quality': '97', 'Boost target': '14.3', 'Air flow': '22.8', 'Wastegate open': '25', 'Ignition timing': '12.0\u00b0', 'Knock pull-back': '-0.8\u00b0', 'Knock right now': 'No', 'Intake cam': '118.3\u00b0', 'Intake valve lift': '6.12', Mixture: '0.92', 'Fuel trim, short': '1.6', 'Battery charge': '88', 'Spark plugs, left': '21,375', 'Filter soot': '1.4' };
+    await until(() => Object.keys(want).every((k) => v(k) === want[k]) && cyl('Timing', 6) === '-1.5\u00b0' && cyl('Misfires', 3) === '3' && cyl('Roughness', 2) === '-0.9', 9000, 'all of it ' + Object.keys(want).filter((k) => v(k) !== want[k]).map((k) => k + ' ' + v(k)));
+    ok(Date.now() - t0 < 8000, 'the whole page within eight seconds ' + (Date.now() - t0));
+    // from then on: what moves every few seconds, the rest now and then, and nothing goes back to --
+    const full = a.said.last.filter((x) => x === NONE).length; let gone = 0; a.car.requests = [];
+    for (let i = 0; i < 40; i++) { await wait(250); if (a.said.last.filter((x) => x === NONE).length > full) gone++; }
+    const n = (x) => a.car.requests.filter((r) => r.data.map((b) => ('0' + b.toString(16)).slice(-2)).join('') === x).length;
+    ok(!gone, 'nothing drops out ' + gone); ok(n('5814') >= 3 && n('58ef') >= 3 && n('583d') <= 1 && n('411a') <= 1, 'the pedal often, the hours rarely ' + [n('5814'), n('58ef'), n('583d'), n('411a')]);
+    ok(a.car.most === 1, 'one request at a time'); ok(!a.said.last.join().match(/ethanol/i), 'no ethanol');
+    // the engine computer stops answering: all of it goes, the rare ones too
+    a.car.ecu.mode = 'none'; await until(() => v('Engine hours') === NONE && v('Gas pedal') === NONE && v('Boost') === NONE, 9000, 'gone when it says nothing more'); a.car.ecu.mode = 'ok';
+    await page(a, 1); await wait(300); a.car.requests = []; await wait(900); ok(ids(a).every((x) => ['OBD 70', 'OBD 33'].includes(x)), 'on Power only the boost ' + ids(a)); a.close();
+});
+
+test('details: a V8, nothing, refused', async () => {
+    let a = await app({ car: RUN, carOpts: { manual: false }, sets: { model: 'f90', gearbox: 'A' }, ecu: FULL }); const cyl = (k) => { const w = a.said.last, at = w.indexOf(k, w.indexOf('Cylinders')); return w.slice(at + 1, at + 7); };
+    await page(a, 5); await until(() => cyl('Timing')[3] !== NONE && cyl('Misfires')[0] !== NONE, 7000, 'its table'); ok(cyl('Timing').slice(0, 4).every((x) => /\u00b0$/.test(x)) && cyl('Timing')[4] === 'Misfires', 'four cylinders in each of a V8\'s two ' + cyl('Timing')); a.close();
+    a = await app({ nocar: true, ecu: { mode: 'refuse' } }); await page(a, 5); await wait(1500); ok(!a.said.last.slice(a.said.last.indexOf('Engine')).some((x) => /^-?\d/.test(x) && !/^[1-6]$/.test(x)), 'nothing made up ' + a.said.last);
+    await wait(6500); a.car.requests = []; await wait(1200); ok(a.car.requests.length < 14, 'and a car that refuses is left alone ' + a.car.requests.length); a.close();
+    // no answer at all: fewer and fewer requests
+    a = await app({ nocar: true, ecu: { mode: 'none' } }); await page(a, 5); await wait(3000); a.car.requests = []; await wait(2500); ok(a.car.requests.length <= 3 && a.car.most === 1, 'no answers: few requests ' + a.car.requests.length); a.close();
+});
+
+test('the trip computer', async () => {
+    const { Trips, END_MS, dayKey } = require(path.join(APP, 'trips')), T0 = new Date(2026, 5, 10, 12).getTime(), D = 86400000;
+    const drive = (tc, at, min, mph, gph, on) => { for (let s = 0; s <= min * 60; s++) tc.feed(at + s * 1000, { mph, gph, running: on !== false }); return at + min * 60000; };
+    const tc = new Trips(null); tc.price = 4; let t = drive(tc, T0, 10, 60, 3), v = tc.view(t);
+    near(v.cur.mi, 10, 0.02, 'ten miles'); near(v.cur.gal, 0.5, 0.002, 'half a gallon'); near(v.cur.mpg, 20, 0.05, 'twenty mpg'); near(v.cur.cost, 2, 0.01, 'two dollars'); near(v.cur.speed, 60, 0.1, 'its speed'); ok(v.cur.top === 60 && v.cur.idleMs === 0, 'top, standing');
+    t = drive(tc, t, 5, 0, 0.6); near(tc.view(t).cur.idleMs, 300000, 1000, 'standing'); near(tc.view(t).cur.speed, 60, 0.2, 'the average is of driving');
+    // a stop for gas: the same trip; the gap itself is not counted
+    t += 8 * 60000; t = drive(tc, t, 10, 60, 3); near(tc.view(t).cur.mi, 20, 0.05, 'the same trip after a stop'); ok(tc.list.length === 0, 'none over');
+    for (let s = 0; s < 700; s++) tc.feed(t + s * 1000, { mph: 0, gph: 0, running: false }); ok(tc.cur === null && tc.list.length === 1, 'over ten minutes after'); near(tc.view(t).last[0].mi, 20, 0.05, 'and kept');
+    tc.price = 5; near(tc.view(t).last[0].cost, 1.05 * 4, 0.02, 'at the price it was driven with'); v = tc.view(T0 + D); ok(v.totals[0].n === 0 && v.totals[0].mpg === null, 'nothing the next day'); near(v.totals[1].mi, 20, 0.05, 'in the week'); near(v.totals[3].cost, 4.2, 0.02, 'and in all');
+    // fuel not known for a while: the average is of the miles it was known for
+    const b = new Trips(null); t = drive(b, T0, 10, 60, 3); t = drive(b, t + 1000, 10, 60, null); v = b.view(t); near(v.cur.mpg, 20, 0.1, 'average'); near(v.cur.dark, 10, 0.1, 'without fuel'); ok(v.cur.cost === null && v.totals[0].cost === null, 'no price, no cost');
+    // kept over a restart, on another day over; six trips: five kept, all counted; days of long ago are dropped
+    const c = new Trips(JSON.parse(JSON.stringify(b))); c.feed(t + 2 * D, { mph: 0, gph: null, running: false }); near(c.view(t + 2 * D).last[0].mi, 20, 0.1, 'over after a restart'); ok(c.cur === null, 'and none new');
+    for (let i = 0; i < 6; i++) { drive(c, T0 + (40 + i) * D, 1, 60, 3); c.finish(); } v = c.view(T0 + 45 * D); ok(c.list.length === 5 && v.totals[3].n === 7 && v.totals[2].n === 6, 'five, all of them in the total, and an old one not in the 30 days ' + v.totals[3].n);
+    for (let i = 0; i < 40; i++) { drive(c, T0 + (50 + i) * D, 1, 60, 3); c.finish(); } ok(Object.keys(c.days).length === 31 && !c.days[dayKey(T0)], 'never more than 31 days'); near(c.view(T0 + 89 * D).totals[2].mi, 30, 0.1, 'thirty days');
+    // one drive with the clock years ahead takes nothing away; a day with 23 hours is one day
+    drive(c, T0 + 5000 * D, 5, 60, 3); c.finish(); near(c.view(T0 + 89 * D).totals[1].mi, 7, 0.1, 'the clock was wrong once: the week is still there'); near(c.view(T0 + 89 * D).totals[2].mi, 29, 1.1, 'and the month');
+    { const s = new Trips(null), at = (d, h, m) => new Date(2026, 2, d, h, m || 0).getTime(); for (let i = 1; i <= 9; i++) { drive(s, at(i, 12), 1, 60, 3); s.finish(); } ok(s.view(at(9, 0, 30)).totals[1].n === 7 && s.view(at(9, 23, 30)).totals[1].n === 7, 'seven days are seven, also when the clocks change'); }
+    // short hops, clock set back, junk
+    const e = new Trips(null); drive(e, T0, 0.02, 0, 0.5); e.finish(); ok(e.list.length === 0, 'started and stopped is no trip'); drive(e, T0, 5, 30, 1); e.feed(T0 - D, { mph: 30, gph: 1, running: true }); ok(e.list.length === 1 && e.cur.mi === 0, 'a clock from yesterday: a new one'); ok(END_MS === 600000, 'ten minutes');
+    [null, 5, 'x', [], { cur: 5, trips: 7, days: 'x', all: [] }, { cur: { start: 'a' }, trips: [null, { mi: -1 }], days: { x: 1, '2026-06-10': { mi: 'z' } }, all: { mi: NaN } }].forEach((j) => { const x = new Trips(j).view(T0); ok(x.cur === null && !x.last.length && x.totals.every((q) => q.mi === 0 && q.cost === null), 'junk is nothing ' + JSON.stringify(j)); });
+});
+
+test('the fuel signal learns its step', async () => {
+    const { Flow } = require(path.join(APP, 'trips')), f = new Flow(null); let raw = 65000, t = 1e6, on = 0;
+    for (let i = 0; i < 40; i++) { const lph = 8 + 4 * Math.sin(i / 5); raw = (raw + lph / 0.0036) % 65536; t += 1000; f.feed(Math.floor(raw), t); if (f.learn(lph * (1 + 0.03 * Math.sin(i)), t)) on++; if (i < 8) ok(f.lph(t) === null, 'not yet'); }
+    ok(on >= 1, 'learned'); near(f.k, 0.0036, 0.0001, 'its step'); near(f.lph(t), 8 + 4 * Math.sin(39 / 5), 0.3, 'and from then on by itself'); ok(f.lph(t + 5000) === null, 'old: none');
+    const g = new Flow('x'); for (let i = 0; i < 60; i++) { t += 1000; g.feed((i * 7919) % 65536, t); g.learn(1 + (i * 37) % 29, t); } ok(g.k === null, 'one that does not go with it is never used'); g.feed(65535, t + 1000); g.feed(null, t + 2000); ok(g.last.raw !== 65535, 'none is none');
+});
+
+test('trips are recorded', async () => {
+    const fs = require('fs'), a = await app({ car: Object.assign({}, RUN, { mph: 60, using: 12 }), ecu: { flow: 12 }, sets: { price: '400' } }), file = path.join(a.tmp, 'trips.json');
+    await wait(1500); await page(a, 4); await until(() => Number(after(a, 'Distance')) >= 0.1, 9000, 'it counts ' + a.said.last); ok(a.said.last.includes('THIS TRIP') && after(a, 'Top speed') === '60', 'this trip');
+    // until the step of the fuel signal is known the engine computer is asked, once a second
+    { let quiet = 0; await until(() => { const n = a.car.requests.length; a.car.requests = []; quiet = n ? Date.now() : quiet; return Date.now() - quiet > 1500; }, 16000, 'learned'); }
+    a.car.requests = []; await wait(1500); ok(!a.car.requests.length, 'the car\'s own fuel signal is enough: the engine computer is left alone ' + ids(a));
+    // another app on the screen: once a second, and still nothing of the engine computer
+    a.visible(false); a.car.asks = {}; await wait(3000); ok(Object.keys(a.car.asks).every((x) => TRIP_SIGNALS.includes(x)) && a.car.asks[TRIP_SIGNALS[0]] >= 2 && a.car.asks[TRIP_SIGNALS[0]] <= 4 && !a.car.requests.length, 'hidden ' + JSON.stringify(a.car.asks));
+    // switched off: nothing more is asked, and it is saved
+    a.car.raw(I.COND, 'VehicleCondition', { statusConditionVehicle: 12 }); await wait(100); a.car.asks = {}; await wait(1600); ok(!Object.keys(a.car.asks).length && !a.car.requests.length, 'the car is off: nothing is asked ' + JSON.stringify(a.car.asks));
+    const kept = JSON.parse(fs.readFileSync(file, 'utf8')); ok(kept.cur.mi > 0.2 && kept.cur.gal > 0.01 && kept.step > 0.0033 && kept.step < 0.0039, 'saved ' + JSON.stringify(kept.cur) + kept.step); near(kept.cur.fmi / kept.cur.gal, 60 / (12 * 0.264172), 1.5, 'its mpg'); a.close();
+    const b = await app({ car: Object.assign({}, RUN, { mph: 0 }), trips: kept, sets: { price: '400' } }); await page(b, 4); await wait(200); ok(Number(after(b, 'Distance')) >= 0.2 && b.said.last.includes('$'), 'there again after a restart ' + b.said.last.slice(0, 20)); b.hu.settings.set('trips', false); await wait(200); ok(b.said.last.includes('LAST TRIP') && JSON.parse(fs.readFileSync(path.join(b.tmp, 'trips.json'), 'utf8')).trips.length === 1, 'recording switched off ends it, and it is kept'); b.close();
+});
+
+test('trips: the fuel signal missing, recording off, demo, a file that is junk', async () => {
+    const fs = require('fs');
+    // no fuel signal: the engine computer is asked once a second, never on Power
+    let a = await app({ car: RUN, ecu: { flow: 12 } }); await wait(1500); a.visible(false); await wait(200); a.car.requests = []; await wait(3000); near(a.car.requests.length, 3, 1, 'once a second'); ok(ids(a).join() === 'OBD 5E', 'the fuel use ' + ids(a));
+    a.visible(true); await page(a, 1); await wait(300); a.car.requests = []; await wait(1500); ok(ids(a).every((x) => ['OBD 70', 'OBD 33'].includes(x)), 'nothing but boost on Power ' + ids(a)); a.car.raw(I.COND, 'VehicleCondition', { statusConditionVehicle: 2 }); a.visible(false); await wait(100); a.car.requests = []; a.car.asks = {}; await wait(1500); ok(!a.car.requests.length && !Object.keys(a.car.asks).length, 'parked: nothing'); a.close();
+    a = await app({ car: RUN, ecu: { flow: 12 }, sets: { trips: false } }); await page(a, 4); await wait(1300); ok(a.said.last.includes('Recording is off. Turn it on in Settings.') && after(a, 'Distance') === NONE, 'off ' + a.said.last); a.visible(false); await wait(100); a.car.requests = []; a.car.asks = {}; await wait(1300); ok(!a.car.requests.length && !Object.keys(a.car.asks).length, 'and nothing is asked'); ok(!fs.existsSync(path.join(a.tmp, 'trips.json')), 'nor written'); a.close();
+    a = await app({ car: RUN, sets: { demo: true } }); for (const i of [3, 4, 5]) { await page(a, i); await wait(200); ok(a.said.last.includes('DEMO'), 'DEMO on ' + i); } ok(!Object.keys(a.car.asks).length && !a.car.requests.length, 'and the car is asked nothing'); await wait(1200); ok(!fs.existsSync(path.join(a.tmp, 'trips.json')), 'a made-up drive is not recorded'); a.close();
+    // a disk that cannot be read for a moment: the file is left alone
+    { const fs = require('fs'), { Store } = require(path.join(APP, 'trips')), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp')), f = path.join(dir, 'trips.json'), read = fs.readFileSync, said = []; fs.writeFileSync(f, '{"v":1,"trips":[],"days":{},"all":{"n":3,"mi":50}}');
+        fs.readFileSync = function (p) { if (p === f) { const e = new Error('EIO'); e.code = 'EIO'; throw e; } return read.apply(this, arguments); }; let s; try { s = new Store(dir, { warn: (x) => said.push(x) }); } finally { fs.readFileSync = read; }
+        s.trips.feed(1e12, { mph: 50, gph: 2, running: true }); s.save(1e9, true); ok(JSON.parse(fs.readFileSync(f, 'utf8')).all.mi === 50 && said.length === 1, 'not written over'); ok(new Store(dir, { warn() {} }).trips.all.mi === 50, 'and there at the next start'); }
+    a = await app({ car: RUN, trips: '{ half a file' }); await page(a, 4); await wait(200); ok(a.said.last.includes('TOTALS'), 'junk: an empty start'); ok(fs.readFileSync(path.join(a.tmp, 'trips.json.bad'), 'utf8') === '{ half a file', 'and it is put aside, not lost'); errors.splice(0, errors.length, ...errors.filter((e) => !/cannot be read, put aside/.test(e))); a.close();
+});
+
+test('no word touches another on the new pages', async () => {
+    const all = { dids: ENGINE, flow: 11 }, sets = [{ demo: true, price: '389' }, { demo: true, price: '1500', units: 'metric' }, { units: 'metric' }, {}].concat(HMI === 8 ? [{ demo: true, fullscreen: true }] : []);
+    for (const s of sets) {
+        const a = await app({ car: RUN, ecu: all, sets: s }); let seen = 0; await wait(s.fullscreen ? 3200 : 100);
+        // the least between a line and the one under it: 8 pixels of the screen (Full screen is laid out 1600 wide, main.js)
+        const AIR = s.fullscreen ? 8 * 1600 / 2880 : 8;
+        const look = (where) => {
+            const B = a.said.boxes.filter((b) => b[0].trim()), bad = []; seen += B.length;
+            B.forEach((p, i) => B.slice(i + 1).forEach((q) => { if (p[1] < q[2] - 0.5 && q[1] < p[2] - 0.5 && p[3] < q[4] + AIR && q[3] < p[4] + AIR) bad.push(p[0] + ' on ' + q[0]); }));
+            ok(!bad.length, where + ' ' + JSON.stringify(s) + ': ' + bad);
+        };
+        for (const i of [3, 4]) { await page(a, i); await wait(500); look('page ' + i); }
+        await page(a, 5); for (let g = 0; g < 6; g++) { await wait(s.demo ? 400 : 1300); look('Details'); if (s.demo) ok(a.said.last.includes('DEMO'), 'marked DEMO'); }
+        ok(seen > 200, 'words looked at ' + seen); a.close();
+    }
+});
+
+test('the gas price', async () => {
+    const { perGallon, priceName } = require(path.join(APP, 'numpad')); near(perGallon('389'), 3.89, 0.001, 'cents'); near(perGallon('m103'), 3.899, 0.001, 'a liter'); ok([null, 'auto', '0', '9', '99999', 'x'].every((x) => perGallon(x) === null), 'none');
+    const a = await app({ car: RUN }); await wait(150); a.settings(); const words = () => boostPage(a), T = (i) => a.hu.display.sheetTargets[i].act(); await a.pick('Gas price'); await wait(80); ok(words().includes('Not set: trips show no cost.') && words().includes('a gallon'), 'its page ' + words());
+    // Back, No price, then the keys 1 to 9, Delete, 0, Set
+    const key = (k) => a.hu.display.sheetTargets.length - 12 + ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'D', '0', 'S'].indexOf(k); for (const k of ['3', '8', '9']) { await T(key(k)); await wait(20); } ok(words().includes('3.89') && words().includes('$'), 'typed ' + words());
+    await T(key('S')); await wait(80); ok(a.hu.settings.get('price') === '389' && priceName(a.hu.settings) === '$3.89 a gallon', 'kept'); a.hu.settings.set('units', 'metric'); ok(priceName(a.hu.settings) === '$1.03 a liter', 'a liter ' + priceName(a.hu.settings)); a.close();
 });
 
 (async () => {

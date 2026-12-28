@@ -15,14 +15,18 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** One running app: { hu, car, frame(), tap(x, y) in the page's pixels, close() } */
 async function open(job) {
+    process.setMaxListeners(0);             // (each app opened here saves its trips when the process ends)
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mp-')), stream = job.stream || path.join(tmp, 'stream');
     process.env.MGU_RENDERD_FILE = stream;
     // (saved: the settings file a car already has, read as the car reads it)
     if (job.saved) fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify(job.saved));
+    if (job.trips) fs.writeFileSync(path.join(tmp, 'trips.json'), typeof job.trips === 'string' ? job.trips : JSON.stringify(job.trips));
     process.env.MGU_RENDERD_SCREEN = job.hmi === 7 ? '1920x720' : '2880x960';
     Object.keys(require.cache).forEach((k) => { if (k.indexOf(APP) === 0 || /hu-stub/.test(k)) delete require.cache[k]; });
     const { headUnit } = require('../kit/tools/hu-stub');
-    const log = job.log || quiet;
+    // (an app closed goes on in the background of the test: it says nothing any more)
+    const said0 = job.log || quiet, log = {}; let closed = false;
+    ['info', 'debug', 'warn', 'error'].forEach((k) => { log[k] = (...x) => { if (!closed) said0[k](...x); }; });
     const hu = headUnit(APP, { dataDir: tmp, fresh: !job.saved, log, image: () => Promise.resolve(), sets: job.bare ? {} : Object.assign({ demo: false, animations: false, model: 'g80', gearbox: 'M', theme: job.theme || 'fiona' }, job.sets) });
     const real = console.log; console.log = () => {};
     const car = new FakeCar(Object.assign({ manual: true }, job.carOpts));
@@ -39,17 +43,19 @@ async function open(job) {
     const Module = require('module'), load = Module._load;
     Module._load = function (r, from) { return r === 'oap-sdk' ? (from.sdk = from.sdk || { getVin: job.getVin || (() => (job.vin ? Promise.resolve(job.vin) : Promise.reject(new Error('no getVin')))) }) : load.apply(this, arguments); };
     // the words of the newest frame, for the tests
-    const { Recorder } = require(path.join(APP, 'source', 'javascript', 'kit', 'record')), said = { now: [], last: [], frames: 0, blank: [] };
+    const { Recorder } = require(path.join(APP, 'source', 'javascript', 'kit', 'record')), said = { now: [], last: [], frames: 0, blank: [], box: [], boxes: [] };
     const fonts = require(path.join(APP, 'source', 'javascript', 'kit', 'fonts'));
     const text = Recorder.prototype.text;
     Recorder.prototype.text = function (s, x, y, size, c, o) {
         said.now.push(String(s));
+        // where its letters stand: [text, left, right, top, baseline]
+        { const q = o || {}, w = this.textWidth(s, size, q), l = q.align === 'center' ? x - w / 2 : q.align === 'right' ? x - w : x; said.box.push([String(s), l, l + w, y - size * 0.7, y, this]); }
         // a character its font has no drawing of would be blank on the screen
         const f = fonts.get((o && o.font) || 'label', size, String(s));
         for (const ch of String(s)) if (!f.glyphs[ch.codePointAt(0)]) said.blank.push(ch + ' in ' + s + ' (' + ((o && o.font) || 'label') + ')');
         return text.apply(this, arguments); };
     const present = hu.ctx.ui.image;
-    hu.ctx.ui.image = (n, cv) => { said.last = said.now; said.now = []; said.frames++; return present.call(hu.ctx.ui, n, cv); };
+    hu.ctx.ui.image = (n, cv) => { said.last = said.now; said.now = []; said.boxes = said.box.filter((b) => b[5] === cv); said.box = []; said.frames++; return present.call(hu.ctx.ui, n, cv); };
     hu.start();
     console.log = real;
     const frame = async () => { await hu.loopFn(); };
@@ -67,13 +73,13 @@ async function open(job) {
         settings() { hu.display.openSheet(require('../kit/runtime/sheet').listSheet(hu.ctx.settings, 'Settings', { version: hu.ctx.spec.version, extra: () => hu.settingsRows })); hu.display.sheet.settings = true; },
         async pick(label) { const sh = hu.display.sheet, i = sh.rows().findIndex((r) => r.label === label); if (i < 0) throw new Error('no row ' + label); sh.focus = i; await sh.choose(); await wait(120); },
         shoot(out) {
-            clearInterval(timer);
+            clearInterval(timer); closed = true;
             const pam = path.join(tmp, 'x.pam');
             execFileSync(process.env.MGU_RENDER || '/home/user/tools/store-run/native/mgu-render/build/host/mgu-render', ['--replay', stream, '--out', pam],
                 { env: Object.assign({}, process.env, { EGL_PLATFORM: 'surfaceless', LIBGL_ALWAYS_SOFTWARE: '1' }), stdio: 'pipe' });
             execFileSync('python3', ['-I', '-c', 'import sys\nfrom PIL import Image\nd=open(sys.argv[1],"rb").read()\ne=d.index(b"ENDHDR\\n")+7\nh=dict(l.split(b" ",1) for l in d[:e].split(b"\\n") if b" " in l)\nw,hh=int(h[b"WIDTH"]),int(h[b"HEIGHT"])\nim=Image.frombytes("RGBA",(w,hh),d[e:])\nb=Image.new("RGBA",im.size,(0,0,0,255));b.alpha_composite(im);b.convert("RGB").save(sys.argv[2])', pam, out]);
         },
-        close() { clearInterval(timer); if (hu.display.sheet) hu.display.closeSheet(); if (said.blank.length) throw new Error('no drawing for: ' + Array.from(new Set(said.blank)).join(', ')); hu.display.gpu && hu.display.gpu.close && hu.display.gpu.close(); fs.rmSync ? fs.rmSync(tmp, { recursive: true, force: true }) : 0; },
+        close() { closed = true; clearInterval(timer); if (hu.display.sheet) hu.display.closeSheet(); if (said.blank.length) throw new Error('no drawing for: ' + Array.from(new Set(said.blank)).join(', ')); hu.display.gpu && hu.display.gpu.close && hu.display.gpu.close(); fs.rmSync ? fs.rmSync(tmp, { recursive: true, force: true }) : 0; },
     };
 }
 
