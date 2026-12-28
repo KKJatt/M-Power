@@ -23,8 +23,9 @@ What was unclear, and the safe simple choice made.
 
 **Gear**
 - Reverse on a manual comes from DataPowerTrain2 before anything else, because the first manual source shows the same number for neutral and maybe for reverse.
-- A source that has worked before and now sends an unknown number shows "--". The next source is only asked while a source has never given a gear.
-- DisplayDataServer2 is only on the Check page.
+- A manual's three forward-gear signals (DisplayDataServer2, display data, cluster gear): whichever tells a new gear first is shown, and for 0.6 s another cannot contradict it, as it may only be late. One that sends an unknown number does not hide another's gear; "--" when none tells one.
+- DisplayDataServer2's numbers were read on a 2024 G80 M3 manual with iDrive 8, parked, through the gears: 2 reverse, 3 neutral, 100 to 105 1st to 6th.
+- A gear stays while its struct keeps coming without it: that is no word of another gear. Silent for 1.5 s, it is dropped as before.
 
 **Peak markers**
 - They keep real readings only. Torque, horsepower and boost are read only while the Power or Data page is open, so a peak reached on another page is not seen.

@@ -76,7 +76,7 @@ test('overview', async () => {
     a.car.asks = {}; await wait(2000);
     const q = a.car.asks, k = (i, f) => q[i + '.' + f] || 0;
     near(k(I.V2, 'statusCarSpeed2'), 38, 7, 'speed twenty times a second'); near(k(I.CDS, 'statusEngineTemperature'), 2, 1, 'oil once a second');
-    ok(k(I.KOMBI, 'statusRangeTankStatus') <= 1 && k(I.KOMBI, 'statusBordcomputerAverage') <= 1, 'fuel and mpg rarely'); ok(k(I.CDS, 'statusEngineSpeed2') <= 3 && !k(I.FES, 'statusActualValueTorque2') && !k(I.FES, 'statusSwitchDriveDynamicSport2') && !k(I.DDS2, 'functionalLibraryData'), 'nothing it does not show ' + JSON.stringify(q));
+    ok(k(I.KOMBI, 'statusRangeTankStatus') <= 1 && k(I.KOMBI, 'statusBordcomputerAverage') <= 1, 'fuel and mpg rarely'); ok(k(I.CDS, 'statusEngineSpeed2') <= 3 && !k(I.FES, 'statusActualValueTorque2') && !k(I.FES, 'statusSwitchDriveDynamicSport2'), 'nothing it does not show ' + JSON.stringify(q));
     ok(a.car.requests.filter((r) => !behind(r)).every((r) => r.target === 0x12 && (r.sid === 1 ? r.data.join() === '94' : r.sid === 0x22 && r.data.join() === '86,86')) && a.car.most === 1, 'of the engine computer only its fuel use, and the lines');
     // off the screen: only what a trip is recorded from, once a second; without recording nothing at all
     a.visible(false); await wait(60); a.car.asks = {}; await wait(2050); const off = Object.keys(a.car.asks); ok(off.length && off.every((x) => TRIP_SIGNALS.includes(x)) && off.every((x) => a.car.asks[x] <= 3), 'off the screen: only for the trip ' + JSON.stringify(a.car.asks));
@@ -181,12 +181,14 @@ test('manual gears', async () => {
         await page(a, pg);
         const shown = () => (pg ? power(a).gear : after(a, 'GEAR'));
         for (const g of ['N', '1', '2', '3', '4', '5', '6', '5', 'N', 'R', 'N', '1']) { a.car.set({ gear: g, mph: 10 + 0.01 * g.charCodeAt(0) }); await until(() => shown() === g, 600, 'gear ' + g + ', shown ' + shown()); }
-        a.car.raw(I.DDS, 'functionalLibraryData', { currentGear: 77 }); await until(() => shown() === NONE, 600, 'an unknown number');
+        // a number no table has: the cluster's gear, and "--" when that tells none either
+        a.car.raw(I.DDS2, 'functionalLibraryData', { gear: 77 }); a.car.raw(I.DDS, 'functionalLibraryData', { currentGear: 77 }); await wait(700); ok(shown() === '1', 'an unknown number: the cluster\'s gear ' + shown());
+        a.car.raw(I.PT, 'dataDisplayGearboxSecure', { dummy1: 15, dummy4: 7 }); await until(() => shown() === NONE, 600, 'neither knows');
         a.car.set({ gear: '2' }); await until(() => shown() === '2', 600, 'and back');
     }
-    // the first source gone: the cluster's
-    a.car.silent = [I.DDS + '.functionalLibraryData']; a.car.set({ gear: 'N' }); await wait(1800); a.car.set({ gear: '3' }); await until(() => power(a).gear === '3', 800, 'the next source');
-    a.car.silent.push(I.PT + '.dataDisplayGearboxSecure'); await until(() => power(a).gear === NONE, 2500, 'DisplayDataServer2 is not used');
+    // the first two sources gone: the cluster's
+    a.car.silent = [I.DDS2 + '.functionalLibraryData', I.DDS + '.functionalLibraryData']; a.car.set({ gear: 'N' }); await wait(1800); a.car.set({ gear: '3' }); await until(() => power(a).gear === '3', 800, 'the next source');
+    a.car.silent.push(I.PT + '.dataDisplayGearboxSecure'); await until(() => power(a).gear === NONE, 2500, 'none left');
     a.close();
 });
 
@@ -514,6 +516,48 @@ test('impossible raw values', async () => {
     const a = await app({}); await page(a, 2); await until(() => said(a, 'G force') === '0.00', 2500, 'at rest');
     a.car.raw(I.CDS2, 'statusLongitudinalAccelerationMassCenter', { longitudinalAccelerationCentreOfGravity: 0 }); a.car.raw(I.V2, 'statusCarSpeed2', { speedVehicleCentreOfGravity: '' }); await wait(200);
     ok(said(a, 'G force') === NONE && said(a, 'Highest G') === '0.00' && said(a, 'Speed') === NONE, 'shown as none: ' + [said(a, 'G force'), said(a, 'Highest G'), said(a, 'Speed')]); a.close();
+});
+
+test('a gear the car stops repeating stays while its display data still comes', async () => {
+    const a = await app({ car: { mph: 30, rpm: 3000, gear: 3 }, silent: [I.DDS2 + '.functionalLibraryData', I.PT + '.dataDisplayGearboxSecure'] });
+    await until(() => after(a, 'GEAR') === '3', 1500, 'third');
+    // from now on every answer is a part without a gear, as after lifting off with the lever left where it is
+    a.car.o.part = true; await wait(2500); ok(after(a, 'GEAR') === '3', 'it stays: ' + after(a, 'GEAR'));
+    // reverse is not hidden by the gear held from before
+    a.car.raw(I.INFO, 'DataPowerTrain2', { statusGearSelectionDrive: 'R' }); await until(() => after(a, 'GEAR') === 'R', 2500, 'reverse');
+    a.car.raw(I.INFO, 'DataPowerTrain2', { statusGearSelectionDrive: 'INITIALISIERUNG' }); a.car.o.part = false; await until(() => after(a, 'GEAR') === '3', 1500, 'third again');
+    // nothing at all from it any more: not held, and a part that comes later does not bring the old gear back
+    a.car.silent.push(I.DDS + '.functionalLibraryData'); await until(() => after(a, 'GEAR') === NONE, 2500, 'gone');
+    a.car.silent.pop(); a.car.o.part = true; await wait(800); ok(after(a, 'GEAR') === NONE, 'not back: ' + after(a, 'GEAR')); a.close();
+});
+
+test('the 2024 G80 M3 as its Check page showed it: only DisplayDataServer2 tells the gear', async () => {
+    // no display data, no cluster gear, gear selection "INITIALISIERUNG", nothing from the engine computer; 2 reverse, 3, 100 to 105
+    const a = await app({ car: { mph: 0, rpm: 750, gear: 'N' }, missing: [I.DDS], silent: [I.PT + '.dataDisplayGearboxSecure', I.INFO + '.DataPowerTrain2'], ecu: { delay: 300 } });
+    for (const pg of [0, 1]) {
+        await page(a, pg); const shown = () => (pg ? power(a).gear : after(a, 'GEAR'));
+        for (const g of ['N', '1', '2', '3', '4', '5', '6', '1', 'N', 'R', 'N']) { a.car.set({ gear: g }); await until(() => shown() === g, 300, 'gear ' + g + ', shown ' + shown()); }
+        a.car.set({ gear: '4', mph: 40, rpm: 3000 }); await wait(2500); ok(shown() === '4', 'it stays: ' + shown());
+    }
+    ok(!ids(a).includes('5881'), 'the engine computer is not asked for the gear'); a.close();
+});
+
+test('two gear signals: whichever tells a shift first is shown, and the slower one does not take it back', async () => {
+    const { Gear } = require(path.join(APP, 'gear'));
+    const g = new Gear(), now = {}, shown = () => g.now((k) => now[k] || null, 'M').text;
+    const data = (x, t) => { now.data = { currentGear: x }; g.note('data', now.data, t); };
+    const cluster = (x, t) => { now.cluster = { dummy1: x, dummy4: 7 }; g.note('cluster', now.cluster, t); };
+    data(3, 0); cluster(2, 50); ok(shown() === 'N', 'a first word does not take over');
+    cluster(2, 900); ok(shown() === 'N', 'nor does one it goes on repeating');
+    data(101, 1000); cluster(1, 1100); cluster(2, 1700); ok(shown() === '2', 'second');
+    cluster(3, 2000); ok(shown() === '3', 'the cluster signal first');
+    data(3, 2100); ok(shown() === '3', 'the other one\'s late neutral is not shown'); data(3, 2900); ok(shown() === '3', 'not later either');
+    data(102, 2200); ok(shown() === '3', 'both');
+    data(103, 4000); ok(shown() === '4', 'the display data first');
+    cluster(3, 4200); ok(shown() === '4', 'the cluster\'s old gear again changes nothing');
+    cluster(4, 4300); data(3, 6000); ok(shown() === 'N', 'neutral, told by one of them alone');
+    data(77, 7000); ok(shown() === '4', 'one says something unknown: the other\'s gear');
+    cluster(15, 7100); ok(shown() === null, 'both: none');
 });
 
 /* ---------------- 1.4.0, after the first drive ---------------- */
