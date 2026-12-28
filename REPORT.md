@@ -8,6 +8,7 @@
 - **Fuel & Air**: starts fresh with each drive, on a car that reports its state.
 - **Health**: fault codes you read are hidden again after you leave M Power, when the drive ends or the car is switched off. Press the button to read them again. Their history is kept.
 - **Swiping**: in Full screen the page names show for a moment after a swipe. In Settings, swiping back goes up one level, then out to Health.
+- **Average MPG**: on Overview and Data it is now the all-time number, the same as All time on Trips. Where the car does not give its lifetime fuel, it is an estimate from the car's own average.
 - **Trips**: the column titles and the line under Distance and Average use the theme's color.
 - **Memory**: less is held for the car pictures, the fonts and the drawn frame, and unused code is gone.
 
