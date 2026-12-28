@@ -837,15 +837,15 @@ test('fuel and air: metric, nothing, refused', async () => {
 });
 
 test('details: everything on one page', async () => {
-    const E = require(path.join(APP, 'engine')), a = await app({ car: Object.assign({}, RUN, { nm: 420, oilF: 203, litres: 41 }), ecu: Object.assign({}, FULL, { more: { 0x06: [0x82], 0x07: [0x7F], 0x1F: [5, 160], 0x01: [0, 7, 0xE5, 0] } }) }); a.car.ecu.delay = () => 35; a.car.ecu.dids = Object.assign({}, a.car.ecu.dids, { 0x4807: [0x15, 0x18] });
+    const E = require(path.join(APP, 'engine')), a = await app({ car: Object.assign({}, RUN, { nm: 420, oilF: 203, litres: 41, batt: 83 }), ecu: Object.assign({}, FULL, { more: { 0x06: [0x82], 0x07: [0x7F], 0x1F: [5, 160], 0x01: [0, 7, 0xE5, 0] } }) }); a.car.ecu.delay = () => 35; a.car.ecu.dids = Object.assign({}, a.car.ecu.dids, { 0x4807: [0x15, 0x18] });
     ok(E.EVERYTHING.length === 83 && new Set(E.EVERYTHING).size === 83 && Object.keys(E.VALUES).concat(['boost', 'flow']).every((k) => E.EVERYTHING.includes(k)), 'all of them, none twice');
     const v = (k) => { const at = a.said.last.lastIndexOf(k); return at < 0 ? undefined : a.said.last[at + 1]; }, cyl = (k, n) => a.said.last[a.said.last.indexOf(k, a.said.last.indexOf('Cylinders')) + n], t0 = Date.now();
     await page(a, 6); ok(a.hu.display.pageTargets.length === 0, 'no more pages in it');
     const want = { 'Engine speed': '2,700', 'Gas pedal': '42', Torque: '310', 'Time since start': '24', 'Engine hours': '412', 'Check engine light': 'Off', 'Stored faults': '0', 'Engine oil': '203', Coolant: '201', 'Exhaust after cat': '1,004', Transmission: NONE, 'Oil pressure': '60', 'Oil above minimum': '0.7', 'Oil life by hours': '71', 'Distance on this oil': '3,181',
-        Tank: '10.8', 'High pressure target': '2,920', 'Fuel use now': '2.9', 'Fuel quality': '97', 'Boost target': '20.0', 'Air flow': '22.8', 'Wastegate open': '25', 'Ignition timing': '12.0\u00b0', 'Knock pull-back': '-0.8\u00b0', 'Knock right now': 'No', 'Intake cam': '118.3\u00b0', 'Intake valve lift': '6.12', Mixture: '0.92', 'Fuel trim, short': '1.6', 'Battery charge': '88', 'Spark plugs, left': '21,375' };
+        Tank: '10.8', 'High pressure target': '2,920', 'Fuel use now': '2.9', 'Fuel quality': '97', 'Boost target': '20.0', 'Air flow': '22.8', 'Wastegate open': '25', 'Ignition timing': '12.0\u00b0', 'Knock pull-back': '-0.8\u00b0', 'Knock right now': 'No', 'Intake cam': '118.3\u00b0', 'Intake valve lift': '6.12', Mixture: '0.92', 'Fuel trim, short': '1.6', 'Battery charge': '83', 'Spark plugs, left': '21,375' };
     await until(() => Object.keys(want).every((k) => v(k) === want[k]) && cyl('Timing', 6) === '-1.5\u00b0' && cyl('Misfires', 3) === '3' && cyl('Roughness', 2) === '-0.9', 9000, 'all of it ' + Object.keys(want).filter((k) => v(k) !== want[k]).map((k) => k + ' ' + v(k)));
     ok(Date.now() - t0 < 8000, 'the whole page within eight seconds ' + (Date.now() - t0));
-    ok(!ids(a).some((x) => ['5891', '4402', '4300', '5817', '583B'].includes(x)), 'what the car sends by itself is not asked for');
+    ok(!ids(a).some((x) => ['5891', '4402', '4300', '5817', '583B', '56F0'].includes(x)), 'what the car sends by itself is not asked for');
     // from then on: what moves every few seconds, the rest now and then, and nothing goes back to --
     const full = a.said.last.filter((x) => x === NONE).length; let gone = 0; a.car.requests = [];
     for (let i = 0; i < 40; i++) { await wait(250); if (a.said.last.filter((x) => x === NONE).length > full) gone++; }
@@ -864,11 +864,11 @@ test('a value and its target are read equally often', async () => {
 });
 
 test('check page: the engine computer\'s answers as they come', async () => {
-    const dids = Object.assign({}, ENGINE, { 0x411A: [0x40, 0x00, 0x00, 0x00, 0x00, 0x1A, 0x5E, 0x00] }); delete dids[0x4604];
+    const dids = Object.assign({}, ENGINE, { 0x411A: [0x40, 0x00, 0xFF, 0x00, 0x00, 0x1A, 0x5E, 0x00], 0xF150: [0x0F, 0x26, 0xB4] }); delete dids[0x4604];
     const a = await app({ car: RUN, ecu: { dids, flow: 11 } }); await wait(200); a.settings(); await wait(100); await a.pick('Check page'); await wait(300);
     const asked = () => ids(a).includes('4604'); ok(!asked(), 'not before its part is open');
     a.hu.display._paintSheet(); await a.hu.display.sheetTargets[4].act(); const now = () => a.said.now.concat(a.said.last);
-    await until(() => now().includes('refused, code 31') && now().includes('3,200 %, not possible') && now().includes('40 00 00 00 00 1A 5E 00'), 9000, 'the answers ' + now());
+    await until(() => now().includes('refused, code 31') && now().includes('32 %') && now().includes('128 %, not possible') && now().includes('40 00 FF 00 00 1A 5E 00') && now().includes('0F 26 B4'), 9000, 'the answers ' + now());
     ok(a.car.most === 1 && a.car.requests.every((r) => r.sid === 1 || r.sid === 0x22 || r.sid === 0x09), 'read only, one at a time');
     a.hu.display.closeSheet(); await wait(1500); a.car.requests = []; await wait(1500); ok(!asked(), 'and not after'); a.close();
 });
