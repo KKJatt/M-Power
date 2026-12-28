@@ -353,7 +353,9 @@ class Brakes {
                 this.state = 'braking'; this.last = null; this.releasedAt = null;
             }
         }
-        if (fresh || !braking) this.curve = [[t, 0]];
+        // cross() reads the curve only for a stop from at least a test speed: below the slowest one, don't let it grow
+        // (standing on a slope reads as braking for as long as the car stands there)
+        if (fresh || !braking || p.v < this.tests[this.tests.length - 1].v) this.curve = [[t, 0]];
         if (fresh && this.state !== 'over') this.prev = { t, v };
         if (this.state === 'over') { this.state = 'arm'; this.prev = { t, v }; }
     }
