@@ -62,6 +62,7 @@ const MORE_KEYS = Object.keys(MORE), MORE_MS = 600, MORE_OLD = 8000;
 
 const LIST_MS = 30, LIST_OLD = 12000, LIST_SLOW = 60000;       // between two of the list at least; how long one holds, and one that hardly changes
 const MANY = 6, MANY_BYTES = 60;             // identifiers in one request, and bytes in its answer, at most
+const PROBE_MS = 150;           // between two identifiers the Check page wants to see, at least
 const BUSY = [0x21, 0x22, 0x24, 0x78];        // refused for now only: asked the same way again
 
 const ok = (kpa) => (kpa > 10 && kpa < 600 ? kpa : null);
@@ -96,6 +97,7 @@ class Boost {
         this.said = {};
         this.need = {}; this.jobs = {};
         JOB_KEYS.forEach((k) => { this.jobs[k] = { way: 0, due: 0, no: 0, v: null, t: 0, raw: null }; });
+        this.probed = {}; this.probeTurn = 0; this.probeDue = 0;   // identifier -> { uds: its last answer or null, t, lost }
         this.got = {}; this.no = {}; this.turn = 0; this.wantMore = false; this.moreT = 0; this.findT = 0; this.heardT = -1e9;
         this.askT = -1e9; this.vals = {}; this.listDue = 0; this.listLost = 0; this.listT = -1e9;
         this.lens = {}; this.many = MANY; this.manyNo = 0; this.manyOut = 0; this.manyT = 0; this.manyLost = -1e9;           // identifier -> bytes of its answer
@@ -114,7 +116,7 @@ class Boost {
     }
     stop() { this.on = false; if (this.link.cancel) this.link.cancel(); if (this.wakeUp) this.wakeUp(); }
 
-    /** What to ask for from now on: { pressure: true or every so many ms, gear, inner, fuel: true or every so many ms, list: keys of engine.js VALUES or null, rest: ms at least between two requests of the list (0: LIST_MS) } */
+    /** What to ask for from now on: { pressure: true or every so many ms, gear, inner, fuel: true or every so many ms, list: keys of engine.js VALUES or null, rest: ms at least between two requests of the list (0: LIST_MS), probe: identifiers to keep the answers of, as they came, or null } */
     needs(o) {
         const was = this.need;
         this.need = o; this.findT = 0;
@@ -319,6 +321,16 @@ class Boost {
         parts.forEach((p) => this._give(list, p[0], p[1], t0));
     }
 
+    /** The next identifier the Check page wants to see: asked alone, and what comes back is kept as it came. */
+    async _probe(ids) {
+        const id = ids[this.probeTurn++ % ids.length], uds = await this._send(0x22, [parseInt(id.slice(0, 2), 16), parseInt(id.slice(2), 16)]);
+        if (uds === undefined) return;
+        this.probeDue = steady() + PROBE_MS;
+        const x = this.probed[id] || (this.probed[id] = { uds: null, t: 0 });
+        x.lost = !uds;
+        if (uds) { x.uds = uds; x.t = steady(); }
+    }
+
     /** The job most overdue, or null. */
     _due(t) { let k = null; JOB_KEYS.forEach((j) => { if (this.need[j] && this.jobs[j].due <= t && (k === null || this.jobs[j].due < this.jobs[k].due)) k = j; }); return k; }
     _every(k) { const n = this.need[k]; return typeof n === 'number' ? n : JOBS[k].ms; }
@@ -357,6 +369,7 @@ class Boost {
                 if (k) { await this._job(k); if (!this.on) break; }
                 const list = this.need.list;
                 if (list && steady() >= this.listDue) { await this._askList(list); if (!this.on) break; }
+                if (this.need.probe && steady() >= this.probeDue) { await this._probe(this.need.probe); if (!this.on) break; }
                 if (!this.need.pressure) {
                     // only the jobs: until the next is due
                     this.wait = Math.max(5, Math.min(1000, this._next() - steady()));
