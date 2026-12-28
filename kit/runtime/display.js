@@ -867,8 +867,8 @@ class Display {
         if (!force && this.lastWords && now - this.lastSent < 1000 && this.lastWords.length === w.byteLength && Buffer.from(w.buffer, w.byteOffset, w.byteLength).equals(this.lastWords)) return;
         this.lastSent = now;
         this.gpu.frame(out);
-        this.lastWords = Buffer.from(Buffer.from(w.buffer, w.byteOffset, w.byteLength));
-        this._keep(name, out, softImage);
+        const kept = this._keep(name, out, softImage);
+        this.lastWords = Buffer.from(kept.buffer);          // (the same copy: neither is ever written to)
         this._stats();
     }
 
@@ -909,7 +909,7 @@ class Display {
         if (this.place.oy !== oy && this.chromeRec) this._claimTabs(this.chromeRec.tabRects, null);
     }
 
-    /** Remember the last frame: resent as keepalive, or drawn in software when the GPU goes. */
+    /** Remember the last frame: resent as keepalive, or drawn in software when the GPU goes. -> its words, a copy */
     _keep(name, r, softImage) {
         const words = new Uint32Array(r.words());
         this.last = {
@@ -924,6 +924,7 @@ class Display {
             }, 500);
             if (this.keepTimer.unref) this.keepTimer.unref();
         }
+        return words;
     }
 
     /**
