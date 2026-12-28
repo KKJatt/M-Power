@@ -18,31 +18,6 @@ function setHmiLanguage(value) {
     cache.clear();
     return true;
 }
-// Plural forms live in the locale catalogs: "fault|faults<TAB>ошибка|ошибки|ошибок".
-// The key is the English text for 1 and for many, exactly as English shows it (both the same
-// when English does not change, e.g. "items|items"). Without a row the English form is returned
-// and the drawn line goes through t() as before, so catalogs without plural rows (zh-CN) render unchanged.
-// The rule picks the form index; Node 8 on the car has no Intl.PluralRules.
-const PLURAL_RULES = {
-    en: (n) => (n === 1 ? 0 : 1),
-    ru: (n) => { // one | few | many
-        const mod100 = Math.abs(n) % 100, mod10 = mod100 % 10;
-        if (mod100 >= 11 && mod100 <= 14) return 2;
-        if (mod10 === 1) return 0;
-        return mod10 >= 2 && mod10 <= 4 ? 1 : 2;
-    },
-    'zh-CN': () => 0,
-    'zh-TW': () => 0,
-    ko: () => 0,
-    es: (n) => (n === 1 ? 0 : 1),
-};
-function plural(n, one, other, lang) {
-    const key = one + '|' + other, lng = lang || language;
-    const translated = lng !== 'en' && Object.prototype.hasOwnProperty.call(dict, key) && (!lang || lang === language);
-    if (!translated) return n === 1 ? one : other;
-    const forms = dict[key].split('|'), rule = PLURAL_RULES[lng] || PLURAL_RULES.en;
-    return forms[Math.min(rule(n), forms.length - 1)];
-}
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // What t() looks up besides dict, made from it: by any case, and the phrases inside a longer text. Made again whenever
 // the language changes (#353: left as the start's empty English list, the pattern matched at every space and drew
@@ -99,4 +74,4 @@ function t(value) {
     cache.set(s, out);
     return out;
 }
-module.exports = { t, plural, PLURAL_RULES, get dict() { return dict; }, getLanguage, setHmiLanguage, followsHmi: !!locale.hmiStrings };
+module.exports = { t, get dict() { return dict; }, getLanguage, setHmiLanguage, followsHmi: !!locale.hmiStrings };
