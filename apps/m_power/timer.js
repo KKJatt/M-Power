@@ -243,7 +243,7 @@ function drawDetail(p, t, d, L, G, run, session, onUpdate) {
 
     p.rect(B.x - G.gap / 2, G.top, 1.5, G.h, t.edge);
 
-    p.text('SPEED GRAPH', B.x, G.top + G.small, G.small, t.dim, BOLD);
+    p.text('SPEED GRAPH', B.x, G.top + G.small, G.small, t.sel, BOLD);
     drawTrace(p, t, {
         x: B.x, y: G.top + G.small * 1.8, w: B.w, h: G.h - G.small * 3.4,
         font: G.small, line: G.id8 ? 4 : 3,
@@ -309,7 +309,7 @@ function timer(p, t, d, L, session, onUpdate) {
     p.rect(B.x - G.gap / 2, G.top, 1.5, G.h, t.edge);
     p.rect(C.x - G.gap / 2, G.top, 1.5, G.h, t.edge);
 
-    p.text('BEST TIMES', A.x, G.head, G.name, t.text, { font: 'bold', spacing: 2 });
+    p.text('BEST TIMES', A.x, G.head, G.name, t.sel, { font: 'bold', spacing: 2 });
     if (s.rollout) p.text('1-FT', A.x + A.w, G.head, G.small, t.warn, { font: 'bold', align: 'right' });
     p.rect(A.x, G.head + G.name * 0.56, A.w, 2, t.edge);
 
@@ -323,7 +323,8 @@ function timer(p, t, d, L, session, onUpdate) {
         p.text(r[1], A.x + A.w - noteW, base, G.label, r[1] === '--' ? t.dim : t.text, { font: 'bold', align: 'right' });
     });
 
-    p.text(s.status, B.x, G.head, G.name, toneColor(t, s.tone), { font: 'bold', spacing: 2 });
+    // waiting to arm: the theme's color, as the other two titles; a state keeps its own color
+    p.text(s.status, B.x, G.head, G.name, s.status === 'STOP TO ARM' ? t.sel : toneColor(t, s.tone), { font: 'bold', spacing: 2 });
     p.text('Slope ' + s.standSlope, B.x + B.w, G.head, G.small, t.dim, { font: 'label', align: 'right' });
     p.rect(B.x, G.head + G.name * 0.56, B.w, 2, t.edge);
 
@@ -336,7 +337,7 @@ function timer(p, t, d, L, session, onUpdate) {
     p.text(s.speed, B.x + B.w - uw, bigY, G.speed, s.speed === '--' ? t.dim : t.text, { font: 'num', align: 'right' });
 
     const spTop = bigY + G.small * 1.1;
-    p.rect(B.x, spTop - G.small * 0.45, B.w, 1.5, t.edge);
+    p.rect(B.x, spTop - G.small * 0.45, B.w, 3, t.arc);
     const cols = 2, rowsN = Math.ceil(s.liveRows.length / cols);
     const cellW = (B.w - G.gap * 0.5) / cols, cellH = (G.top + G.h - spTop) / rowsN;
     s.liveRows.forEach((r, i) => {
@@ -348,7 +349,7 @@ function timer(p, t, d, L, session, onUpdate) {
         p.text(val, cx + cellW, base, G.label, r[1] === '--' ? t.dim : t.text, { font: 'bold', align: 'right' });
     });
 
-    p.text('LAST RUNS', C.x, G.head, G.name, t.text, { font: 'bold', spacing: 2 });
+    p.text('LAST RUNS', C.x, G.head, G.name, t.sel, { font: 'bold', spacing: 2 });
     if (st.runs.length && !d.demo) {
         const btnH = G.small * 1.65, btnY = G.head - btnH * 0.78;
         const lbl = s.armClear ? 'Confirm clear' : 'Clear all';
