@@ -22,7 +22,11 @@ function readPng(buf) {
         else if (type === 'IEND') break;
         at = d + n + 4;
     }
-    const raw = zlib.inflateSync(Buffer.concat(parts)), row = w * 4, out = new Uint8Array(row * h);
+    // unpacked in one piece, and unfiltered where it lies (each row goes over bytes already read): a car picture is up to
+    // 3 MB, and it is read again when colours change, so no more copies than needed
+    const row = w * 4, raw = zlib.inflateSync(Buffer.concat(parts), { chunkSize: (row + 1) * h + 64 });
+    if (raw.length < (row + 1) * h) throw new Error('PNG: cut short');
+    const out = new Uint8Array(raw.buffer, raw.byteOffset, row * h);
     for (let y = 0; y < h; y++) {
         const f = raw[y * (row + 1)], s = y * (row + 1) + 1, o = y * row, up = o - row;
         for (let i = 0; i < row; i++) {
@@ -118,9 +122,10 @@ class Pictures {
                 this.tinted[k] = key;
                 if (!this.original(k)) return;
                 let d = p.data;
+                const own = !only && p.painted !== false;        // not kept after this, and the renderer has not got it: painted where it lies
                 p.painted = !!(seats || lights || (paint && FILE[k]));
                 if (p.painted) {
-                    d = new Uint8ClampedArray(p.data);
+                    d = own ? new Uint8ClampedArray(p.data.buffer, p.data.byteOffset, p.data.length) : new Uint8ClampedArray(p.data);
                     const each = (q, fn) => {
                         const x0 = Math.round(q[0] * p.w), x1 = Math.round((q[0] + q[2]) * p.w), y1 = Math.round((q[1] + q[3]) * p.h);
                         for (let y = Math.round(q[1] * p.h); y < y1; y++) for (let x = x0, i = (y * p.w + x0) * 4; x < x1; x++, i += 4) if (d[i + 3]) fn(i);
@@ -131,7 +136,7 @@ class Pictures {
                     }
                     if (seats && FILE[k]) each(CABIN, (i) => { if (!inside(b, i >> 2, p.w)) reseat(d, i, seats); });
                     if (lights) (FILE[k] ? LAMPS : [[0, 0, 1, 1]]).forEach((q) => each(q, (i) => relight(d, i, lights)));
-                    d = new Uint8Array(d.buffer);
+                    d = new Uint8Array(d.buffer, d.byteOffset, d.length);
                 }
                 this.set(ID[k], p.w, p.h, d);
             }
