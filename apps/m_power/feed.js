@@ -273,9 +273,9 @@ class Feed {
             const s = RAWS[k];
             if (s.i !== i || s.f !== f || !v) return;
             if (this.state === 'check') this._count(k, now).v = s.text(v);
-            if (this.hidden) return;
-            if (k === 'wheels') this._wheels(v, now);
+            // (what DSC says is only sent when it changes: followed while M Power is left too, or the sign is wrong after coming back)
             if (k === 'stab') this._stab(v, now);
+            if (k === 'wheels' && !this.hidden) this._wheels(v, now);
         });
         if (i === OWN_UNITS.i && v) {
             const p = PRESS[v.unitOfMeasurementAirPressure] || null, c = TEMP[v.unitOfMeasurementTemperature] || null;
@@ -304,10 +304,10 @@ class Feed {
                 else if (k === 'rpm') this.timerSession.onRpm(now, this.val.rpm.v);
             }
             if (k === 'rpm' && this.val.rpm.v >= RUN_RPM) this.runT = now;
-            if ((k === 'oil' || k === 'coolant') && !this.settings.get('demo')) this.eta[k].add(this.val[k].v, now);
-            if (!this.hidden && !this.settings.get('demo')) {
-                if (k === 'oil' && this.val.oil.v !== null) this.coldStarts.oilF(this.val.oil.v, now);
-                if (k === 'rpm' && this.val.rpm.v !== null) this.coldStarts.rpm(this.val.rpm.v, now);
+            if ((k === 'oil' || k === 'coolant') && !this.hidden && !this.settings.get('demo')) this.eta[k].add(this.val[k].v, now);
+            if (!this.settings.get('demo')) {
+                if (!this.hidden && k === 'oil' && this.val.oil.v !== null) this.coldStarts.oilF(this.val.oil.v, now);
+                if (k === 'rpm' && this.val.rpm.v !== null) this.coldStarts.rpm(this.val.rpm.v, now, this.hidden);
             }
             if (k === 'inject') this.store.flow.feed(x, now);
             if (!this.hidden && (k === 'gLong' || k === 'gLat')) this._gPeak(this.g, this._get('gLong', now), this._get('gLat', now));
