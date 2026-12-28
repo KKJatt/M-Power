@@ -195,7 +195,7 @@ class Feed {
             },
             onChange: () => this.onUiChange(),
         });
-        if (ctx.onPanic) ctx.onPanic((on) => { this.stopped = !!on; if (on) this.healthSession.forget(); this._apply(); });
+        if (ctx.onPanic) ctx.onPanic((on) => { this.stopped = !!on; this._apply(); });
         this._drives();
         this._who();
         this._car();
@@ -583,7 +583,7 @@ class Feed {
         watchCondition(this.ctx.signals, this.log, (n) => {
             const was = this.condN;
             // (the drive over, or the car shut off: fault codes that were read are put away)
-            if ((n <= 5 && was > 5) || (n <= 3 && was > 3)) this.healthSession.forget();
+            if ((n <= 5 && !(was <= 5)) || (n <= 3 && !(was <= 3))) this.healthSession.forget();
             this.condN = n; this.condT = steady(); this.coldStarts.driving(n >= 8 && n <= 10, this.condT); this._trips();
             if (n <= 5) { ended = true; this._driveEnded(); }
             else if (n >= 8 && n <= 10 && ended) { ended = false; this._driveEnded(); this.snap = {}; this.peak = NO_PEAKS(); this.g = NO_G(); }
