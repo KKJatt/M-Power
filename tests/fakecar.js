@@ -112,7 +112,7 @@ class FakeCar {
                 return res;
             },
             proxy: async (i) => { if (car.missing.includes(i)) throw new Error('no ' + i); return { i }; },
-            on: async (p, name, fn) => { car.reply = fn; },
+            on: async (p, name, fn) => { car.listeners = (car.listeners || []).concat(fn); car.reply = (m) => car.listeners.forEach((f) => f(m)); },      // (every listener gets every frame, as in the car)
             onAvailable: async (p, fn) => fn(true),
             call: async (p, method, q) => car._request(q),
             set: () => { throw new Error('M Power wrote to the car'); },
