@@ -1228,6 +1228,16 @@ test('health: reading the codes', async () => {
     ok(has(a, /120308/) && has(a, /930A2F/) && has(a, /80402F/) && has(a, /1 active/), 'the codes ' + a.said.last); ok(a.car.requests.every((r) => r.sid === 0x19 && r.data.join() === '2,12') && a.car.requests.some((r) => r.target === 0xDF) && a.car.requests.some((r) => r.target === 0x30), 'only 19 02 0C, a quiet unit asked again'); ok(a.car.most === 1, 'one request at a time');
     // one repaired: gone the next time, with its history
     a.car.ecu.units[0x12] = []; await a.press('health_read_codes'); await until(() => has(a, /Gone/) && !has(a, /1 active/), 12000, 'gone ' + a.said.last); a.hu.settings.set('units', 'metric'); await wait(300); ok(!has(a, /\bmi\b/), 'metric: no miles'); a.close();
+    // hidden until read again: after leaving, after the drive, and in a new start of the app. Not on another tab or an engine auto stop
+    const cond = (n) => a.car.raw(I.COND, 'VehicleCondition', { statusConditionVehicle: n }), read = async () => { await a.press('health_read_codes'); await until(() => has(a, /units? answered/), 12000, 'read again ' + a.said.last); };
+    const hidden = (why) => ok(!has(a, /120308|930A2F|80402F|answered/) && has(a, /Tap Read codes to check|Car is switched off/), why + ' ' + a.said.last);
+    a = await open8(); cond(10); await read(); await page(a, 1); await page(a, 8); cond(8); cond(10); await wait(300); ok(has(a, /120308/), 'kept on another tab and while the car stays on ' + a.said.last);
+    a.visible(false); await wait(100); a.visible(true); await wait(300); hidden('hidden after leaving');
+    await read(); ok(has(a, /120308/), 'and read again');
+    cond(5); await wait(300); hidden('hidden when the drive ends'); await read(); cond(3); await wait(300); hidden('and when the car is shut off');
+    cond(10); a.car.ecu.gap = 400; await a.press('health_read_codes'); await wait(500); a.visible(false); await wait(100); a.visible(true); await wait(6000); ok(!has(a, /120308|answered/), 'a read left in the middle shows nothing ' + a.said.last); a.close();
+    a = await open8(null, { files: { 'health_history.json': '{"v":1,"units":{},"faults":{"12:120308":{"statusByte":9,"present":true,"firstAt":1700000000000}},"lastAt":1700000000000}' } }); hidden('an earlier read is not shown at a new start'); a.close();
+    a = await open8(null, { sets: { demo: true } }); await a.press('health_read_codes'); await until(() => has(a, /120308/), 2000, 'demo'); a.visible(false); await wait(100); a.visible(true); await wait(300); hidden('the demo\'s too'); a.close();
     // driving: the same
     a = await open8(); a.car.set({ mph: 65, rpm: 2500 }); await wait(1300); ok(H(a) && !has(a, /Stop the car|vehicle speed/), 'ready at 65 mph ' + a.said.last); a.car.requests = []; await a.press('health_read_codes'); for (let i = 0; i < 20; i++) { a.car.set({ mph: 65 + i }); await wait(50); } await until(() => has(a, /units? answered/), 12000, 'read while driving ' + a.said.last); ok(has(a, /120308/) && has(a, /930A2F/) && a.car.most === 1, 'the codes'); a.close();
     a = await open8(null, { missing: [I.V2] }); await a.press('health_read_codes'); await until(() => has(a, /120308/), 12000, 'and without a speed ' + a.said.last); a.close(); a = await open8();
