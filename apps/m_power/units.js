@@ -11,8 +11,9 @@ const RULES = {
     mph: ['km/h', 1.609344, 0, 0, 0], mi: ['km', 1.609344, 0, 0, 0], '\u00b0F': ['\u00b0C', 5 / 9, -32 * 5 / 9, 0, 0], gal: ['L', 3.785411784, 0, 1, 0],
     hp: ['PS', 1.01387, 0, 0, 0], 'lb-ft': ['Nm', 1.355818, 0, 0, 0], psi: ['bar', 0.0689476, 0, 1, 2], 'psi tire': ['bar', 0.0689476, 0, 0, 1],
     mpg: ['L/100 km', 0, 0, 1, 1],
+    'gal/h': ['L/h', 3.785411784, 0, 1, 1], 'psi fuel': ['bar', 0.0689476, 0, 0, 0], 'psi oil': ['bar', 0.0689476, 0, 0, 1], qt: ['L', 0.946353, 0, 1, 1], 'lb/min': ['kg/h', 27.2155, 0, 1, 0],
 };
-const NAME = { 'psi tire': 'psi' };
+const NAME = { 'psi tire': 'psi', 'psi fuel': 'psi', 'psi oil': 'psi' };
 const L100 = 235.2146;              // miles a US gallon x liters for 100 km
 
 /** What each reading of feed.now() is in. */

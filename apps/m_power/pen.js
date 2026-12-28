@@ -18,8 +18,12 @@ class Pen {
     circle(x, y, r, c) { this.cv.circle(this.x(x), this.y(y), r * this.k, c); }
     arc(x, y, r0, r1, a0, a1, c, o) { this.cv.arc(this.x(x), this.y(y), r0 * this.k, r1 * this.k, a0, a1, c, o); }
     line(x0, y0, x1, y1, w, c) { this.cv.line(this.x(x0), this.y(y0), this.x(x1), this.y(y1), w * this.k, c); }
+    /** The area under a line of points down to y */
+    under(p, y, c) { this.cv.fillUnder(p.map((q) => [this.x(q[0]), this.y(q[1])]), this.y(y), c); }
     quad(p, c) { this.cv.quad(p.map((q) => [this.x(q[0]), this.y(q[1])]), c); }
     image(id, x, y, w, h) { this.cv.image(id, this.x(x), this.y(y), w * this.k, h * this.k); }
+    /** What a tap or the controller can press here */
+    target(x, y, w, h, run, key, r) { if (this.cv.target) this.cv.target(this.x(x), this.y(y), w * this.k, h * this.k, run, key, (r || 0) * this.k); }
     alpha(a) { this.cv.alpha(a); }
     text(s, x, y, size, c, o) { return this.cv.text(String(s), this.x(x), this.y(y), size * this.k, c, this._o(o)) / this.k; }
     width(s, size, o) { return this.cv.textWidth(String(s), size * this.k, this._o(o)) / this.k; }

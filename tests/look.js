@@ -7,17 +7,18 @@
  */
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const { shot } = require('./shot');
+const { ENGINE } = require('./fakecar');
 const HMI = Number(process.argv[2]), dir = path.resolve(process.argv[3]), ref = process.argv[4];
 const car = { mph: 54, rpm: 4200, nm: 420, oilF: 203, litres: 38, km: 412, odoKm: 24859, gear: '4', psi: 14.2, gLong: 0.42, gLat: -0.18 }, fuel = { flow: 11 };
-const jobs = {}, NAMES = ['overview', 'power', 'data'];
+const jobs = {}, NAMES = ['overview', 'power', 'data', 'fuelair', 'trips', 'details'], PAGES = NAMES.map((n, i) => i);
 ['fiona', 'kyalami', 'm_blue', 'stealth'].forEach((theme) => {
-    [0, 1, 2].forEach((page) => (HMI === 8 ? [0, 1] : [0]).forEach((full) => {
+    PAGES.forEach((page) => (HMI === 8 ? [0, 1] : [0]).forEach((full) => {
         const n = [NAMES[page], theme].concat(full ? 'full' : []).join('-');
         jobs[n] = { theme, page, car, sets: full ? { fullscreen: true } : {} };
     }));
     jobs['settings-' + theme] = { theme, car, do: ['settings'] };
 });
-[0, 1, 2].forEach((page) => {
+PAGES.forEach((page) => {
     const n = NAMES[page];
     jobs[n + '-metric'] = { page, car, sets: { units: 'metric' } };
     jobs[n + '-nodata'] = { page, nocar: true };
@@ -53,14 +54,26 @@ jobs['power-slip'] = { page: 1, car: hard, sets: { hpmax: '800' } };
 if (HMI === 8) jobs['power-slip-full'] = { page: 1, car: hard, sets: { hpmax: '600', fullscreen: true, theme: 'm_blue' } };
 ['350', '475', '1250'].forEach((hpmax) => { jobs['power-dial-' + hpmax] = { page: 1, car, sets: { hpmax, tqmax: '330' } }; });
 ['N', '1', '2', '3', '5', '6'].forEach((gear) => { jobs['power-gear-' + gear] = { page: 1, car: Object.assign({}, car, { gear }) }; });
-Object.keys(jobs).forEach((n) => { if (!jobs[n].nocar) jobs[n].ecu = fuel; });
+// Fuel & Air after a while, Trips with some behind it, and all three in Demo
+const DAY = 86400000, now = Date.now(), one = (ago, mi, gal, min, top) => ({ start: now - ago, end: now - ago + min * 60000, mi, gal, fmi: mi, driveMs: min * 60000, idleMs: 180000, top, price: 3.89 });
+const kept = { cur: one(24 * 60000, 14.2, 0.73, 24, 84), trips: [one(3 * DAY, 27.4, 1.35, 38, 88), one(2 * DAY, 1108.3, 58.49, 995, 151), one(DAY, 42.7, 1.94, 51, 92), one(9 * 3600000, 5.6, 0.28, 12, 58), one(5 * 3600000, 11.8, 0.61, 21, 79)],
+    all: { n: 208, mi: 23911.7, gal: 1201.5, fmi: 23880, cost: 4673.8, open: 0 }, days: {}, step: 0.0036 };
+kept.cur.end = now - 1000;
+[0, 1, 2, 3].forEach((i) => { const d = new Date(now - i * DAY), k = [d.getFullYear(), ('0' + (d.getMonth() + 1)).slice(-2), ('0' + d.getDate()).slice(-2)].join('-'); kept.days[k] = { n: 3, mi: 61.6 * (i + 1), gal: 3.12 * (i + 1), fmi: 61.6 * (i + 1), cost: 12.13 * (i + 1), open: 0 }; });
+const trips = { page: 4, car, trips: kept, sets: { price: '389' } };
+jobs['trips-some'] = trips; jobs['trips-some-metric'] = Object.assign({}, trips, { sets: { price: '389', units: 'metric' }, theme: 'm_blue' });
+jobs['trips-off'] = Object.assign({}, trips, { sets: { trips: false } });
+[3, 4, 5].forEach((page) => { jobs[NAMES[page] + '-demo'] = { page, sets: { demo: true, price: '389' }, wait: page === 3 ? 14000 : 400 }; });
+if (HMI === 8) { jobs['trips-some-full'] = Object.assign({}, trips, { sets: { price: '389', fullscreen: true } });  }
+jobs['price pad'] = { car, sets: { price: '389' }, do: ['settings', 'Gas price'], wait: 300 };
+Object.keys(jobs).forEach((n) => { if (!jobs[n].nocar) jobs[n].ecu = Object.assign({ dids: jobs[n].page > 2 ? ENGINE : undefined }, fuel); if (jobs[n].page > 2 && !jobs[n].stale && !jobs[n].wait) jobs[n].wait = jobs[n].page === 4 ? 300 : jobs[n].page === 5 ? 9000 : 2600; });
 // (the Data page: until each of the slow readings has been asked for)
 Object.keys(jobs).forEach((n) => { if (jobs[n].page === 2 && !jobs[n].stale) jobs[n].wait = 1800; });
 
 (async () => {
     fs.mkdirSync(dir, { recursive: true });
     const part = (process.env.MP_PART || '1/1').split('/').map(Number);
-    const names = Object.keys(jobs).filter((n, i) => i % part[1] === part[0] - 1 && (!process.env.ONLY || n.indexOf(process.env.ONLY) >= 0));
+    const names = Object.keys(jobs).filter((n, i) => i % part[1] === part[0] - 1 && (!process.env.ONLY || process.env.ONLY.split(',').some((x) => n.indexOf(x) >= 0)));
     let bad = 0;
     for (const n of names) {
         const file = path.join(dir, n.replace(/ /g, '-') + '.png');

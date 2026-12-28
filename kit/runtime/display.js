@@ -1038,8 +1038,11 @@ class Display {
         c.fillRect(0, by, W, 2, t.line || G.withAlpha(ink, 0.16));
         c.tabRects = [];
         const names = tb.tabs.map((n) => String(n)), size = 34 * k, pad = 96 * k;
-        const ws = names.map((n) => Math.max(300 * k, c.textWidth(n, size, { font: 'bold' }) + pad * 2));
-        const gap = 16 * k, total = ws.reduce((a, b) => a + b, 0) + gap * (names.length - 1);
+        const tw = names.map((n) => c.textWidth(n, size, { font: 'bold', spacing: 1 })), gap = 16 * k, room = W - hx - 24 * k - gap * (names.length - 1);
+        let ws = tw.map((x) => Math.max(300 * k, x + pad * 2));
+        // more tabs than fit so: each as wide as its word, and what is left shared between them
+        if (ws.reduce((a, b) => a + b, 0) > room) { const more = Math.min(pad, (room - tw.reduce((a, b) => a + b, 0)) / names.length / 2); ws = tw.map((x) => x + more * 2); }
+        const total = ws.reduce((a, b) => a + b, 0) + gap * (names.length - 1);
         let x = Math.round(hx + (W - hx - total) / 2);
         names.forEach((n, i) => {
             const w = ws[i], on = i === tb.sel, tw = c.textWidth(n, size, { font: 'bold', spacing: 1 }) + 24 * k;

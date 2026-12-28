@@ -10,6 +10,8 @@
  *   car.silent = ['...iface.field']      a field that never answers
  *   car.set({ shown: 56, slip: 0.2, wheel: 900 })   the cluster's own speed (else none is sent), the rear wheels faster by a fifth
  *   car.ecu.dids = { 0x5881: [3], 0x564F: [5], 0x5656: [0, 9] }, car.ecu.flow (liters an hour, PID 5E)
+ *   car.engine = { 0x4300: [16, 0], ... } more identifiers (ENGINE below has a warm S58's), car.ecu.more = { 0x0C: [..] } more PIDs
+ *   car.set({ using: 12 }) liters an hour: the fuel counter runs (0.0036 l/h a step a second)
  *   car.ecu = { delay: 20, mode: 'ok' | 'none' | 'refuse' | 'errors' | 'skip', pids: [0x70, 0x33] }
  */
 const I = {
@@ -26,6 +28,7 @@ class FakeCar {
         this.o = Object.assign({ manual: true }, o);
         this.v = {}; this.subs = {}; this.missing = []; this.silent = []; this.off = false;
         this.asks = {}; this.requests = []; this.open = 0; this.most = 0;
+        this.count = 1000; this.using = null;
         this.ecu = { delay: 25, mode: 'ok', pids: [0x70, 0x87, 0x0B, 0x33, 0x04, 0x0F, 0x42], air: 99, kpa: 101 };
         this.set({ mph: 0, rpm: 800, nm: 20, oilF: 200, litres: 40, km: 380, odoKm: 24859, gear: 'N', coolF: 201, outF: 72, gLong: 0, gLat: 0, avg: 19.4, time: 24, tires: [36, 36, 38, 38], tireF: [95, 96, 102, 103] });
         this.raw(I.COND, 'VehicleCondition', { statusConditionVehicle: 10 });
@@ -45,6 +48,7 @@ class FakeCar {
         put(['litres', 'km', 'odoKm'], I.KOMBI, 'statusRangeTankStatus', { fluidLevelFuelTank: s.litres, range: s.km, mileageKilometre: s.odoKm });
         // a US car: psi, F and mpg
         if (!this.v[I.VEH] && !this.o.unitless) this.raw(I.VEH, 'statusNewCurrentUnitsStatusExt', { unitOfMeasurementAirPressure: this.o.bar ? 'BAR' : 'PSI', unitOfMeasurementTemperature: this.o.bar ? 'C' : 'F' });
+        if (x.using !== undefined) { this._count(); this.using = x.using; this.countT = Date.now(); this._count(); }
         put(['outF'], I.ENV, 'ExteriorTemperature', { temperatureExterior: Math.round(((s.outF - 32) / 1.8 + 40) * 2) });
         put(['gLong'], I.CDS2, 'statusLongitudinalAccelerationMassCenter', { longitudinalAccelerationCentreOfGravity: Math.round((s.gLong * 9.80665 + (this.o.tilt || 0) + 65) / 0.002) });
         put(['gLat'], I.CDS2, 'statusLateralAccelerationMassCenter', { lateralAccelerationCentreOfGravity: Math.round((s.gLat * 9.80665 + 65) / 0.002) });
@@ -57,6 +61,12 @@ class FakeCar {
         put(['slip', 'wheel'], I.PT, 'ActualValueRPMWheel', { actualValueRPMWheelFLH: s.wheel || 900, actualValueRPMwheelFRH: s.wheel || 900, actualValueRPMWheelRLH: Math.round((s.wheel || 900) * (1 + (s.slip || 0))), actualValueRPMWheelRRH: s.wheel || 900 });
         if (x.gear !== undefined) this._gear(String(x.gear));
         if (x.shown !== undefined) this.raw(I.DDS, 'functionalLibraryData', { speed: { kmH: Math.round(x.shown / 0.621371 * 100) / 100 } });
+    }
+    /** The fuel counter as it stands now */
+    _count() {
+        if (this.using === null || this.using === undefined) return;
+        const t = Date.now(); this.count = (this.count + this.using / 0.0036 * (t - this.countT) / 1000) % 65535; this.countT = t;
+        (this.v[I.CDS2] = this.v[I.CDS2] || {}).statusInjectionVolume = { injectionVolumeFuelEngine: Math.floor(this.count) };
     }
     _gear(g) {
         const n = Number(g) || 0;
@@ -85,7 +95,7 @@ class FakeCar {
                     if (timers[f]) clearInterval(timers[f].t);
                     delete timers[f];
                     if (!ms || !res.can(f)) return;
-                    const ask = () => { if (car.off || car._mute(i, f) || !car.v[i] || !car.v[i][f]) return; car.asks[i + '.' + f] = (car.asks[i + '.' + f] || 0) + 1; h[f](car.v[i][f], true); };
+                    const ask = () => { if (f === 'statusInjectionVolume') car._count(); if (car.off || car._mute(i, f) || !car.v[i] || !car.v[i][f]) return; car.asks[i + '.' + f] = (car.asks[i + '.' + f] || 0) + 1; h[f](car.v[i][f], true); };
                     timers[f] = { ms, t: setInterval(ask, ms) };
                     setTimeout(ask, 1);
                 });
@@ -113,8 +123,10 @@ class FakeCar {
         if (mode === 'skip') mode = n % 2 ? 'none' : 'ok';
         const did = q.serviceID === 0x22 ? data[0] * 256 + data[1] : 0;
         if (did) uds = mode === 'none' ? null : mode === 'ok' && e.dids && e.dids[did] ? [0x62].concat(data, e.dids[did]) : [0x7F, 0x22, 0x31];
+        else if (q.serviceID === 0x09) uds = mode === 'none' ? null : mode === 'ok' && e.info && e.info[pid] ? [0x49, pid].concat(e.info[pid]) : [0x7F, 0x09, 0x12];
         else if (mode === 'ok' && pid === 0x5E && e.flow !== undefined) uds = [0x41, pid, Math.round(e.flow * 20) >> 8, Math.round(e.flow * 20) & 255];
-        else if (mode === 'refuse' || (mode === 'ok' && e.pids.indexOf(pid) < 0)) uds = [0x7F, 0x01, 0x12];
+        else if (mode === 'refuse' || (mode === 'ok' && e.pids.indexOf(pid) < 0 && !(e.more && e.more[pid]))) uds = [0x7F, 0x01, 0x12];
+        else if (mode === 'ok' && e.more && e.more[pid]) uds = [0x41, pid].concat(e.more[pid]);
         else if (mode === 'ok') {
             if (pid === 0x70) uds = [0x41, pid, 0x03].concat(word(e.kpa + 40), word(e.kpa), [0, 0, 0, 0, 0]);
             else if (pid === 0x87) uds = [0x41, pid, 0x01].concat(word(e.kpa), [0, 0]);
@@ -130,4 +142,17 @@ class FakeCar {
     }
 }
 FakeCar.I = I;
-module.exports = { FakeCar, I };
+
+/** What a warm engine computer answers to the identifiers of engine.js: car.ecu = { dids: Object.assign({}, ENGINE) } */
+const word = (v) => { const x = Math.round(v) & 65535; return [x >> 8, x & 255]; }, C = (c) => word((c + 273.14) * 10), B = (c) => [Math.round((c + 48) / 0.75)];
+const ENGINE = {
+    0x4807: word(5400), 0x5814: word(8192 * 0.42), 0x4600: word(128 * 55), 0x5891: word(840), 0x583D: word(4120), 0x4300: C(94), 0x5890: B(75), 0x4402: word(191), 0x4425: word(1040),
+    0x580F: B(31.5), 0x59D4: word((38 + 273.15) / 0.0234375), 0x5817: C(22), 0x4AD5: B(33), 0x5821: B(51), 0x5896: C(540), 0x579B: C(505),
+    0x4201: word(1013.25 / 0.0390625), 0x4436: word(5150), 0x5811: [66], 0x411A: word(0.71 * 512).concat(word(0.66 * 512), [0, 5, 70, 0], [0], word(0)), 0x4404: word(512), 0x4AAA: word(8192 * 0.38 * 0.01 / 0.01),
+    0x583B: [41], 0x5949: [42], 0x594A: [40], 0x58EF: word(20 / 0.0005), 0x5837: word(20.1 / 0.0005), 0x58F3: word(5000), 0x5656: word(9), 0x5776: [36],
+    0x4AB0: word(2000 / 0.0390625), 0x4A2D: word(1950 / 0.078125), 0x5511: word(6200), 0x5813: [160], 0x5927: [64], 0x4AAB: word(30000), 0x59FA: [16], 0x554C: [254], 0x554A: word(-5), 0x4A36: [0],
+    0x4A49: word(121), 0x4A4A: word(118), 0x4A4C: word(124), 0x4A4D: word(119), 0x4A4E: word(122), 0x4A4F: word(-15), 0x4B23: word(0), 0x4B24: word(0), 0x4B25: word(3), 0x4B30: word(0), 0x4B31: word(0), 0x4B32: word(0),
+    0x4A30: word(10), 0x4A31: word(-14), 0x4A32: word(20), 0x4A33: word(6), 0x4A34: word(-9), 0x4A35: word(3), 0x452E: word(1183), 0x452B: word(1180), 0x452C: word(1062), 0x452A: word(1060), 0x4602: word(6120), 0x4603: word(6150),
+    0x5889: word(0.92 * 4096), 0x5816: word(0.91 * 4096), 0x5853: word(14120), 0x5852: word(10200), 0x5854: B(27), 0x56F0: [88], 0x59AA: [96], 0x4604: word(400), 0x4163: [0, 0, 0, 0].concat(word(344), [0, 0, 97, 27]), 0x5444: word(140),
+};
+module.exports = { FakeCar, I, ENGINE };

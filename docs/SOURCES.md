@@ -38,7 +38,15 @@ The sport display's `displayBoostPressure` has no source for its scale: only its
 
 **Gear, fuel use** (engine computer, only read)
 - 22 5881 (gear), 22 564F and 22 5656 (fuel use, 0.00119209 a step): as in idrive7-apps (MIT).
+- The fuel counter `statusInjectionVolume`, and learning its step from the engine computer: idrive7-apps, `apps/live_data/signals.js` (MIT).
 - PID 5E: engine fuel rate, two bytes, 0.05 l/h a step: https://en.wikipedia.org/wiki/OBD-II_PIDs
+
+**Fuel & Air, Details, Trips** (engine computer, only read)
+- Every identifier of service 22 in `apps/m_power/engine.js`, its number format, scale and order: idrive7-apps, `apps/live_data/useful.js` and `builtin/DME8FF_R.json` (MIT), commit 7db496adfb58f2fcaaa98918a6ee814bfcedddc8. That table is for BMW's B58, B48 and B38 engines; for the S58 of the M3 nobody has confirmed it.
+- The standard PIDs (04 to 07, 0B to 11, 1F, 23, 33, 34, 42 to 49, 5C, 01): the same project's `apps/live_data/std.js`, after https://en.wikipedia.org/wiki/OBD-II_PIDs
+- Lifetime distance and fuel, service 09 InfoType 17 (22 F817 on newer cars): four numbers of four bytes, distance lately and in all (0.1 km), fuel lately and in all (0.01 l). Layout from https://github.com/Anush-aj/obfcm (MIT). That US cars must keep it (all from model year 2021): 13 CCR 1968.2 (g)(6), https://www.law.cornell.edu/regulations/california/13-CCR-1968.2, read as quoted by a web search. No recording of a BMW's answer was found.
+- 22 4102 (all-time fuel, liters) and 22 4095 (average and distance): https://raw.githubusercontent.com/emdzej/ediabasx-docs-sgbd/main/docs/sgbd/dme8ff_r.md. One source, not confirmed on the S58; the positions are counted from the order of its fields.
+- The trip computer: `apps/live_data/trips.js` of the same project, adapted.
 
 **The red dial**: the Dodge Viper's rpm gauge glows red and lights its emblem near the limit:
 https://embargoed.stellantisnorthamerica.com/pdf.do?id=12198
