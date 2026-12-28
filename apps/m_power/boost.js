@@ -125,6 +125,8 @@ class Boost {
         if (this.wakeUp && (o.rest !== was.rest || Object.keys(o).some((k) => o[k] && (!was[k] || (k === 'list' ? String(o.list) !== String(was.list) : k === 'pressure' && o[k] !== was[k]))))) { this.wait = 0; this.wakeUp(); }
     }
     _rest() { return this.need.rest || LIST_MS; }
+    /** The readings so far are of another drive: none is shown until it comes again. (What was learned about the car stays.) */
+    forget() { Object.keys(this.vals).forEach((k) => { this.vals[k].v = null; }); this.psi = null; this.was = -99; this.aimed.v = null; }
     /** One of engine.js VALUES while it is current, else null */
     val(k, t) { const x = this.vals[k]; return x && x.v !== null && t - this.listT <= LIST_OLD && t - x.t <= (VALUES[k].every > 5000 ? LIST_SLOW : LIST_OLD) ? x.v : null; }
     /** A job's value while it is current, else null; job(k): { v, t, raw, no } as it came. */
