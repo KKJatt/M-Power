@@ -24,6 +24,12 @@ function family(name) {
     return fam;
 }
 
+/** The atlas's pixels, unpacked on first use; the packed text they came from isn't needed after that. */
+function inflate(f) {
+    f.alpha = zlib.inflateSync(Buffer.from(f._alpha, 'base64'));
+    f._alpha = null;
+}
+
 /** Smallest baked size >= requested (downscaling looks better), else largest. */
 function get(name, size, text) {
     // Shared supplemental atlases avoid duplicating glyphs in every numeric size.
@@ -35,7 +41,7 @@ function get(name, size, text) {
     let best = null;
     for (const f of fam) if (f.size >= size && (!best || f.size < best.size)) best = f;
     if (!best) best = fam[fam.length - 1];
-    if (!best.alpha) best.alpha = zlib.inflateSync(Buffer.from(best._alpha, 'base64'));
+    if (!best.alpha) inflate(best);
     return best;
 }
 
@@ -53,7 +59,7 @@ const PIECE_H = 512;
 function pieces(f) {
     if (f._pieces !== undefined) return f._pieces;
     if (!(f.atlasH > PIECE_H)) return (f._pieces = null);
-    if (!f.alpha) f.alpha = zlib.inflateSync(Buffer.from(f._alpha, 'base64'));
+    if (!f.alpha) inflate(f);
     const drawn = Object.keys(f.glyphs).filter((k) => f.glyphs[k][2] && f.glyphs[k][3])
         .sort((a, b) => f.glyphs[a][1] - f.glyphs[b][1]);
     const list = [], of = Object.create(null);

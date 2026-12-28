@@ -119,12 +119,11 @@ class Display {
         this.layoutHandlers = [];                    // ctx.onLayout: where the frame goes changed
         this.bgShown = null;
         this.place = null;
-        this.frames = 0; this.jsMs = 0; this.statT = steady();
+        this.frames = 0; this.statT = steady();
         this.sheet = null;                           // sheet.js page drawn over the app's (openSheet)
         this.ccuLast = null;                         // last controller state (knob counter, press, push), the renderer's
         this.ccuCarLast = null;                      // the same from the car's own messages (FrontCCU)
         this.ownHidden = new Set();                  // more bar buttons left out where the kit runs the screen (hideButton)
-        G.onConfirm(() => { this.lastWords = null; this.tickHandlers.forEach((fn) => fn()); });   // a reset asks / runs out
         const canvasScreens = (spec.screens || []).filter((s) => s.kind === 'canvas');
         this.screen = canvasScreens[0] || null;
         if (!this.screen) return;
@@ -341,7 +340,7 @@ class Display {
         if (!this.canSheet()) return false;
         if (!this.sheet) this.saved = this.app;          // the app's last frame, back when the sheet closes
         this.sheetHead = false;
-        this.sheet = sheet; this.sheetDown = -1;
+        this.sheet = sheet;
         if (!this.sheetTimer) this.sheetTimer = setInterval(() => this._paintSheet(), 33);   // scrolling glides
         this._paintSheet();
         return true;
@@ -685,7 +684,7 @@ class Display {
                 oy: Math.round(this.headH() + (ah - src.h * s) / 2 - src.y * s),
             };
             // no bar under the page (the kit's, emptied): a page that reaches down (its panels, a sheet: it reads
-            // extra, logical px below the app's 520, G.panel) starts where it does over the slim bar, and its
+            // extra, logical px below the app's 520) starts where it does over the slim bar, and its
             // panels go on down to the screen's bottom; any other stays centred (_reach picks one for each frame)
             const spare = ah - 2 * PAGE_GAP - src.h * s;
             if (!this.barH() && spare > 0) {
@@ -792,7 +791,7 @@ class Display {
         r.chrome = this.active() && this.place.full && this.screen.chrome !== false ? { tabs: null } : null;
         // where the frame lands on screen (apps that draw some parts in screen pixels, r.xf)
         r.place = this.active() ? this.place : null;
-        // the kit runs the screen: buttons drawn on the page (G.button) take the place of the bar's
+        // the kit runs the screen: buttons drawn on the page take the place of the bar's
         r.own = this.own() && this.active();
         r.extra = r.own && this.place.extra ? this.place.extra : 0;
         return r;
@@ -868,8 +867,8 @@ class Display {
         if (!force && this.lastWords && now - this.lastSent < 1000 && this.lastWords.length === w.byteLength && Buffer.from(w.buffer, w.byteOffset, w.byteLength).equals(this.lastWords)) return;
         this.lastSent = now;
         this.gpu.frame(out);
-        this.lastWords = Buffer.from(Buffer.from(w.buffer, w.byteOffset, w.byteLength));
-        this._keep(name, out, softImage);
+        const kept = this._keep(name, out, softImage);
+        this.lastWords = Buffer.from(kept.buffer);          // (the same copy: neither is ever written to)
         this._stats();
     }
 
@@ -910,7 +909,7 @@ class Display {
         if (this.place.oy !== oy && this.chromeRec) this._claimTabs(this.chromeRec.tabRects, null);
     }
 
-    /** Remember the last frame: resent as keepalive, or drawn in software when the GPU goes. */
+    /** Remember the last frame: resent as keepalive, or drawn in software when the GPU goes. -> its words, a copy */
     _keep(name, r, softImage) {
         const words = new Uint32Array(r.words());
         this.last = {
@@ -925,6 +924,7 @@ class Display {
             }, 500);
             if (this.keepTimer.unref) this.keepTimer.unref();
         }
+        return words;
     }
 
     /**
