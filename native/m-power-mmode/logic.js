@@ -11,6 +11,9 @@ const TRIES_AT = [0, 8000, 18000];  // three tries over about 20 seconds
 const CHECK = 2000;                 // how long the car has to show the new mode
 const OURS = 3000;                  // a change this soon after our press is ours
 const FIGHT_MS = 60000, FIGHT_N = 3, CHANGES = 20;
+const PARKED_FOR = 1500;            // one stray "parked" reading does not end a drive
+const FRESH_WAIT = 5000;            // at a new drive the mode is read again; the last known one counts only after this
+const START_LIMIT = 60000;          // a start that could not send by now is left alone: that ROAD may be yours
 const NAME = { road: 'ROAD', sport: 'SPORT', track: 'TRACK' };
 
 function createLogic(o) {
@@ -19,7 +22,9 @@ function createLogic(o) {
     let drive = saved.drive || null;          // { userRoad, stopped, phase: 'start' | 'run' | 'ended', start: { at, tries, result } }
     let changes = Array.isArray(saved.changes) ? saved.changes.slice(-CHANGES) : [];
     let cond, mode = null, modeSince = 0, job = null, pending = null, ours = null, button = null, sending = false, restores = [];
-    let setup = null, setupFrom = null, panelCode = null, pulseHigh = false, mAt = -Infinity, readySince = 0;
+    let setup = null, setupFrom = null, pulseHigh = false, mAt = -Infinity, readySince = 0, parkedAt = null, last = null;
+    // a start the tool's restart cut off is taken up again, with the tries already made
+    if (drive && drive.phase === 'run' && drive.start.open) drive.phase = 'start';
 
     const save = () => o.save({ enabled, drive, changes });
     const recentM = () => o.now() - mAt <= M_WINDOW;
@@ -67,26 +72,39 @@ function createLogic(o) {
         o.send(target).then(() => done(), done);
     }
 
+    /** A start that is still going is taken up again after an interruption; the tries made stay counted. */
+    function hold() {
+        if (job && drive && drive.start.open) drive.phase = 'start';
+        job = null;
+    }
+    function newDrive() {
+        drive = { userRoad: false, stopped: null, phase: 'start', readyAt: o.now(), start: { at: o.wall(), tries: 0, result: 'waiting for the car\'s M Mode', open: true } };
+        restores = []; pending = null; job = null;
+        if (setupFrom === 'panel') setup = 0;                   // the car starts with both off
+        if (mode !== null) { last = mode; mode = null; o.reread(); }
+        save();
+    }
+
     function onCondition(n) {
         if (n === cond) return;
         cond = n;
+        parkedAt = PARKED.indexOf(n) >= 0 ? (parkedAt === null ? o.now() : parkedAt) : null;
         if (n !== READY) {
-            if (job && drive && drive.start.open) drive.phase = 'start';     // a start still going is taken up again
-            job = null; pending = null;
+            hold();
+            // a ROAD not yet decided, then an interruption: taken as yours
+            if (pending && drive) { drive.userRoad = pending.to === 'road'; note(drive.userRoad ? 'interrupted: taken as your choice' : 'your choice: SPORT again'); }
+            pending = null;
+            return;
         }
-        if (PARKED.indexOf(n) >= 0 && drive && drive.phase !== 'ended') { drive.phase = 'ended'; save(); }
-        if (n !== READY) return;
         readySince = o.now();
-        if (!drive || drive.phase === 'ended') {
-            drive = { userRoad: false, stopped: null, phase: 'start', start: { at: o.wall(), tries: 0, result: 'waiting for the car\'s M Mode', open: true } };
-            restores = []; save();
-        }
+        if (!drive || drive.phase === 'ended') newDrive();
     }
 
     function onMode(next) {
         if (next === mode) return;
         const old = mode;
         mode = next; modeSince = o.now();
+        if (next !== null) last = next;
         if (old === null || next === null) return;
         changes = changes.concat({ t: o.wall(), from: NAME[old], to: NAME[next], m: mText(), did: '', before: o.raw(true), after: '' }).slice(-CHANGES);
         o.after(changes[changes.length - 1]);
@@ -121,10 +139,10 @@ function createLogic(o) {
             setupFrom = 'state'; setup = value;
             if (changed) mChange();
         } else if (source === 'panel' && setupFrom !== 'state') {
-            const known = value >= 5 && value <= 8, changed = known && value !== panelCode && !baseline;
-            panelCode = value;
-            if (!known) return;
-            setupFrom = 'panel'; setup = value === 5 ? 1 : value === 7 ? 2 : 0;
+            // 5 M1 on, 6 M1 off, 7 M2 on, 8 M2 off; the panel shows again and again, and "off" of the other one says nothing
+            if (!(value >= 5 && value <= 8) || (value === 6 && setup === 2) || (value === 8 && setup === 1)) return;
+            const next = value === 5 ? 1 : value === 7 ? 2 : 0, changed = next !== setup && !baseline;
+            setupFrom = 'panel'; setup = next;
             if (changed) mChange();
         } else if (source === 'pulse' && setupFrom === null) {
             const high = value[0] === 1 && value[1] === 1, changed = high && !pulseHigh && !baseline;
@@ -139,13 +157,22 @@ function createLogic(o) {
             button.open = false;
             button.text = mode === button.to ? 'sent, car switched' : 'sent, car did not switch' + (button.error ? ': ' + button.error : '');
         }
+        if (parkedAt !== null && now - parkedAt >= PARKED_FOR && drive && drive.phase !== 'ended') { drive.phase = 'ended'; save(); }
         if (!drive || cond !== READY) return;
+        if (drive.start.open && !drive.start.tries && now - drive.readyAt > START_LIMIT) {
+            drive.phase = 'run'; job = null;
+            closeStart('not switched: the car was not ready for it within a minute');
+        }
+        // (a car that does not send the mode again: the last one known)
+        if (mode === null && last !== null && drive.phase === 'start' && now - drive.readyAt >= FRESH_WAIT) { mode = last; modeSince = now; }
         if (drive.phase === 'start' && mode !== null && now - Math.max(modeSince, readySince) >= START_STABLE) {
             drive.phase = 'run';
             if (!enabled) closeStart('the setting is off');
-            else if (mode === 'sport') closeStart('already SPORT');
-            else if (mode === 'road') { begin(0); result('switching'); }
-            else closeStart('the car is in TRACK: left alone');
+            else if (mode === 'sport') closeStart(drive.start.tries ? 'SPORT' : 'already SPORT');
+            else if (mode === 'road') {
+                begin(0); result('switching');
+                if (drive.start.tries) { job.tries = drive.start.tries; job.first = drive.start.first; job.sentAt = drive.start.sentAt; }
+            } else closeStart('the car is in TRACK: left alone');
             save();
         }
         if (pending && now - pending.at > M_WINDOW) {
@@ -164,7 +191,7 @@ function createLogic(o) {
             if (blocked) { result(blocked); return; }
             if (!job.tries) job.first = now;
             job.tries++; job.sentAt = now;
-            if (drive.start.open) drive.start.tries = job.tries;
+            if (drive.start.open) { drive.start.tries = job.tries; drive.start.first = job.first; drive.start.sentAt = now; }
             save();
             send('sport');
         } else if (!sending && now - job.sentAt >= CHECK) { stop('failed'); }
@@ -174,7 +201,7 @@ function createLogic(o) {
         if (on === enabled) return;
         enabled = on; job = null; pending = null; restores = [];
         if (on && drive && drive.phase !== 'ended') {
-            drive.userRoad = false; drive.stopped = null; drive.phase = 'start';
+            drive.userRoad = false; drive.stopped = null; drive.phase = 'start'; drive.readyAt = o.now();
             drive.start = { at: o.wall(), tries: 0, result: 'turned on', open: true };
             readySince = o.now();
         }
@@ -194,12 +221,17 @@ function createLogic(o) {
         send(target);
     }
 
-    function lost() { onCondition(undefined); mode = null; setup = null; setupFrom = null; panelCode = null; pulseHigh = false; mAt = -Infinity; }
+    /** which service went: 'drive' (MDrive) or 'condition' (the car's state); neither: both */
+    function lost(which) {
+        if (which !== 'drive') onCondition(undefined);
+        if (which !== 'condition') { hold(); pending = null; mode = null; last = null; setup = null; setupFrom = null; pulseHigh = false; mAt = -Infinity; }
+    }
     /** The head unit slept: the car was parked, whatever was seen of it. */
     function slept() { lost(); if (drive) drive.phase = 'ended'; save(); }
 
     function now() {
         if (!enabled) return 'off';
+        if (drive && drive.phase === 'ended') return 'waiting for the next drive';
         if (drive && drive.stopped === 'fight') return 'stopped, the car kept going back to ROAD';
         if (drive && drive.stopped) return 'stopped, the car did not switch';
         if (drive && drive.userRoad) return 'ROAD, your choice';

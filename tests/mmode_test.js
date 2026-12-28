@@ -29,6 +29,7 @@ function world(o) {
             return w.takes === 'fail' ? Promise.reject(new Error('timed out')) : Promise.resolve();
         },
         blocked: () => w.blocked, raw: () => w.car, after: () => {},
+        reread: () => { if (w.answers !== false) setImmediate(() => w.logic.mode(w.car)); },
     });
     w.run = async (ms) => { for (let i = 0; i < ms; i += 250) { w.t += 250; w.logic.tick(); await flush(); await flush(); } };
     w.mode = async (m) => { w.car = m; w.logic.mode(m); await flush(); };
@@ -76,7 +77,7 @@ test('ROAD by the button: stays, through M1 and M2; the next drive starts in SPO
     for (const n of [1, 2, 0]) { w.m(n); await w.run(1000); await w.mode('sport'); await w.run(500); await w.mode('road'); await w.run(4000); }
     assert.deepStrictEqual(w.sent, []); assert.strictEqual(w.view().now, 'ROAD, your choice');
     w.logic.condition(8); w.logic.condition(10); await w.run(3000); assert.deepStrictEqual(w.sent, [], 'an engine stop is not a new drive');
-    w.logic.condition(12); w.logic.condition(1); w.m(0); w.logic.condition(10); await w.run(4000); assert.deepStrictEqual(w.sent, ['sport']);
+    w.logic.condition(12); w.logic.condition(1); await w.run(2000); w.m(0); w.logic.condition(10); await w.run(4000); assert.deepStrictEqual(w.sent, ['sport']);
 });
 test('ROAD, then SPORT by the button: kept in SPORT again', async () => {
     const w = await started(); w.sent = []; await w.mode('road'); await w.run(5000); await w.mode('sport'); await w.run(5000); assert.strictEqual(w.view().now, 'keeping SPORT');
@@ -119,15 +120,42 @@ test('the two buttons work with the setting off; ROAD counts as your choice', as
 });
 test('M1 / M2 from the panel and from the button pulses', async () => {
     for (const [source, idle, on] of [['panel', 0, 5], ['pulse', [0, 1], [1, 1]]]) {
-        const w = world(); w.logic.set(true); w.logic.setup(source, idle, true); w.logic.mode('sport'); w.logic.condition(10); await w.run(4000);
+        const w = world({ mode: 'sport' }); w.logic.set(true); w.logic.setup(source, idle, true); w.logic.mode('sport'); w.logic.condition(10); await w.run(4000);
         w.logic.setup(source, on, false); await w.mode('road'); await w.run(1000); assert.deepStrictEqual(w.sent, ['sport'], source);
     }
     // the car's own pulses (byte 1 not 1) are no button press
-    const w = world(); w.logic.set(true); w.logic.mode('sport'); w.logic.condition(10); await w.run(4000); w.logic.setup('pulse', [1, 0], false); await w.mode('road'); await w.run(5000); assert.deepStrictEqual(w.sent, []);
+    const w = world({ mode: 'sport' }); w.logic.set(true); w.logic.mode('sport'); w.logic.condition(10); await w.run(4000); w.logic.setup('pulse', [1, 0], false); await w.mode('road'); await w.run(5000); assert.deepStrictEqual(w.sent, []);
 });
 test('the last 20 changes are kept, with what was decided', async () => {
     const w = await started(); for (let i = 0; i < 15; i++) { await w.mode('road'); await w.run(4000); await w.mode('sport'); await w.run(4000); }
     const c = w.view().changes; assert.strictEqual(c.length, 20); assert(c[19].did && c[19].from === 'ROAD' && c[19].to === 'SPORT'); assert(/your choice/.test(c[18].did), c[18].did);
+});
+
+test('interruptions during the tries do not give more tries', async () => {
+    for (const cut of [(w) => { w.logic.condition(8); w.logic.condition(10); }, (w) => { w.logic.lost('drive'); w.logic.mode('road'); }]) {
+        const w = await started({ takes: 'ignore' });
+        for (let i = 0; i < 20; i++) { cut(w); await w.run(12000); }
+        assert.strictEqual(w.sent.length, 3); assert.strictEqual(w.view().now, 'stopped, the car did not switch');
+    }
+});
+test('one stray "parked" reading does not end the drive', async () => {
+    const w = await started(); w.sent = []; await w.mode('road'); await w.run(5000); w.logic.condition(1); w.logic.condition(10); await w.run(5000); assert.deepStrictEqual(w.sent, []); assert.strictEqual(w.view().now, 'ROAD, your choice');
+});
+test('ROAD then an interruption before it is decided: your choice', async () => {
+    const w = await started(); w.sent = []; await w.mode('road'); await w.run(500); w.logic.condition(8); w.logic.condition(10); w.m(1); await w.run(5000); assert.deepStrictEqual(w.sent, []);
+});
+test('the panel shown again, or the other setup said off, is no M change', async () => {
+    const w = world(); w.logic.set(true); w.logic.mode('sport'); w.car = 'sport'; w.logic.condition(10); await w.run(4000);
+    w.logic.setup('panel', 5, false); await w.run(5000); w.logic.setup('panel', 0, false); w.logic.setup('panel', 8, false); w.logic.setup('panel', 5, false); await w.mode('road'); await w.run(5000);
+    assert.deepStrictEqual(w.sent, []); assert.strictEqual(w.view().now, 'ROAD, your choice');
+});
+test('a slow ROAD at a new drive after a drive in SPORT: still switched; a mode first known a minute in: left alone', async () => {
+    let w = await started(); w.logic.condition(1); await w.run(2000); w.sent = []; w.answers = false; w.logic.condition(10); await w.run(2500); await w.mode('road'); await w.run(4000); assert.deepStrictEqual(w.sent, ['sport']);
+    w = world(); w.logic.set(true); w.logic.condition(10); await w.run(90000); await w.mode('road'); await w.run(10000); assert.deepStrictEqual(w.sent, []); assert(/within a minute/.test(w.view().start.result));
+});
+test('a restart of the tool in the middle of the tries goes on with them', async () => {
+    const w = await started({ takes: 'ignore' }); const again = world({ saved: w.saved, takes: 'ignore' }); again.t = w.t; again.logic.mode('road'); again.logic.condition(10); await again.run(60000);
+    assert.strictEqual(again.sent.length, 2); assert.strictEqual(again.view().now, 'stopped, the car did not switch');
 });
 
 /* ---------------- the car's list and layout ---------------- */
@@ -159,10 +187,10 @@ async function unit(o) {
     const hu = new FakeHeadUnit(o), dir = o.dir || fs.mkdtempSync(path.join(os.tmpdir(), 'mmode-'));
     const file = (name, value) => { const f = path.join(dir, name); fs.writeFileSync(f, value); return f; };
     const registry = path.join(dir, 'm_power.json');
-    if (o.installed !== false) file('m_power.json', JSON.stringify({ appId: 'm_power', userId: 12300 }));
+    if (o.installed !== false) file('m_power.json', JSON.stringify({ appId: 'm_power', userId: o.userId || 12300 }));
     const s = await service.run({
         database: file('db.json', JSON.stringify(o.database || hu.database())), native: hu.native(), generate: hu.generate, registry,
-        data: path.join(dir, 'data'), runtime: path.join(dir, 'run'), state: path.join(dir, 'state.json'), uptime: file('uptime', '100 0\n'), tickMs: 50,
+        data: path.join(dir, 'data'), runtime: path.join(dir, 'run'), state: path.join(dir, 'state.json'), uptime: file('uptime', '100 0\n'), tickMs: 50, onSlept: o.onSlept,
     });
     await wait(200);
     return { hu, s, dir, ask: (m) => ask(s.socket, m), stop: () => new Promise((r) => s.close(r)) };
@@ -202,6 +230,36 @@ test('end to end: the head unit sleeps: the process starts afresh', async () => 
     fs.writeFileSync(up, '100 0\n'); fs.writeFileSync(path.join(dir, 'db.json'), JSON.stringify(hu.database()));
     await service.run({ database: path.join(dir, 'db.json'), native: hu.native(), generate: hu.generate, registry: path.join(dir, 'none'), data: path.join(dir, 'data'), runtime: path.join(dir, 'run'), state: path.join(dir, 'state.json'), uptime: up, tickMs: 50, onSlept: () => { gone = true; } });
     await wait(200); assert(!gone); fs.writeFileSync(up, '400 0\n'); await wait(300); assert(gone);
+});
+
+test('end to end: a press that never answers is still released, and the process starts afresh', async () => {
+    let gone = false; const u = await unit({ hang: true, onSlept: () => { gone = true; } }); await u.ask({ op: 'sport' }); await wait(1500); assert.deepStrictEqual(u.hu.presses, [2, 0]); assert(gone);
+});
+test('end to end: an error answered to the release is not taken as released', async () => {
+    const u = await unit({ errorRelease: 2 }); await u.ask({ op: 'sport' }); await wait(2000); assert.deepStrictEqual(u.hu.presses, [2, 0, 0, 0]); await u.stop();
+});
+test('end to end: a release left over does not wait for the car\'s state', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mmode-')); fs.writeFileSync(path.join(dir, 'state.json'), '{"release":true}');
+    const u = await unit({ dir, noState: true }); await wait(300); assert.deepStrictEqual(u.hu.presses, [0]); await u.stop();
+});
+test('end to end: M Drive going and coming does not lose the car\'s state (no getter for it)', async () => {
+    const u = await unit({ noStateGetter: true }); await u.ask({ op: 'set', on: true }); u.hu.available[DRIVE](false); u.hu.available[DRIVE](true); await wait(3200);
+    assert.deepStrictEqual(u.hu.presses, [2, 0]); await u.stop();
+});
+test('end to end: a car not ready for it at boot is tried again', async () => {
+    const u = await unit({ refuseInit: 2 }); await wait(10500); await u.ask({ op: 'sport' }); await wait(1000); assert.deepStrictEqual(u.hu.presses, [2, 0]); await u.stop();
+});
+test('end to end: a method that is not id 4 in the built configuration is never called', async () => {
+    const d = new FakeHeadUnit().database(); d.interfaces[DRIVE].methods = { mDriveThree: { id: 4 } }; delete d.interfaces[DRIVE].fields.mDriveThree;
+    const u = await unit({ database: d, methodId: 7 }); await u.ask({ op: 'sport' }); await wait(500); assert.deepStrictEqual(u.hu.presses, []); assert(/not id 4/.test((await u.ask({ op: 'status' })).car.layout)); await u.stop();
+});
+test('end to end: M Power installed anew: the setting is off', async () => {
+    const u = await unit(); await u.ask({ op: 'set', on: true }); await u.stop();
+    const again = await unit({ dir: u.dir, userId: 12301 }); assert.strictEqual((await again.ask({ op: 'status' })).enabled, false); await again.stop();
+});
+test('two signals during a press: the button is still let go (main.js and the unit)', async () => {
+    const src = fs.readFileSync(path.join(tool, 'service.js'), 'utf8'); assert(/process\.on\('SIGTERM'/.test(src) && !/process\.once\('SIGTERM'/.test(src));
+    assert(/^KillMode=mixed$/m.test(fs.readFileSync(path.join(tool, 'm-power-mmode.service'), 'utf8')));
 });
 
 (async () => {

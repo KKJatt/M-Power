@@ -33,6 +33,8 @@ function mmode(wanted, onChange, socket) {
         const was = me.tool;
         me.tool = 'running'; me.state = state;
         if (message.op === 'set') synced = message.on;
+        // the tool keeps its own copy: one that differs is put right
+        else if (state.enabled !== wanted()) me.sync();
         if (was !== me.tool) onChange();
     }, (e) => {
         const was = me.tool;

@@ -6,23 +6,25 @@
 const { fork } = require('child_process');
 const path = require('path');
 
-const SILENT_MS = 20000, AGAIN_MS = 3000;
+const SILENT_MS = 20000, AGAIN_MS = 3000, AGAIN_MAX_MS = 60000;
+const now = () => process.hrtime()[0] * 1000;
 
-let child = null, heard = 0, stopping = false;
+let child = null, heard = 0, born = 0, again = AGAIN_MS, stopping = false;
 function start() {
     child = fork(path.join(__dirname, 'service.js'), [], { env: Object.assign({}, process.env, { VSOMEIP_APPLICATION_NAME: 'm-power-mmode-' + process.pid }) });
-    heard = Date.now();
-    child.on('message', () => { heard = Date.now(); });
-    child.on('exit', () => { child = null; if (stopping) process.exit(0); setTimeout(start, AGAIN_MS); });
+    heard = born = now();
+    child.on('message', () => { heard = now(); });
+    child.on('exit', () => {
+        child = null;
+        if (stopping) process.exit(0);
+        again = now() - born > AGAIN_MAX_MS ? AGAIN_MS : Math.min(AGAIN_MAX_MS, again * 2);
+        setTimeout(start, again);
+    });
     child.on('error', (e) => console.warn(e.message));
 }
-let tick = Date.now();
+// (the steady clock: it stands still while the head unit sleeps and does not move when the car sets the time)
 setInterval(() => {
-    const now = Date.now();
-    // (after a sleep the clock has jumped: the child gets a moment to speak)
-    if (now - tick > SILENT_MS / 2) heard = now;
-    tick = now;
-    if (child && now - heard > SILENT_MS) { console.warn('the worker stopped answering'); child.kill('SIGKILL'); }
+    if (child && now() - heard > SILENT_MS) { console.warn('the worker stopped answering'); child.kill('SIGKILL'); }
 }, 2000);
 const stop = () => { stopping = true; if (child) child.kill('SIGTERM'); else process.exit(0); };
 process.once('SIGTERM', stop);

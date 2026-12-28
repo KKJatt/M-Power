@@ -16,11 +16,14 @@ function widthOf(f) {
     return w && (f.bw === undefined || Number(f.bw) === w * 8) ? w : 0;
 }
 
-/** The single values of a layout in wire order: [{ path, field, width, offset }], or an Error. */
-function leaves(schema) {
+/**
+ * The single values of a layout in wire order: [{ path, field, width, offset }], or an Error. partial: what comes
+ * before a field that is not understood, instead of the Error (enough to read the bytes ahead of it).
+ */
+function leaves(schema, partial) {
     const out = [];
     let offset = 0;
-    (function walk(f, path, depth) {
+    const all = (function walk(f, path, depth) {
         if (!f || depth > 6 || out.length > 64) throw new Error('layout not understood');
         if (f.t === 'Struct' && Array.isArray(f.e) && f.e.length) {
             const seen = {};
@@ -37,7 +40,8 @@ function leaves(schema) {
             out.push({ path, field: f, width, offset });
             offset += width;
         }
-    })(schema, [], 0);
+    });
+    try { all(schema, [], 0); } catch (e) { if (!partial || !out.length) throw e; }
     return out;
 }
 
@@ -78,7 +82,7 @@ function numberAt(leaf, value) {
 
 /** A reader of a layout: at(value, offset) -> the one-byte field there or null; hex(value) -> all its bytes. */
 function reader(schema) {
-    const list = leaves(schema);
+    const list = leaves(schema, true);
     return {
         name: (offset) => { const l = list.filter((x) => x.offset === offset)[0]; return l ? String(l.path[l.path.length - 1]) : null; },
         at(value, offset) {
@@ -96,4 +100,4 @@ function reader(schema) {
     };
 }
 
-module.exports = { pressArguments, reader, leaves };
+module.exports = { pressArguments, reader, leaves, numberAt };

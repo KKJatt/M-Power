@@ -10,7 +10,7 @@ const bytes = (names) => ({ t: 'Struct', e: names.map(zero) });
 class FakeHeadUnit {
     constructor(o) {
         this.o = o || {};
-        this.presses = []; this.times = []; this.used = []; this.subs = {};
+        this.presses = []; this.times = []; this.used = []; this.subs = {}; this.available = {}; this.refused = 0; this.errors = this.o.errorRelease || 0;
         this.values = { statusMDriveThree: { head: 0, mode: 1 }, statusMConfigurationMDrive: { setup: 0 },
             vehicleConditionNoCrc: { a: 0, b: 0, c: 0, d: 0, e: 0, statusConditionVehicle: 10 } };
         this.generate = async (database, rules) => {
@@ -18,7 +18,9 @@ class FakeHeadUnit {
             Object.keys(rules).forEach((name) => {
                 const e = database.interfaces[name], fields = {};
                 Object.keys(e.fields).forEach((f) => { fields[f] = Object.assign({}, e.fields[f], { schema: this.schema(f) }); });
-                out[name] = { name, serviceId: e.serviceId, version: e.version, fields, methods: {} };
+                const methods = {};
+                Object.keys(e.methods || {}).forEach((m) => { methods[m] = { id: this.o.methodId || e.methods[m].id, schema: this.schema(m) }; });
+                out[name] = { name, serviceId: e.serviceId, version: e.version, fields, methods };
             });
             return out;
         };
@@ -45,18 +47,26 @@ class FakeHeadUnit {
     notify(f, v) { this.values[f] = v; if (this.subs[f]) this.subs[f](v); }
     native() {
         const hu = this;
-        return { buildProxy: async () => ({
-            init: async () => {}, shutdown: async () => {},
-            subscribeToAvailability: (fn) => { setTimeout(() => fn(true), 5); },
-            subscribe: async ({ name, onReceive }) => { hu.subs[name] = onReceive; },
-            getValue: async (name) => hu.values[name],
-            setValue: (name, value) => {
-                const mode = { KEINE: 0, ROAD: 1, SPORT: 2 }[value.mode];
-                hu.used.push(name); hu.presses.push(mode); hu.times.push(Date.now());
-                if (hu.o.timeout && mode) return new Promise((r, reject) => setTimeout(() => reject(new Error('timeout')), 450));
-                if (mode && !hu.o.deaf) setTimeout(() => hu.notify('statusMDriveThree', { head: 0, mode }), 30);
-                return Promise.resolve();
+        const write = (name, value) => {
+            const mode = { KEINE: 0, ROAD: 1, SPORT: 2 }[value.mode];
+            hu.used.push(name); hu.presses.push(mode); hu.times.push(Date.now());
+            if (hu.o.hang && mode) return new Promise(() => {});
+            if (hu.o.timeout && mode) return new Promise((r, reject) => setTimeout(() => reject(new Error('timeout')), 450));
+            if (!mode && hu.errors > 0) { hu.errors--; return Promise.resolve({ errorCode: 'E_TIMEOUT' }); }
+            if (mode && !hu.o.deaf) setTimeout(() => hu.notify('statusMDriveThree', { head: 0, mode }), 30);
+            return Promise.resolve();
+        };
+        return { buildProxy: async (config) => ({
+            init: async () => { if (hu.refused < (hu.o.refuseInit || 0)) { hu.refused++; throw new Error('not ready'); } }, shutdown: async () => {},
+            subscribeToAvailability: (fn) => { hu.available[config.name] = fn; if (!(hu.o.noState && config.name === CONDITION)) setTimeout(() => fn(true), 5); },
+            subscribe: async ({ name, onReceive }) => {
+                hu.subs[name] = onReceive;
+                // a field sends what it holds when it is subscribed
+                if (name === 'vehicleConditionNoCrc') setTimeout(() => onReceive(hu.values[name]), 10);
             },
+            getValue: async (name) => { if (hu.o.noStateGetter && name === 'vehicleConditionNoCrc') throw new Error('no getter'); return hu.values[name]; },
+            setValue: write,
+            callMethod: write,
         }) };
     }
 }

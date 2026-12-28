@@ -49,7 +49,7 @@ async function run(options) {
     const c = Object.assign({}, DEFAULTS, options);
     try { fs.mkdirSync(c.data); } catch (e) { if (e.code !== 'EEXIST') throw e; }
     try { fs.mkdirSync(c.runtime, 0o711); } catch (e) { if (e.code !== 'EEXIST') throw e; }
-    const settingsFile = path.join(c.data, 'settings.json'), changesFile = path.join(c.data, 'changes.json');
+    const userFile = path.join(c.data, 'user.json'), settingsFile = path.join(c.data, 'settings.json'), changesFile = path.join(c.data, 'changes.json');
     const run0 = readJson(c.state) || {};
     const state = { drive: run0.drive || null, release: run0.release === true };
     const settings = readJson(settingsFile) || {};
@@ -67,6 +67,7 @@ async function run(options) {
         saved: { enabled: settings.enabled === true, drive: state.drive, changes: readJson(changesFile) || [] },
         now: monotonic, wall: Date.now, save,
         send: (mode) => car.press(mode),
+        reread: () => { if (car) car.reread(); },
         blocked: () => (uid === null ? 'M Power is not installed' : car ? car.blocked() : 'starting'),
         raw: () => (car ? car.raw() : ''),
         after: (change) => setTimeout(() => { change.after = car ? car.raw() : ''; }, AFTER_MS).unref(),
@@ -100,7 +101,11 @@ async function run(options) {
         const next = appUid(c.registry);
         if (next === uid) return;
         try { fs.chownSync(socket, next === null ? process.getuid() : next, process.getgid()); uid = next; }
-        catch (e) { console.warn('socket owner:', e.message); }
+        catch (e) { console.warn('socket owner:', e.message); return; }
+        if (next === null) return;
+        const known = readJson(userFile);
+        if (known !== null && known !== next) { console.log('M Power was installed anew: the setting is off'); logic.set(false); }
+        writeJson(userFile, next);
     }
     owner();
 
@@ -110,7 +115,8 @@ async function run(options) {
     car = createCar({
         database: database || {}, generate: c.generate || generator(), native: typeof c.native === 'string' ? require(c.native) : c.native,
         now: monotonic, log: (line) => console.log(line),
-        condition: (n) => logic.condition(n), mode: (m) => logic.mode(m), setup: (a, b, d) => logic.setup(a, b, d), lost: () => logic.lost(),
+        condition: (n) => logic.condition(n), mode: (m) => logic.mode(m), setup: (a, b, d) => logic.setup(a, b, d), lost: (which) => logic.lost(which),
+        stuck: () => { console.warn('a call to the car did not come back: starting afresh'); close(c.onSlept); },
         release: { due: () => state.release, set: (due) => { state.release = due; putState(); } },
     });
 
@@ -133,6 +139,7 @@ async function run(options) {
         timers.forEach(clearInterval);
         // a press on its way is let go before the process ends
         for (let i = 0; i < 40 && car.busy(); i++) await new Promise((r) => setTimeout(r, 100));
+        await car.letGo();
         car.stop();
         clients.forEach((x) => x.destroy());
         server.close();
@@ -146,8 +153,9 @@ if (require.main === module) {
     const exit = () => process.exit(0);
     process.env.VSOMEIP_APPLICATION_NAME = process.env.VSOMEIP_APPLICATION_NAME || 'm-power-mmode-' + process.pid;
     run({ onSlept: exit }).then((s) => {
-        process.once('SIGTERM', () => s.close(exit));
-        process.once('SIGINT', () => s.close(exit));
+        // (on, not once: a second signal must not kill the process while the button is still down)
+        process.on('SIGTERM', () => s.close(exit));
+        process.on('SIGINT', () => s.close(exit));
         process.once('disconnect', () => s.close(exit));
     }).catch((e) => { console.error(e.message); process.exit(1); });
 }
