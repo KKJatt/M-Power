@@ -1,6 +1,7 @@
 'use strict';
 /**
- * warmup.js - the Warm Up page: gearbox oil temperature and engine cold starts.
+ * warmup.js - the Warm Up page: oil, coolant and gearbox temperatures, when all of them are warm, and the times the engine
+ * was revved past the safe limit before its oil was warm. Engine starts are still counted and saved, but no longer shown.
  */
 const fs = require('fs');
 const path = require('path');
@@ -8,13 +9,20 @@ const { steady } = require('./kit/steady');
 const { commas } = require('./units');
 const { backdrop, demoTag } = require('./backdrop');
 const { isNum, toneColor, day, when, button } = require('./common');
+const { withAlpha } = require('./kit/canvas');
 
 const RUN_RPM = 400, STOP_RPM = 300;
 const OFF_MS = 30000, OIL_WAIT_MS = 30000, OIL_FRESH_MS = 30000;
 const SEEN_MS = 60000, RESUME_MS = 10 * 60000;    // how often a running engine is noted, and how soon after it the app was only opened again
 const COLD_C = 40, WARM_OIL_C = 80;
 const COLD_LIMIT_RPM = 3500, REDLINE_RPM = 7200;
+const REARM_RPM = 500, PEAK_SAVE_MS = 1000;     // back this far under the limit, the next time past it counts again
 const LAST = 8;
+
+// each temperature of the page, in C: warm from, hot from
+const TEMPS = [['oil', 'Engine oil', WARM_OIL_C, 135], ['coolant', 'Coolant', WARM_OIL_C, 118], ['gearbox', 'Gearbox oil', 60, 125]];
+const BAR_C = [0, 150];
+const ETA_WINDOW_MS = 180000, ETA_STEP_MS = 5000, ETA_SPAN_MS = 60000, ETA_GAP_MS = 60000, ETA_RISE_F = 3.5, ETA_MOST_MIN = 30;
 
 const EGS = 0x18, POLL_MS = 5000, SLOW_MS = 30000, FRESH_MS = 20000;
 const DIDS = [
@@ -34,6 +42,37 @@ function coldRevLimit(oilC) {
     if (oilC >= WARM_OIL_C) return REDLINE_RPM;
     const f = clamp((oilC - 30) / (WARM_OIL_C - 30), 0, 1);
     return Math.round((COLD_LIMIT_RPM + (REDLINE_RPM - COLD_LIMIT_RPM) * f) / 100) * 100;
+}
+
+/** How long until a temperature gets to a mark, from how fast it has risen over the last minutes. */
+class Eta {
+    constructor() { this.a = []; }
+    add(f, now) {
+        if (!isNum(f)) return;
+        const a = this.a, last = a[a.length - 1];
+        if (last && now - last.t > ETA_GAP_MS) a.length = 0;
+        if (a.length && now - a[a.length - 1].t < ETA_STEP_MS) return;
+        a.push({ t: now, f });
+        while (now - a[0].t > ETA_WINDOW_MS) a.shift();
+        // (after a dip, as when the thermostat opens: from its lowest point on)
+        let low = 0;
+        a.forEach((q, i) => { if (q.f < a[low].f) low = i; });
+        a.splice(0, low);
+    }
+    /** Whole minutes to targetF, or null while it cannot be told */
+    minutes(targetF, now) {
+        const a = this.a, n = a.length;
+        if (n < 2 || now - a[n - 1].t > ETA_GAP_MS) return null;
+        const span = a[n - 1].t - a[0].t;
+        if (span < ETA_SPAN_MS || a[n - 1].f - a[0].f < ETA_RISE_F) return null;
+        // (the slope of the line through all of them: the car sends whole degrees)
+        let mt = 0, mf = 0, top = 0, bottom = 0;
+        a.forEach((q) => { mt += q.t / n; mf += q.f / n; });
+        a.forEach((q) => { top += (q.t - mt) * (q.f - mf); bottom += (q.t - mt) * (q.t - mt); });
+        if (!(top > 0)) return null;
+        const min = Math.max(1, Math.ceil((targetF - a[n - 1].f) / (top / bottom) / 60000));
+        return min <= ETA_MOST_MIN ? min : null;
+    }
 }
 
 /** A reading that counts once it has moved by MOVE_C from the first value seen (unless sure). */
@@ -176,7 +215,7 @@ class Gearbox {
     }
 }
 
-/** Engine starts, how many came with cold oil (< 40 C), and how many cold runs exceeded the cold rev limit. */
+/** Engine starts, how many came with cold oil (< 40 C), and each cold run that exceeded the cold rev limit (hits: when, oil, highest rpm). */
 class ColdStarts {
     constructor(o) {
         const opts = o || {};
@@ -195,7 +234,7 @@ class ColdStarts {
         this.s = this._load();
     }
     _empty() {
-        return { starts: 0, cold: 0, revved: 0, since: this.wall(), seen: 0, last: [] };
+        return { starts: 0, cold: 0, revved: 0, since: this.wall(), seen: 0, last: [], hits: [] };
     }
     _load() {
         if (!this.file) return this._empty();
@@ -214,6 +253,9 @@ class ColdStarts {
                         cold: !!r.cold,
                         revved: !!r.revved,
                     })),
+                    // (a file of an earlier version has no list of its own: the starts it marked as revved)
+                    hits: (Array.isArray(j.hits) ? j.hits : j.last.filter((r) => r && r.revved)).filter((r) => r && isNum(r.at) && isNum(r.oil)).slice(0, LAST)
+                        .map((r) => ({ at: r.at, oil: r.oil, rpm: isNum(r.rpm) ? r.rpm : null })),
                 };
             }
         } catch (e) {}
@@ -253,14 +295,15 @@ class ColdStarts {
         const r = this.run;
         if (!r || !this.running) return '';
         if (!r.counted) return now - r.t0 <= OIL_WAIT_MS ? 'now' : '';
-        return !r.revved && isNum(this.oilC) && this.oilC < this.warm() ? 'on' : '';
+        return isNum(this.oilC) && this.oilC < this.warm() ? 'on' : '';
     }
     /** What the car says of itself: a drive goes on, or it is over (then the engine is off, whether or not its speed was sent) */
     driving(on, now) {
         this.drive = !!on;
         if (!on) { this.over = true; if (this.running) { this.running = false; this.stoppedAt = isNum(now) ? now : this.now(); } }
     }
-    rpm(r, now) {
+    /** away: M Power is not on the screen. Whether the engine runs is followed, but nothing is counted: not then, and not as a start on coming back */
+    rpm(r, now, away) {
         if (!isNum(r)) return;
         const t = isNum(now) ? now : this.now();
         if (!this.running && r > RUN_RPM) {
@@ -269,7 +312,7 @@ class ColdStarts {
             const again = !this.run || (t - this.stoppedAt >= OFF_MS && (this.drive === null || this.over));
             // (opened again during a drive: that engine start is counted already)
             const gap = this.wall() - this.s.seen;
-            if (!this.run && gap >= 0 && gap < RESUME_MS) this.run = { counted: true, revved: true };
+            if ((!this.run && gap >= 0 && gap < RESUME_MS) || (again && away)) this.run = { counted: true, revved: true };
             else if (again) {
                 this.run = { t0: t, at: this.wall(), oil: null, cold: false, revved: false, counted: false };
                 const c = this._oilNow(t);
@@ -279,18 +322,32 @@ class ColdStarts {
         } else if (this.running && r < STOP_RPM) {
             this.running = false;
             this.stoppedAt = t;
+            if (this.run && this.run.hit) { this.run.hit = null; this.save(); }
         }
         if (this.running && Math.abs(this.wall() - this.s.seen) >= SEEN_MS) { this.s.seen = this.wall(); this.save(); }
+        if (!away) this._revs(r, t);
+    }
+    /** Each time the revs go past the safe limit of a cold engine: counted, and kept with its oil and highest rpm.
+     *  (A drive whose start is not in the count, opened again or begun while left, is counted here like any other.) */
+    _revs(r, t) {
         const run = this.run, oil = this._oilNow(t);
-        if (this.running && run && run.counted && !run.revved && oil !== null && oil < this.warm()) {
-            const lim = this.limit(oil);
-            if (isNum(lim) && r > lim) {
-                run.revved = true;
-                this.s.revved += 1;
-                if (run.entry) run.entry.revved = true;
-                this.ver++;
-                this.save();
-            }
+        if (!this.running || !run || !run.counted || oil === null) return;
+        const cold = oil < this.warm(), lim = cold ? this.limit(oil) : null;
+        if (run.hit) {
+            if (!cold || r < lim - REARM_RPM) { run.hit = null; this.save(); return; }
+            if (r < run.hit.rpm + 100) return;
+            run.hit.rpm = Math.round(r);
+            this.ver++;
+            if (t - run.savedT >= PEAK_SAVE_MS) { run.savedT = t; this.save(); }
+        } else if (isNum(lim) && r > lim) {
+            run.revved = true;
+            this.s.revved += 1;
+            if (run.entry) run.entry.revved = true;
+            run.hit = { at: this.wall(), oil: Math.round(oil), rpm: Math.round(r) };
+            run.savedT = t;
+            this.s.hits = [run.hit].concat(this.s.hits).slice(0, LAST);
+            this.ver++;
+            this.save();
         }
     }
     _count(c) {
@@ -315,6 +372,7 @@ function demoColdStarts(nowWall) {
         cold: 15,
         revved: 2,
         since: nowWall - 18 * D,
+        hits: [{ at: nowWall - D - 2 * H, oil: 18, rpm: 5200 }, { at: nowWall - 9 * D - 5 * H, oil: 44, rpm: 6100 }],
         last: [
             { at: nowWall - 25 * 60000, oil: 22, cold: true, revved: false },
             { at: nowWall - 5 * H, oil: 64, cold: false, revved: false },
@@ -331,129 +389,132 @@ let confirmUntil = 0;
 /** Words and values shown on the Warm Up page. */
 function texts(d) {
     const U = d.units, w = d.warmup || {};
-    const gbF = isNum(w.gearboxF) ? w.gearboxF : null;
-    const gbC = toC(gbF);
+    const oilF = isNum(w.oilF) ? w.oilF : null, limit = coldRevLimit(toC(oilF));
     const tempStr = (f) => (isNum(f) ? U.text('°F', f) : '--');
     const tempFromC = (c) => tempStr(toF(c));
     const unitT = U.name('°F');
+    const frac = (c) => Math.round(clamp((c - BAR_C[0]) / (BAR_C[1] - BAR_C[0]), 0, 1) * 500) / 500;
 
-    // a manual has no gearbox computer: there the left side is about the engine's oil
-    const manual = d.box === 'M', oilF = isNum(w.oilF) ? w.oilF : null, oilC = toC(oilF), bigC = manual ? oilC : gbC, limit = coldRevLimit(oilC);
-    const pct150 = isNum(bigC) ? Math.round(clamp(bigC / 150, 0, 1) * 1000) / 1000 : null;
-    const src = w.source === 'EGS' ? 'Gearbox unit' : w.source === 'signal' ? 'Vehicle signal' : w.source === 'demo' ? 'Demo' : '--';
-    const chan = w.detail || (w.source === 'demo' ? 'EGS 6000' : '--');
+    const cards = TEMPS.map(([key, name, warmC, hotC]) => {
+        const f = isNum(w[key + 'F']) ? w[key + 'F'] : null, c = toC(f), min = w.eta && isNum(w.eta[key]) ? w.eta[key] : null;
+        // (half a degree of slack: the car's whole Celsius degrees come here as Fahrenheit)
+        const state = c === null ? 'none' : c >= hotC - 0.05 ? 'hot' : c >= warmC - 0.05 ? 'ready' : 'cold';
+        return {
+            key, name, state, min,
+            temp: tempStr(f),
+            chip: state === 'none' ? 'No data' : state === 'hot' ? 'Hot' : state === 'ready' ? 'Ready' : 'Cold',
+            line: state === 'none' ? 'Not sent yet' : state === 'hot' ? 'Above ' + tempFromC(hotC) + ' ' + unitT
+                : state === 'ready' ? 'Warm' : min !== null ? 'Ready in about ' + min + ' min' : 'Ready at ' + tempFromC(warmC) + ' ' + unitT,
+            frac: c === null ? null : frac(c), warm: frac(warmC), hot: frac(hotC),
+        };
+    });
+    // (the gearbox decides the sign only where its own computer or the car's signal tells it: the engine computer's reading of it is shown, not relied on)
+    const oil = cards[0], counted = cards.filter((q) => q.key !== 'gearbox' || w.gearboxCounts), cold = counted.filter((q) => q.state === 'cold'), hot = counted.filter((q) => q.state === 'hot');
+    // the whole car: the engine's oil has to be known; what the car does not send is not waited for
+    // (a gearbox shown cold or hot that does not decide: the sign then speaks for the engine only)
+    const what = !w.gearboxCounts && (cards[2].state === 'cold' || cards[2].state === 'hot') ? 'Engine' : 'Everything';
+    let status;
+    if (hot.length) status = { state: 'hot', word: 'Hot', label: 'Take it easy', value: hot.map((q) => q.name).join(', ') };
+    else if (cold.length) {
+        const all = cold.every((q) => q.min !== null);
+        status = { state: 'cold', word: 'Warming up', label: what + ' ready in', value: all ? 'about ' + Math.max.apply(null, cold.map((q) => q.min)) + ' min' : 'working it out' };
+    } else if (oil.state === 'ready') status = { state: 'ready', word: 'Ready', label: what + ' ready', value: 'Now' };
+    else status = { state: 'none', word: 'No data', label: 'Everything ready in', value: '--' };
 
-    const st = w.stats || { starts: 0, cold: 0, revved: 0, since: Date.now(), last: [] };
-    const pct = (n) => (st.starts > 0 ? Math.round(n * 100 / st.starts) + '%' : '0%');
+    const st = w.stats || { revved: 0, since: Date.now(), hits: [] };
     const armed = steady() < confirmUntil;
 
     return {
         unitT,
-        title: manual ? 'ENGINE' : 'GEARBOX',
-        name: manual ? 'Engine oil' : 'Gearbox oil',
-        temp: manual ? tempStr(oilF) : tempStr(gbF),
-        pct150,
-        info: manual ? [['Rev limit now', limit === null ? '--' : commas(String(limit)) + ' rpm'], ['Gearbox oil', gbF === null ? '--' : tempStr(gbF) + ' ' + unitT]] : [['Source', src], ['Channel', chan]],
-        coldCut: tempFromC(COLD_C),
-        starts: String(st.starts || 0),
-        cold: String(st.cold || 0),
-        coldPct: pct(st.cold || 0),
+        cards,
+        status,
+        limit: limit === null ? '--' : commas(String(limit)) + ' rpm',
         revved: String(st.revved || 0),
-        revvedPct: pct(st.revved || 0),
         since: st.since ? 'since ' + day(st.since) : '',
         armed,
-        rows: (st.last || []).slice(0, LAST).map((r) => ({
+        rows: (st.hits || []).slice(0, LAST).map((r) => ({
             when: when(r.at, U.metric),
+            rpm: isNum(r.rpm) ? commas(String(r.rpm)) + ' rpm' : '-- rpm',
             oil: tempFromC(r.oil) + ' ' + unitT,
-            tag: r.revved ? 'Revved cold' : r.cold ? 'Cold start' : 'Warm start',
-            tone: r.revved ? 'warn' : r.cold ? 'cold' : 'dim',
         })),
     };
 }
 
 function layout(L) {
     if (L.id8) {
-        const tall = L.h > 800, top = tall ? 156 : 86;
-        const x0 = 60, gap = 80, leftW = 860, rightX = x0 + leftW + gap, rightW = L.w - rightX - 60;
-        return {
-            id8: true, tall, top, head: tall ? 124 : 62, h: L.h - top - (tall ? 40 : 16),
-            gap, left: { x: x0, w: leftW }, right: { x: rightX, w: rightW },
-            name: 28, label: 30, small: 24, big: tall ? 142 : 120, mid: tall ? 78 : 66, row: tall ? 56 : 46, unit: 28, bar: tall ? 22 : 18,
-        };
+        const tall = L.h > 800;
+        return { id8: true, x: 60, w: L.w - 120, top: tall ? 56 : 18, bottom: L.h - (tall ? 40 : 16), gap: 28, name: 34, label: 30, small: 25 };
     }
-    const k = Math.min(1, L.h / 636), x0 = L.left + 26, w = L.w - x0 - 26, gap = 42;
-    const leftW = Math.round(w * 0.34), rightX = x0 + leftW + gap, rightW = w - leftW - gap;
-    return {
-        id8: false, tall: false, top: 126 * k, head: 108 * k, h: L.h - 140 * k,
-        gap, left: { x: x0, w: leftW }, right: { x: rightX, w: rightW },
-        name: 23 * k, label: 22 * k, small: 18 * k, big: 84 * k, mid: 50 * k, row: 36 * k, unit: 20 * k, bar: 14 * k,
-    };
+    const k = Math.min(1, L.h / 636), x = L.left + 26;
+    return { id8: false, x, w: L.w - x - 26, top: 82 * k, bottom: L.h - 12 * k, gap: 18 * k, name: 24 * k, label: 22 * k, small: 18 * k };
+}
+
+const TONE = { ready: 'ok', cold: 'cold', hot: 'crit', none: 'dim' };
+
+/** s, made smaller if it is wider than maxW */
+function fit(p, s, x, y, size, c, o, maxW) {
+    const w = p.width(s, size, o);
+    return p.text(s, x, y, w > maxW ? size * maxW / w : size, c, o);
+}
+
+function panel(p, t, x, y, w, h) { p.round(x, y, w, h, 14, withAlpha(t.ink || '#ffffff', 0.05)); }
+
+/** The bar under a temperature: cold, warm, hot, and where it is now */
+function zones(p, t, x, y, w, h, c) {
+    [[0, c.warm, 'cold'], [c.warm, c.hot, 'ok'], [c.hot, 1, 'crit']].forEach(([a, b, tone]) => p.rect(x + w * a, y, w * (b - a) - 3, h, withAlpha(toneColor(t, tone), 0.55)));
+    if (c.frac === null) return;
+    p.rect(x, y, w * c.frac, h, toneColor(t, TONE[c.state]));
+    p.rect(x + w * c.frac - 3, y - h * 0.55, 6, h * 2.1, t.text);
 }
 
 function warmup(p, t, d, L, onReset) {
-    const s = texts(d), G = layout(L), A = G.left, B = G.right;
+    const s = texts(d), G = layout(L);
     backdrop(p, t, L);
 
-    p.rect(B.x - G.gap / 2, G.top, 1.5, G.h, t.edge);
+    const H = G.bottom - G.top, cardH = Math.round(H * 0.53), pad = G.name * 0.8;
+    const leftW = Math.round(G.w * 0.27), rx = G.x + leftW + G.gap, rw = G.w - leftW - G.gap;
 
-    // ---------------- Left Column: GEARBOX ----------------
-    p.text(s.title, A.x, G.head, G.name, t.text, { font: 'bold', spacing: 2 });
-    p.rect(A.x, G.head + G.name * 0.56, A.w, 2, t.edge);
+    // ---------------- Left: is it ready, and when ----------------
+    const S = s.status, tone = toneColor(t, TONE[S.state]), inW = leftW - 2 * pad;
+    panel(p, t, G.x, G.top, leftW, H);
+    const badgeH = Math.round(cardH * 0.36);
+    p.round(G.x + pad, G.top + pad, inW, badgeH, 14, withAlpha(tone, 0.22));
+    fit(p, S.word, G.x + leftW / 2, G.top + pad + badgeH * 0.66, badgeH * 0.5, tone, { font: 'bold', align: 'center' }, inW - pad);
+    const labelY = G.top + pad + badgeH + G.label * 2.2;
+    p.text(S.label, G.x + pad, labelY, G.label, t.dim, SMALL);
+    fit(p, S.value, G.x + pad, labelY + G.name * 2, G.name * 1.7, S.state === 'none' ? t.dim : t.text, BOLD, inW);
+    const revY = G.top + H - pad - G.name * 2;
+    p.rect(G.x + pad, revY - G.label * 1.9, inW, 1.5, t.edge);
+    p.text('Safe rev limit', G.x + pad, revY, G.label, t.dim, SMALL);
+    fit(p, s.limit, G.x + pad, revY + G.name * 1.75, G.name * 1.5, s.limit === '--' ? t.dim : t.text, BOLD, inW);
 
-    const lblY = G.top + G.label * 1.15;
-    p.text(s.name, A.x, lblY, G.label, t.dim, SMALL);
-    const numY = lblY + G.big * 0.96;
-    const nw = p.text(s.temp, A.x, numY, G.big, s.temp === '--' ? t.dim : t.text, NUM);
-    p.text(s.unitT, A.x + nw + G.unit * 0.4, numY, G.unit * 1.15, t.dim, SMALL);
-
-    const barY = numY + G.bar * 1.6;
-    p.rect(A.x, barY, A.w, G.bar, t.ring);
-    if (s.pct150 !== null && s.pct150 > 0.002) {
-        p.rect(A.x, barY, A.w * s.pct150, G.bar, t.arc);
-    }
-    for (let i = 1; i < 4; i++) p.rect(A.x + A.w * i / 4 - 1, barY, 2, G.bar, t.bg1);
-
-    const infoTop = barY + G.bar + G.label * 1.3;
-    const infoStep = Math.min(G.label * 2.6, (G.top + G.h - infoTop) / 2);
-    s.info.forEach((r, i) => {
-        const ry = infoTop + i * infoStep, mid = ry + infoStep * 0.62;
-        p.rect(A.x, ry, A.w, 1.5, t.edge);
-        p.text(r[0], A.x, mid, G.label, t.dim, SMALL);
-        p.text(r[1], A.x + A.w, mid, G.label, r[1] === '--' ? t.dim : t.text, { font: 'bold', align: 'right' });
+    // ---------------- Top right: the temperatures ----------------
+    const cw = (rw - 2 * G.gap) / 3, num = cardH * 0.34;
+    s.cards.forEach((c, i) => {
+        const x = rx + i * (cw + G.gap), col = toneColor(t, TONE[c.state]);
+        panel(p, t, x, G.top, cw, cardH);
+        const nameY = G.top + pad + G.name * 0.8;
+        const chipH = G.name * 1.35, chipW = p.width(c.chip, G.small, BOLD) + G.small * 1.6;
+        fit(p, c.name, x + pad, nameY, G.name, t.text, BOLD, cw - chipW - 2.5 * pad);
+        const numY = nameY + num * 1.05;
+        const nw = p.text(c.temp, x + pad, numY, num, c.state === 'none' ? t.dim : t.text, NUM);
+        p.text(s.unitT, x + pad + nw + G.small * 0.4, numY, G.name, t.dim, SMALL);
+        p.round(x + cw - pad - chipW, nameY - chipH * 0.72, chipW, chipH, 7, withAlpha(col, 0.2));
+        p.text(c.chip, x + cw - pad - chipW / 2, nameY - chipH * 0.72 + chipH * 0.5 + G.small * 0.35, G.small, col, { font: 'bold', align: 'center' });
+        fit(p, c.line, x + pad, numY + G.label * 1.6, G.label, c.state === 'none' ? t.dim : col, SMALL, cw - 2 * pad);
+        zones(p, t, x + pad, G.top + cardH - pad - G.small * 0.6, cw - 2 * pad, G.small * 0.6, c);
     });
 
-    // ---------------- Right Column: COLD STARTS ----------------
-    p.text('COLD STARTS', B.x, G.head, G.name, t.text, { font: 'bold', spacing: 2 });
-    if (s.since && !d.demo) p.text(s.since, B.x + B.w, G.head, G.small, t.dim, { font: 'label', align: 'right' });
-    p.rect(B.x, G.head + G.name * 0.56, B.w, 2, t.edge);
-
-    const cw = B.w / 3;
-    const cards = [
-        ['Engine starts', s.starts, 'counted runs', t.text],
-        ['With cold oil', s.cold, 'under ' + s.coldCut + ' ' + s.unitT + '  ' + s.coldPct, t.cold || t.arc],
-        ['Cold and revved', s.revved, 'past the cold rev limit  ' + s.revvedPct, s.revved === '0' ? t.dim : (t.warn || t.arc)],
-    ];
-    const cardLabelY = G.top + G.label * 1.15;
-    const cardNumY = cardLabelY + G.mid * 1.02;
-    const cardSubY = cardNumY + G.small * 1.25;
-    cards.forEach((c, i) => {
-        const cx = B.x + i * cw;
-        if (i) p.rect(cx - 12, G.top + 4, 1.5, cardSubY - G.top + 4, t.edge);
-        p.text(c[0], cx, cardLabelY, G.label, t.dim, SMALL);
-        p.text(c[1], cx, cardNumY, G.mid, c[1] === '0' ? t.dim : c[3], NUM);
-        const subW = p.width(c[2], G.small, SMALL), maxW = cw - 20;
-        p.text(c[2], cx, cardSubY, subW > maxW ? G.small * maxW / subW : G.small, t.dim, SMALL);
-    });
-
-    const listHeadY = cardSubY + G.label * 1.75;
-    p.rect(B.x, cardSubY + G.small * 0.55, B.w, 1.5, t.edge);
-    p.text('LATEST STARTS', B.x, listHeadY, G.small, t.sel, BOLD);
-
+    // ---------------- Bottom right: revved while the oil was cold ----------------
+    const y0 = G.top + cardH + G.gap, h = G.bottom - y0;
+    panel(p, t, rx, y0, rw, h);
+    const headY = y0 + pad + G.name * 0.7;
+    const hw = p.text('REVVED COLD', rx + pad, headY, G.name, t.text, { font: 'bold', spacing: 2 });
+    if (s.since && !d.demo) p.text(s.since, rx + pad + hw + G.small * 1.5, headY, G.small, t.dim, SMALL);
     if (!d.demo && onReset) {
         const btnLabel = s.armed ? 'Tap again to reset' : 'Reset';
         const btnH = G.small * 1.7, btnW = p.width(btnLabel, G.small, BOLD) + G.small * 1.8;
-        const btnX = B.x + B.w - btnW, btnY = listHeadY - btnH * 0.74;
-        button(p, t, btnX, btnY, btnW, btnH, btnLabel, G.small, 'warmup_reset', () => {
+        button(p, t, rx + rw - pad - btnW, headY - btnH * 0.74, btnW, btnH, btnLabel, G.small, 'warmup_reset', () => {
             const now = steady();
             if (now < confirmUntil) {
                 confirmUntil = 0;
@@ -465,28 +526,31 @@ function warmup(p, t, d, L, onReset) {
         }, { tone: s.armed ? 'warn' : '' });
     }
 
-    const rowStart = listHeadY + G.small * 0.75;
-    const availH = G.top + G.h - rowStart;
-    const maxRows = Math.max(2, Math.min(LAST, Math.floor(availH / G.row)));
+    const rowTop = headY + G.name * 0.6, availH = G.bottom - rowTop - pad * 0.5, countW = rw * 0.3;
+    const none = s.revved === '0', countSize = Math.min(availH * 0.55, G.name * 4);
+    p.text(s.revved, rx + pad, rowTop + availH * 0.5, countSize, none ? t.ok || '#2fc971' : toneColor(t, 'warn'), NUM);
+    fit(p, s.revved === '1' ? 'time past the safe rev limit' : 'times past the safe rev limit', rx + pad, rowTop + availH * 0.5 + G.label * 1.5, G.label, t.dim, SMALL, countW - 2 * pad);
+    fit(p, 'before the oil was warm', rx + pad, rowTop + availH * 0.5 + G.label * 2.7, G.label, t.dim, SMALL, countW - 2 * pad);
+    p.rect(rx + countW, rowTop, 1.5, availH, t.edge);
+
+    const lx = rx + countW + pad, lw = rw - countW - 2 * pad;
+    const rowH = G.small * 1.85, maxRows = Math.max(3, Math.min(LAST, Math.floor(availH / rowH))), rh = availH / maxRows;
     if (!s.rows.length) {
-        p.text('Counted from the next engine start', B.x, rowStart + G.label * 1.3, G.label, t.dim, SMALL);
+        p.text(none ? 'Not once since counting began' : 'The times are kept from now on', lx, rowTop + G.label * 1.6, G.label, t.dim, SMALL);
     } else {
         s.rows.slice(0, maxRows).forEach((r, i) => {
-            const ry = rowStart + i * G.row, base = ry + G.row * 0.72;
-            if (i) p.rect(B.x, ry, B.w, 1, t.edge);
-            p.text(r.when, B.x, base, G.small, t.text, SMALL);
-            p.text('Oil ' + r.oil, B.x + B.w * 0.48, base, G.small, r.tone === 'cold' || r.tone === 'warn' ? toneColor(t, r.tone) : t.text, BOLD);
-            p.text(r.tag, B.x + B.w, base, G.small, toneColor(t, r.tone), { font: 'label', align: 'right' });
+            const ry = rowTop + i * rh, base = ry + rh * 0.5 + G.small * 0.36;
+            p.rect(lx, ry, lw, 1, t.edge);
+            p.text(r.when, lx, base, G.small, t.text, SMALL);
+            p.text(r.rpm, lx + lw * 0.55, base, G.small, toneColor(t, 'warn'), { font: 'bold', align: 'center' });
+            p.text('Oil ' + r.oil, lx + lw, base, G.small, t.dim, { font: 'label', align: 'right' });
         });
     }
 
-    if (d.demo) {
-        if (L.id8) demoTag(p, t, B.x + B.w, G.head, 30, 'right');
-        else demoTag(p, t, A.x, 54, 30);
-    }
+    if (d.demo) demoTag(p, t, rx + rw - pad, headY, G.name, 'right');
 }
 
 module.exports = {
-    ColdStarts, Gearbox, Moving, coldRevLimit, demoColdStarts,
+    ColdStarts, Eta, Gearbox, Moving, coldRevLimit, demoColdStarts,
     warmup, texts, layout, COLD_C, OFF_MS, RUN_RPM, DIDS, EGS,
 };

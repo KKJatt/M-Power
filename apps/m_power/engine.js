@@ -46,7 +46,7 @@ const VALUES = {
     intake: v('Intake air', DEG, 0, [did('580F', 'u8', 0.75, -48), pid(0x0F, 'u8', 1, -40)], [-50, 300], F),
     charge: v('Charge air', DEG, 0, [did('59D4', 'u16', 0.0234375, -273.15)], [-50, 450], F),
     outside: v('Outside', DEG, 0, [did('5817', 's16', 0.1, -273.14), did('5512', 'u8', 0.5, -40), pid(0x46, 'u8', 1, -40)], [-60, 150], F),
-    gearbox: v('Transmission', DEG, 0, [did('4650', 'u8', 0.75, -48)], [-50, 350], F),
+    gearbox: v('Transmission', DEG, 0, [did('4650', 'u8', 0.75, -48, { bad: 255 })], [-50, 350], F),
     fuelT: v('Fuel', DEG, 0, [did('4AD5', 'u8', 0.75, -48)], [-50, 250], F),
     unit: v('Engine computer', DEG, 0, [did('5821', 'u8', 0.75, -48)], [-50, 280], F),
     exhaust: v('Exhaust after cat', DEG, 0, [did('5896', 's16', 0.1, -273.14), did('582F', 's16', 0.1, -273.14)], HOT, F),
