@@ -126,8 +126,16 @@ const CYLINDERS = [['Timing', SPARK], ['Misfires', MISS], ['Roughness', ROUGH]];
 /** The Fuel & Air page's eight, in their order; span: the least its line's scale spans (in the value's unit). */
 const TILES = [['boost', 8], ['target', 8], ['intake', 20], ['charge', 20], ['rail', 600], ['low', 15], ['timing', 10], ['exhaust', 100]];
 
+/**
+ * What the Check page shows as the car answers it: the values that have stayed "--" or looked wrong in a car. Each is asked for
+ * by its first identifier alone; the bytes are shown next to what they read as.
+ */
+const RAW_LIST = ['amps', 'batT', 'soc', 'alt', 'lifeH', 'lifeF', 'oilH', 'oilM', 'oilL', 'filter', 'soot', 'gate', 'gateD', 'tankL', 'tankR', 'timing', 'spark1']
+    .map((k) => { const way = VALUES[k].ways[0]; return { k, way, id: way.data.map((b) => ('0' + b.toString(16).toUpperCase()).slice(-2)).join('') }; });
+
 // How often each is asked for where there is time (ms): what moves with the pedal, and what hardly changes
-const FAST = ['rpm', 'pedal', 'throttle', 'load', 'torque', 'oilP', 'rail', 'low', 'target', 'manifold', 'mass', 'fill', 'gate', 'timing', 'retard', 'knock', 'lambda', 'inIs', 'exIs', 'lift', 'intake', 'charge', 'exhaust'];
+// (a value and its target, or what it is read against, are asked for equally often: side by side they have to be of the same moment)
+const FAST = ['rpm', 'pedal', 'throttle', 'load', 'torque', 'oilP', 'rail', 'low', 'target', 'manifold', 'mass', 'fill', 'gate', 'timing', 'retard', 'knock', 'lambda', 'lambdaTo', 'inIs', 'inTo', 'exIs', 'exTo', 'lift', 'liftTo', 'railTo', 'gateD', 'intake', 'charge', 'exhaust'];
 Object.keys(VALUES).forEach((k) => { VALUES[k].every = FAST.indexOf(k) >= 0 ? 2000 : 15000; });
 const EVERYTHING = [].concat.apply([], GROUPS.map((g) => g.list).concat(CYLINDERS.map((c) => c[1])));
 
@@ -147,4 +155,4 @@ function read(k, way, bytes) {
     return n >= x.lim[0] && n <= x.lim[1] ? n : null;
 }
 
-module.exports = { VALUES, GROUPS, CYLINDERS, EVERYTHING, TILES, about, wanted, read, decode };
+module.exports = { VALUES, RAW_LIST, GROUPS, CYLINDERS, EVERYTHING, TILES, about, wanted, read, decode };

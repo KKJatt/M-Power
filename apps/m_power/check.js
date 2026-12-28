@@ -1,7 +1,7 @@
 'use strict';
 /**
- * check.js - the Check page (Settings): what the car really sends. Three parts: every signal, the boost test and the
- * gear test, with the iDrive version, the car and the app's version over all of them. The page to photograph
+ * check.js - the Check page (Settings): what the car really sends. Four parts: every signal, the boost test, the
+ * gear test and the engine computer's answers, with the iDrive version, the car and the app's version over all of them. The page to photograph
  * to show what works, so the raw values are here as they came.
  */
 const { withAlpha } = require('./kit/canvas');
@@ -9,9 +9,12 @@ const { pill, TOP } = require('./kit/sheet');
 const { units } = require('./units');
 const { MORE } = require('./boost');
 const { steady } = require('./kit/steady');
+const { RAW_LIST, about, decode, read } = require('./engine');
+const { written } = require('./fuelair');
 
 const W = 1600, LEFT = 40, RIGHT = 1560;
-const PARTS = ['Signals', 'Boost test', 'Gear test'];
+const PARTS = ['Signals', 'Boost test', 'Gear test', 'Engine values'];
+const BELOW = PARTS.length;            // the knob's place under the parts: the list, or Start over
 let drawnT = 0;
 /** The check page is open now. */
 const checking = () => steady() - drawnT < 700;
@@ -34,11 +37,25 @@ function tile(r, t, x, y, w, h, label, value, o) {
 
 const hex = (b) => b.map((x) => ('0' + x.toString(16).toUpperCase()).slice(-2)).join(' ');
 
+/** One row of Engine values: what came back for x (engine.js RAW_LIST), and what it reads as. -> [answer, reads as] */
+function answer(x, got, U) {
+    if (!got) return ['not asked yet', '--'];
+    const u = got.uds;
+    if (!u) return ['no answer', '--'];
+    if (u[0] === 0x7F) return ['refused, code ' + hex(u.slice(2, 3)), '--'];
+    const d = u.slice(3), say = (v) => { const w = written(x.k, v, U); return w.v + (w.u ? ' ' + w.u : ''); }, raw = hex(d) + (got.lost ? '  (old)' : '');
+    const good = read(x.k, x.way, d);
+    if (good !== null) return [raw, say(good)];
+    const r = decode(x.way, d);
+    return [raw, r === null ? 'no reading in it' : say(about(x.k).conv(r)) + ', not possible'];
+}
+
 /** feed: feed.js; info: { version, id8() } */
 function checkSheet(feed, info) {
     let part = 0, y0 = 0, most = 0, focus = 0, hand = false;
+    feed.probeOn = false;
     const U = () => units(feed.settings.get('units') === 'metric'), psi = (v) => (v === null ? '--' : U().text('psi', v) + ' ' + U().name('psi'));
-    const choose = (i) => { part = i; y0 = 0; };
+    const choose = (i) => { part = i; y0 = 0; feed.probeOn = i === 3; };
 
     const drawSignals = (r, t, top, bottom) => {
         const X = [LEFT + 16, 420, 640, 900, 1190, 1390], head = ['Signal', 'Car answers', 'Raw value', 'Converted', 'Age', 'Per second'];
@@ -68,7 +85,7 @@ function checkSheet(feed, info) {
         });
         if (most > 0) {
             const h = bottom - y1, bh = h * h / (h + most);
-            r.roundRect(W - 24, y1 + (h - bh) * (y0 / most), 6, bh, 3, withAlpha(ink(t), hand && focus === 3 ? 0.8 : 0.3));
+            r.roundRect(W - 24, y1 + (h - bh) * (y0 / most), 6, bh, 3, withAlpha(ink(t), hand && focus === BELOW ? 0.8 : 0.3));
         }
     };
 
@@ -86,7 +103,7 @@ function checkSheet(feed, info) {
         const cols = 5, w2 = (RIGHT - LEFT - g * (cols - 1)) / cols;
         small.forEach((s, i) => tile(r, t, LEFT + (i % cols) * (w2 + g), top + h + g + Math.floor(i / cols) * (h2 + g), w2, h2, s[0], s[1], { size: 32 }));
         const bx = LEFT + 4 * (w2 + g), by = top + h + g + h2 + g;
-        pill(r, t, bx, by + h2 / 2 - 28, w2, 56, 'Start over', hand && focus === 3);
+        pill(r, t, bx, by + h2 / 2 - 28, w2, 56, 'Start over', hand && focus === BELOW);
         targets.push({ x: bx, y: by, w: w2, h: h2, act: () => { b.reset(); return null; } });
         most = 0;
     };
@@ -115,6 +132,20 @@ function checkSheet(feed, info) {
         most = 0;
     };
 
+    const drawValues = (r, t, top, bottom) => {
+        const n = Math.ceil(RAW_LIST.length / 2), W2 = (RIGHT - LEFT - 40) / 2, H = Math.min(40, Math.floor((bottom - top - 32) / n));
+        RAW_LIST.forEach((x, i) => {
+            const X = LEFT + Math.floor(i / n) * (W2 + 40), y = top + 32 + (i % n) * H, cell = (s, at, w, dim) => r.text(s, X + at, y + H - 10, fit(r, s, 23, w), dim || s === '--' ? t.dim : t.text);
+            if (i % n === 0) ['Value', 'Car sends', 'Reads as'].forEach((h, k) => r.text(h, X + [0, 270, 510][k], top + 22, 21, t.dim, BOLD));
+            const c = answer(x, feed.boost.probed[x.id], U());
+            r.fillRect(X, y, W2, 1.5, t.line);
+            cell(about(x.k).name + '  ' + x.id, 0, 255);
+            cell(c[0], 270, 225, !/^[0-9A-F]{2}/.test(c[0]));
+            cell(c[1], 510, W2 - 510);
+        });
+        most = 0;
+    };
+
     return {
         title: 'Check page',
         draw(r, t) {
@@ -136,26 +167,26 @@ function checkSheet(feed, info) {
             const line = ['iDrive ' + (eight ? '8' : '7'), n.name + ' (' + feed.carFrom + ')', 'Transmission: ' + box[feed.gearbox()] + ' (' + feed.gearboxFrom() + ')', 'M Power ' + info.version].join('   \u00b7   ');
             r.text(line, LEFT + 4, TOP + 92, fit(r, line, 25, W - 100, BOLD), t.text, BOLD);
             const top = TOP + 112;
-            if (part === 0) drawSignals(r, t, top, bottom); else if (part === 1) drawBoost(r, t, top, bottom, targets); else drawGears(r, t, top, bottom);
+            if (part === 0) drawSignals(r, t, top, bottom); else if (part === 1) drawBoost(r, t, top, bottom, targets); else if (part === 2) drawGears(r, t, top, bottom); else drawValues(r, t, top, bottom);
             return targets;
         },
         scroll(dy) { y0 = Math.max(0, Math.min(most, y0 + dy)); },
         release() {},
-        /** the knob: Back, the three parts, then what is below them (the list, or Start over) */
+        /** the knob: Back, the four parts, then what is below them (the list, or Start over) */
         move(d) {
             hand = true;
-            if (focus === 3 && part === 0 && !(d < 0 && y0 <= 0)) { this.scroll(d * 60); return; }
-            focus = Math.max(-1, Math.min(part === 2 ? 2 : 3, focus + (d > 0 ? 1 : -1)));
+            if (focus === BELOW && part === 0 && !(d < 0 && y0 <= 0)) { this.scroll(d * 60); return; }
+            focus = Math.max(-1, Math.min(part >= 2 ? BELOW - 1 : BELOW, focus + (d > 0 ? 1 : -1)));
         },
         press() {
             hand = true;
             if (focus === -1) return 'close';
-            if (focus < 3) choose(focus); else if (part === 1) feed.boost.reset();
+            if (focus < BELOW) choose(focus); else if (part === 1) feed.boost.reset();
             return null;
         },
         back() { return 'close'; },
         top() { return focus === -1; },
-        end() { return part === 0 ? focus === 3 && y0 >= most : focus === (part === 1 ? 3 : 2); },
+        end() { return part === 0 ? focus === BELOW && y0 >= most : focus === (part === 1 ? BELOW : BELOW - 1); },
     };
 }
 

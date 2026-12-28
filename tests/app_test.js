@@ -785,6 +785,21 @@ test('details: everything on one page', async () => {
     await page(a, 1); await wait(300); a.car.requests = []; await wait(900); ok(ids(a).every((x) => ['OBD 70', 'OBD 33'].includes(x)), 'on Power only the boost ' + ids(a)); a.close();
 });
 
+test('a value and its target are read equally often', async () => {
+    const { VALUES } = require(path.join(APP, 'engine'));
+    [['rail', 'railTo'], ['inIs', 'inTo'], ['exIs', 'exTo'], ['lift', 'liftTo'], ['lambda', 'lambdaTo'], ['gate', 'gateD']].forEach(([a, b]) => ok(VALUES[a].every === 2000 && VALUES[b].every === 2000, a + ' and ' + b + ' ' + VALUES[a].every + ' ' + VALUES[b].every));
+});
+
+test('check page: the engine computer\'s answers as they come', async () => {
+    const dids = Object.assign({}, ENGINE, { 0x411A: [0x40, 0x00, 0x00, 0x00, 0x00, 0x1A, 0x5E, 0x00] }); delete dids[0x4604];
+    const a = await app({ car: RUN, ecu: { dids, flow: 11 } }); await wait(200); a.settings(); await wait(100); await a.pick('Check page'); await wait(300);
+    const asked = () => ids(a).includes('4604'); ok(!asked(), 'not before its part is open');
+    a.hu.display._paintSheet(); await a.hu.display.sheetTargets[4].act(); const now = () => a.said.now.concat(a.said.last);
+    await until(() => now().includes('refused, code 31') && now().includes('3,200 %, not possible') && now().includes('40 00 00 00 00 1A 5E 00'), 9000, 'the answers ' + now());
+    ok(a.car.most === 1 && a.car.requests.every((r) => r.sid === 1 || r.sid === 0x22 || r.sid === 0x09), 'read only, one at a time');
+    a.hu.display.closeSheet(); await wait(1500); a.car.requests = []; await wait(1500); ok(!asked(), 'and not after'); a.close();
+});
+
 test('several values in one request, as many as the car takes', async () => {
     const go = async (many, then) => { const a = await app({ car: RUN, ecu: Object.assign({}, FULL, { many }) }); a.car.ecu.delay = () => 60; await page(a, 3); const v = (k) => after(a, k), all = () => v('Intake air') === '89' && v('Charge air') === '100' && v('Ignition timing') === '12.0\u00b0' && v('High pressure fuel') === '2,900' && v('Low pressure fuel') === '73' && v('Exhaust after cat') === '1,004';
         await until(all, 5000, 'there ' + a.said.last); await wait(5000); a.car.requests = []; let bad = 0; for (let i = 0; i < 16; i++) { await wait(250); if (!all()) bad++; } ok(!bad && a.car.most === 1, many + ' at most: right, one at a time, none drops out ' + bad); then(a.car.requests.filter((r) => r.sid === 0x22).map((r) => r.data.length / 2)); a.close(); };
