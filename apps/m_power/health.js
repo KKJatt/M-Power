@@ -123,8 +123,8 @@ function health(p, t, d, L, hs, onUpdate) {
     const fv = hs.faultView();
     backdrop(p, t, L);
 
-    if (selectedFaultKey && fv && fv.faults) {
-        const found = fv.faults.find((x) => x.key === selectedFaultKey);
+    if (selectedFaultKey) {
+        const found = fv && fv.faults.find((x) => x.key === selectedFaultKey);
         if (found) {
             drawFaultDetail(p, t, d, G, found, onUpdate);
             return;

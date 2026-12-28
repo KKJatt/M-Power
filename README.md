@@ -42,7 +42,7 @@ A reading that has not come for a while stays, in gray, until a new one arrives.
 
 ![Warm Up](docs/screens/warmup.jpg)
 
-**Health**: what service is due, and the fault codes of the car's computers when you press the button, parked or driving.
+**Health**: what service is due, and the fault codes of the car's computers when you press the button, parked or driving. They are hidden again when you leave M Power or the drive ends.
 
 ![Health](docs/screens/health.jpg)
 
