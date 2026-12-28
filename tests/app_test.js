@@ -742,6 +742,27 @@ test('fuel and air', async () => {
     a.car.off = true; a.car.ecu.mode = 'none'; await until(() => v('Exhaust after cat') === NONE && v('Boost') === NONE, 15000, 'gone when the car says nothing more'); a.close();
 });
 
+test('the lines go on behind other pages and after the app is left, while the car is on', async () => {
+    const a = await app({ car: RUN, ecu: FULL }), state = (n) => a.car.raw(I.COND, 'VehicleCondition', { statusConditionVehicle: n });
+    const count = async (ms) => { a.car.requests = []; a.car.asks = {}; await wait(ms); return a.car.requests.length; }, line = () => ['580F', '59D4', '58EF', '5896'].filter((x) => ids(a).includes(x)).length;
+    a.hu.settings.set('trips', false);
+    // from the start, on Overview, before Fuel & Air was ever opened
+    await wait(4500); await count(2500); ok(line() === 4 && ids(a).includes('OBD 70') && a.car.most === 1, 'asked behind Overview ' + ids(a));
+    await page(a, 3); await wait(100); const low = a.said.last.indexOf('Charge air'); ok(a.said.last[low + 1] === '100', 'there at once ' + a.said.last);
+    await page(a, 1); a.car.set({ psi: -6.5 }); await wait(2000); a.car.set({ psi: 14.2 }); await wait(500); await page(a, 3); await wait(200);
+    const at = a.said.last.indexOf('Boost'); ok(a.said.last.slice(at, at + 9).includes('-6.5'), 'what happened behind Power is in the line ' + a.said.last.slice(at, at + 9));
+    // left: it goes on, about a request a second each way, and only for this
+    await page(a, 0); a.visible(false); await wait(300); a.car.set({ psi: -9 }); await wait(2500); const n1 = await count(3000);
+    ok(n1 >= 3 && n1 <= 9, 'left: ' + n1 + ' requests in 3 s'); ok(Object.keys(a.car.asks).every((x) => TRIP_SIGNALS.includes(x)), 'no other signals ' + Object.keys(a.car.asks));
+    a.car.set({ psi: 14.2 }); await wait(1500); a.visible(true); await page(a, 3); await wait(200);
+    const at2 = a.said.last.indexOf('Boost'); ok(a.said.last.slice(at2, at2 + 9).includes('-9.0'), 'and what happened while away ' + a.said.last.slice(at2, at2 + 9));
+    // the engine stopped at a light: still on. The car switched off: nothing
+    await page(a, 0); a.visible(false); a.car.set({ rpm: 0 }); await wait(4000); ok(await count(2000) > 0, 'auto stop is not off');
+    state(5); await wait(1500); ok(await count(2000) === 0 && !Object.keys(a.car.asks).some((x) => /EngineSpeed/.test(x)), 'car off: nothing ' + Object.keys(a.car.asks));
+    // on again
+    state(10); a.car.set({ rpm: 800 }); await wait(12000); ok(await count(2500) > 0, 'and again when the engine runs'); a.close();
+});
+
 test('the lines run from left to right', async () => {
     const { trace } = require(path.join(APP, 'fuelair')), b = { x: 100, y: 0, w: 480, h: 100, line: 4 };
     const draw = (pts, start, now) => { const o = { x: [], dot: null, under: [] }; pts.start = start; trace({ rect() {}, line(x0, y0, x1) { o.x.push(x0, x1); }, circle(x) { o.dot = x; }, under(q) { o.under.push([q[0][0], q[q.length - 1][0]]); } }, { arc: '#ff0000' }, b, { pts, now, ms: 120000, span: 1 }); return o; };

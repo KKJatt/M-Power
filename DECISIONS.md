@@ -75,7 +75,7 @@ What was unclear, and the safe simple choice made.
 **1.3.2**
 - Ages and pauses use a time that never goes back (kit/runtime/steady.js). A step ahead of the clock still makes old readings old.
 - An engine computer that has been answering quickly and then misses one has lost it, and the next request goes after a second. One not heard yet, or slow, gets up to five seconds, so two requests never wait at once.
-- The car's own state is asked for every 10 seconds, only while a page is shown.
+- The car's own state is asked for every 10 seconds, only while a page is shown, a trip is recorded or Fuel & Air's lines go on behind.
 - Pushing the controller right opens a setting's help, because left and up belong to the car on iDrive 8.
 
 **1.4.0, after the first drive**
@@ -96,7 +96,7 @@ What was unclear, and the safe simple choice made.
 
 **1.5.0, Fuel & Air, Trips and Details**
 - All of it goes through the one loop that asks for the boost, so there is still never more than one request waiting, and only for the page that is open. Only reading (services 01, 09 and 22).
-- On Power nothing is added: there the engine computer is still asked for boost only (and a manual's gear, when the signals tell none).
+- On Power the engine computer is asked for boost, a manual's gear when the signals tell none, and once a second Fuel & Air's values (below).
 - Trips are recorded with another app on screen as well, or half a drive would be missing. The speed, the engine speed and the fuel counter are asked for once a second, only while the car says it is being driven, and not once the engine has been off for 15 minutes. So the car can sleep. A setting turns it off.
 - The fuel counter's step is not published. It is learned from the engine computer's fuel use, and used only once ten readings agree. Until then the engine computer is asked for its fuel use once a second, but not on Power.
 - M Power does not start by itself with the car, so a trip counts from when it is first opened. A trip is over after ten minutes with the engine off.
@@ -111,6 +111,8 @@ What was unclear, and the safe simple choice made.
 - If none of them fits: the odometer divided by the car's own average, marked "fuel estimated". That average starts again whenever it is reset, so it can be off. All time's cost is all those gallons at today's gas price.
 - Days are dropped by their number (31), not by date: one drive with the clock years ahead would have cleared them all.
 - Seven tabs: on iDrive 7 the space between them is smaller, the words are the same size.
+- The lines on Fuel & Air are kept from the start, not only while that page is open: behind the other pages, and after M Power is left, while the car is on. The pressure and the seven values are then asked for a second apart, never more than one request waiting. Not on Timer and Health, where nothing is asked of the engine computer, so the lines have a gap for that time.
+- "The car is on" is its engine running. While the car says it can drive, a stop of the engine by itself (at a light) counts as on, for up to 15 minutes.
 - The lines on Fuel & Air begin at the left with the first reading and grow to the right. Two minutes fill the width, then the oldest leaves at the left. They are not stretched to the width before that, or the whole line would shrink all the time.
 
 **1.6.0, Timer, Warm Up and Health, and after the second drive**
