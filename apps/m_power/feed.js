@@ -10,6 +10,8 @@
  *                     time, tires: front left, front right, rear left, rear right { p psi, t F },
  *                     on Fuel & Air and Details vals { key: reading } (engine.js), on Fuel & Air also trend, on Trips trips (trips.js view) }
  *
+ * Fuel & Air's lines go on whatever is shown, and after M Power is left, while the engine runs.
+ *
  * Trips are recorded while the car drives, whatever is on screen (Settings: Record trips): its speed, engine speed and fuel signal
  * once a second. Nothing is asked any more once the car is switched off, so it can sleep.
  *
@@ -126,6 +128,9 @@ const ECO_MS = 3000, ECO_NEW = 1000;               // the mileage now: over the 
 const GEAR_OLD = 1500, PAIR_MS = 250, NO_GEAR_MS = 1000, RUN_MS = 3000, RUN_RPM = 400;
 const STILL_MS = 15 * 60000;                // the engine off this long: nothing more is asked for trips, whatever the car's state says
 const TREND_MS = 500, TREND_N = 240;        // the lines on Fuel & Air: two minutes
+const LINES = TILES.map((x) => x[0]);
+// the pages those lines go on behind, while the engine runs: what they need is asked for a second apart. Not on Timer and Health, where nothing is asked of the engine computer
+const BEHIND = ['overview', 'power', 'data', 'trips', 'details', 'warmup'], BEHIND_MS = 1000;
 
 const EIGHT = ['F90', 'G90', 'G99', 'F91', 'F92', 'F93', 'F95', 'F96', 'G09'];
 
@@ -146,6 +151,7 @@ class Feed {
         this.demoPeak = NO_PEAKS();
         this.g = NO_G(); this.demoG = NO_G();        // the highest g each way: up = pulling away, down = braking
         this.stopped = false;
+        this.opened = false; this.hiddenAsked = '';     // a page has been shown; what is asked for Fuel & Air while none is
         this.hidden = false;         // M Power is not on the screen (away())
         this.trend = {}; this.demoTrend = {}; this.trendT = 0; this.trendN = 0;
         this.store = new Store(ctx.dataDir, ctx.log); this.rec = false; this.learnT = 0;
@@ -401,9 +407,9 @@ class Feed {
     }
 
     /* ---------------- what is asked for ---------------- */
-    mode(m) { if (m !== this.state) { this.state = m; this._apply(); } }
+    mode(m) { if (m !== 'off') this.opened = true; if (m !== this.state) { this.state = m; this._apply(); } }
     /**
-     * M Power left, or back on the screen. While it is left, only trips go on: no peaks, g-forces, wheelspin or cold starts are
+     * M Power left, or back on the screen. While it is left, only trips and Fuel & Air's lines go on: no peaks, g-forces, wheelspin or cold starts are
      * taken from what the car sends by itself. (The process stays: the car closes an app that ends by itself and may wipe its data.)
      */
     away(on) {
@@ -411,6 +417,16 @@ class Feed {
         this.hidden = !!on;
         if (this.hidden) { this.slip = { v: null, t: 0, hits: 0, on: false, since: 0, last: 0 }; this.store.save(steady(), true); }
         this._apply();
+    }
+    /**
+     * Fuel & Air after M Power is left (or behind its Settings): '' nothing, 'running' the engine runs and the lines go on, 'waiting' only the
+     * engine speed, to see it start again. Only once a page has been shown; while the car says it can drive, or, where it does not say, not once
+     * the engine has been off for 15 minutes: the car can sleep.
+     */
+    _behindHidden(t) {
+        if (this.state !== 'off' || !this.opened || this.stopped || this.settings.get('demo')) return '';
+        const on = this.condN === undefined ? t - this.runT < STILL_MS : this.condN >= 8 && this.condN <= 10 && t - Math.max(this.runT, this.condT) < STILL_MS;
+        return !on ? '' : t - this.runT < RUN_MS ? 'running' : 'waiting';
     }
     _apply() {
         const demo = !!this.settings.get('demo'), m = this.stopped ? 'off' : this.state, check = m === 'check';
@@ -427,12 +443,15 @@ class Feed {
         // (a cold engine's oil, for Warm Up's count of cold starts: until it is warm)
         this.oilAsked = this.rec ? this._wantsOil(steady()) : '';
         if (this.oilAsked) add(NUMBERS.oil, this.oilAsked === 'now' ? SLOW : RARE);
+        // (Fuel & Air while no page is shown: whether the engine runs)
+        const hidden = this.hiddenAsked = this._behindHidden(steady());
+        if (hidden) add(NUMBERS.rpm, hidden === 'running' || this.condN !== undefined ? SLOW : RARE);
         // (its units: only with what comes in them)
         if (want && (check || m === 'data')) add(OWN_UNITS, RARE);
         if (want && check) RAW_KEYS.forEach((k) => add(RAWS[k], SLOW));
         Object.keys(by).forEach((i) => { const s = this.subs[i]; if (s && s.poll) s.poll(by[i]); });
         // (a car that does not tell its state by itself: asked now and then, only while a page is shown or a trip recorded)
-        if (this.cond && this.cond.poll) this.cond.poll(want || this.rec ? { VehicleCondition: RARE, vehicleConditionNoCrc: RARE } : {});
+        if (this.cond && this.cond.poll) this.cond.poll(want || this.rec || hidden ? { VehicleCondition: RARE, vehicleConditionNoCrc: RARE } : {});
         this.asked = box;
         this._timing(m === 'timer');
         this.healthSession.setActive(m === 'health');
@@ -442,7 +461,7 @@ class Feed {
     /**
      * What is asked of the engine computer now: boost on Power and Data; how fast fuel is used on Overview; a manual's gear on any page,
      * once the car's signals have told none for a second. The last two only while the engine runs, so nothing is asked of a parked car.
-     * Fuel & Air and Details have a list of their own (engine.js). For trips the fuel use is asked for once a second, until the car's own
+     * Fuel & Air and Details have a list of their own (engine.js). Fuel & Air's lines go on behind the other pages, more slowly. For trips the fuel use is asked for once a second, until the car's own
      * fuel signal can be read without it, and never on Power: there everything is for the boost.
      */
     _engine(t) {
@@ -455,10 +474,11 @@ class Feed {
         const m = this.stopped ? 'off' : this.state, demo = !!this.settings.get('demo'), check = m === 'check', runs = t - this.runT < RUN_MS;
         const quietBus = m === 'timer' || m === 'health';
         const page = check || (!demo && !!PAGE[m]), asks = page && !quietBus && GEARED.indexOf(m) >= 0 && runs && !demo && this.gearbox() !== 'A' && t - this.gearT > NO_GEAR_MS;
-        const list = !page ? null : m === 'fuelair' ? TILES.map((x) => x[0]) : m === 'details' ? this.shown(EVERYTHING).filter((k) => !SENT[k] || this._get(SENT[k], t) === null) : null;
+        const behind = runs && ((page && BEHIND.indexOf(m) >= 0) || this._behindHidden(t) === 'running');
+        const list = page && m === 'details' ? this.shown(EVERYTHING).filter((k) => !SENT[k] || this._get(SENT[k], t) === null) : (page && m === 'fuelair') || behind ? LINES : null;
         // (on Details they are some of many: asked for less often, so the others get their turn)
         const fuel = check || (page && runs && m === 'overview') ? 500 : runs && !quietBus && m === 'details' && page ? 2500 : runs && !quietBus && this.rec && m !== 'power' && !this.store.flow.k ? 1000 : false;
-        const o = { pressure: page && (check || m === 'power' || m === 'data' || m === 'fuelair' || (m === 'details' && 3000)), gear: check || asks, inner: check, fuel, life: page && m === 'trips', list: list && wanted(list), probe: check && this.probeOn ? Array.from(new Set(RAW_LIST.map((x) => x.id))) : null }, key = JSON.stringify(o);
+        const o = { pressure: (page && (check || m === 'power' || m === 'data' || m === 'fuelair')) || (behind ? BEHIND_MS : page && m === 'details' && 3000), gear: check || asks, inner: check, fuel, life: page && m === 'trips', list: list && wanted(list), rest: behind && m !== 'details' ? BEHIND_MS : 0, probe: check && this.probeOn ? Array.from(new Set(RAW_LIST.map((x) => x.id))) : null }, key = JSON.stringify(o);
         // (a manual has no gearbox computer to ask)
         const wantGb = page && m === 'warmup' && this.gearbox() !== 'M';
         if (!wantGb) this.gearboxOil.setActive(false);
@@ -523,6 +543,10 @@ class Feed {
         const t = steady(), S = this.store, rec = this._records(t);
         if (rec !== this.rec) { this.rec = rec; this._apply(); if (!rec) S.save(t, true); } else if (rec && this._wantsOil(t) !== this.oilAsked) this._apply();
         this._engine(t);
+        const hidden = this._behindHidden(t);
+        if (hidden !== this.hiddenAsked) this._apply();
+        // (no page draws them then: the lines are kept here, a point a second)
+        if (hidden === 'running') this._track(t, (k) => this.engine(k, t), this.trend);
         const price = perGallon(this.settings.get('price'));
         if (S.trips.price !== price) S.trips.price = price;
         const j = this.boost.job('fuel');
@@ -574,15 +598,24 @@ class Feed {
             const d = this.demo.at(t, base.dials, box);
             ['hp', 'torque', 'boost'].forEach((k) => { if (d[k] !== null && d[k] > 0 && !(this.demoPeak[k] >= d[k])) this.demoPeak[k] = d[k]; });
             this._gPeak(this.demoG, d.gLong, d.gLat);
+            this._track(t, (k) => this.demo.value(k, d, t), this.demoTrend);
             return Object.assign(base, d, { gMost: this.demoG }, this._more(t, page, (k) => this.demo.value(k, d, t), () => this.demo.trips(t, perGallon(this.settings.get('price')))));
         }
         const g = this._gear(t, box), shown = this._cluster(t);
         this._engine(t);
+        this._track(t, (k) => this.engine(k, t), this.trend);
         return Object.assign(base, {
             speed: shown === null ? this._get('speed', t) : shown, measured: shown === null, instant: page === 'overview' ? this._instant(t) : null, slip: this.state === 'power' ? this.slipping(t) : null, oil: this._get('oil', t), fuel: this._get('fuel', t), range: this._get('range', t), odo: this._get('odo', t), avg: this._get('avg', t),
             torque: this._get('torque', t), hp: this.power(t), boost: this.boost.value(t),
             gear: g.text, gearFrom: g.from,
         }, page === 'data' ? this._rest(t) : this._more(t, page, (k) => this.engine(k, t), () => Object.assign(this.store.trips.view(Date.now()), { car: this._life(t) })));
+    }
+
+    /** Fuel & Air's lines: a point each half second while a page is shown, whichever it is (start: the first reading, where the line begins) */
+    _track(t, get, T) {
+        if (t - this.trendT < TREND_MS) return;
+        this.trendT = t; this.trendN++;
+        LINES.forEach((k) => { const v = get(k), a = T[k] || (T[k] = []); while (a.length && t - a[0][0] > TREND_N * TREND_MS) a.shift(); if (v !== null && !a.some((q) => q[1] !== null)) a.start = t; a.push([t, v]); });
     }
 
     /** What only Fuel & Air, Trips and Details show. get(k): a value of engine.js */
@@ -610,12 +643,7 @@ class Feed {
             });
             return { vals, old };
         }
-        // the lines: a point each half second, for as long as the page is open (start: the first reading, where the line begins)
         const T = this.settings.get('demo') ? this.demoTrend : this.trend;
-        if (t - this.trendT >= TREND_MS) {
-            this.trendT = t; this.trendN++;
-            list.forEach((k) => { const a = T[k] || (T[k] = []); while (a.length && t - a[0][0] > TREND_N * TREND_MS) a.shift(); if (vals[k] !== null && !a.some((q) => q[1] !== null)) a.start = t; a.push([t, vals[k]]); });
-        }
         return { vals, trend: T, trendT: this.trendT, trendN: this.trendN, trendMs: TREND_N * TREND_MS };
     }
     /**
