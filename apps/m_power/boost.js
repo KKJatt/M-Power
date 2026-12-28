@@ -116,14 +116,15 @@ class Boost {
     }
     stop() { this.on = false; if (this.link.cancel) this.link.cancel(); if (this.wakeUp) this.wakeUp(); }
 
-    /** What to ask for from now on: { pressure: true or every so many ms, gear, inner, fuel: true or every so many ms, list: keys of engine.js VALUES or null, probe: identifiers to keep the answers of, as they came, or null } */
+    /** What to ask for from now on: { pressure: true or every so many ms, gear, inner, fuel: true or every so many ms, list: keys of engine.js VALUES or null, rest: ms at least between two requests of the list (0: LIST_MS), probe: identifiers to keep the answers of, as they came, or null } */
     needs(o) {
         const was = this.need;
         this.need = o; this.findT = 0;
-        if (o.list && String(o.list) !== String(was.list)) this.listDue = 0;
+        if (o.list && (String(o.list) !== String(was.list) || o.rest !== was.rest)) this.listDue = 0;
         if (o.fuel && !was.fuel) this.jobs.fuel.due = Math.min(this.jobs.fuel.due, steady());
         if (this.wakeUp && Object.keys(o).some((k) => o[k] && (!was[k] || (k === 'list' && String(o.list) !== String(was.list))))) { this.wait = 0; this.wakeUp(); }
     }
+    _rest() { return this.need.rest || LIST_MS; }
     /** One of engine.js VALUES while it is current, else null */
     val(k, t) { const x = this.vals[k]; return x && x.v !== null && t - this.listT <= LIST_OLD && t - x.t <= (VALUES[k].every > 5000 ? LIST_SLOW : LIST_OLD) ? x.v : null; }
     /** A job's value while it is current, else null; job(k): { v, t, raw, no } as it came. */
@@ -248,20 +249,21 @@ class Boost {
         if (this.aim(t0) !== null) list = list.filter((q) => q !== 'target');
         list.forEach((q) => { if (!this.vals[q]) this.vals[q] = { way: 0, no: 0, v: null, t: -1e9, until: 0, asked: NEVER, out: 0, good: -1 }; const l = this.vals[q].asked === NEVER ? 1e9 : late(q); if (l > most && l > (VALUES[q].every < 5000 ? 0.2 : 0.5)) { most = l; k = q; } });
         // (all of it fresh: a moment's rest)
-        if (k === null) { this.listDue = t0 + (list.some((q) => !(this.vals[q].until > t0)) ? 2 * LIST_MS : 1000); return; }
+        if (k === null) { this.listDue = t0 + Math.max(this._rest(), list.some((q) => !(this.vals[q].until > t0)) ? 2 * LIST_MS : 1000); return; }
         const x = this.vals[k], w = VALUES[k].ways[x.way], also = this._along(list, w, late);
         if (also.length > 1) { await this._askMany(list, also, t0); return; }
         const uds = await this._send(w.sid, w.data);
         if (uds === undefined) return;
         x.asked = t0;
-        this.listDue = Math.max(steady(), t0 + LIST_MS);
+        // (each once without the pause, so the lines behind another page start at once)
+        this.listDue = Math.max(steady(), t0 + (list.some((q) => this.vals[q].asked === NEVER && !this.vals[q].way) ? LIST_MS : this._rest()));
         const next = (q) => { q.no = 0; q.way++; q.asked = NEVER; };
         // (every way tried: this car does not have it; asked for less and less often: after a minute, two, ... ten)
         const out = () => { if (x.way >= VALUES[k].ways.length) { x.way = 0; x.out = Math.min(10, x.out + 1); x.until = t0 + REFUSED_MS * x.out; x.asked = x.until - 2 * VALUES[k].every; } };
         // no answer to this one, twice, while others are answered: a no as well
         if (!uds && t0 - this.heardT < 5000 && (x.lost = (x.lost || 0) + 1) >= 2) { x.lost = 0; next(x); out(); }
         if (uds) x.lost = 0;
-        if (!uds) { this.listLost = Math.min(6, this.listLost + 1); this.listDue = steady() + Math.min(WAIT_MAX, 100 * Math.pow(2, this.listLost)); return; }
+        if (!uds) { this.listLost = Math.min(6, this.listLost + 1); this.listDue = steady() + Math.max(this._rest(), Math.min(WAIT_MAX, 100 * Math.pow(2, this.listLost))); return; }
         this.listLost = 0; this.listT = steady();
         if (uds[0] === 0x7F) {
             // (it does not have this one, or has no time for it: the last byte says which)
@@ -301,7 +303,7 @@ class Boost {
     async _askMany(list, ways, t0) {
         const uds = await this._send(0x22, [].concat.apply([], ways.map((z) => z.data)), 2);
         if (uds === undefined) return;
-        this.listDue = Math.max(steady(), t0 + LIST_MS);
+        this.listDue = Math.max(steady(), t0 + this._rest());
         if (uds && uds[0] === 0x7F && BUSY.indexOf(uds[2]) >= 0) return;
         // (its parts in turn, each its identifier and as many bytes as when it was asked for alone, and nothing left over)
         const parts = [];
@@ -354,6 +356,9 @@ class Boost {
         if (this.wakeUp) this.wakeUp();
     }
 
+    /** When the next of the jobs or of the list is due. */
+    _next() { return Math.min.apply(null, JOB_KEYS.map((x) => (this.need[x] ? this.jobs[x].due : Infinity)).concat(this.need.list ? this.listDue : Infinity)); }
+
     async _run() {
         this.running = true;
         let bad = 0, more = 0;              // more: when one of MORE last had an answer
@@ -367,8 +372,7 @@ class Boost {
                 if (this.need.probe && steady() >= this.probeDue) { await this._probe(this.need.probe); if (!this.on) break; }
                 if (!this.need.pressure) {
                     // only the jobs: until the next is due
-                    const next = Math.min.apply(null, JOB_KEYS.map((x) => (this.need[x] ? this.jobs[x].due : Infinity)).concat(this.need.list ? this.listDue : Infinity));
-                    this.wait = Math.max(5, Math.min(1000, next - steady()));
+                    this.wait = Math.max(5, Math.min(1000, this._next() - steady()));
                     continue;
                 }
                 // outside air: before the first reading, then every 30 s; one that never came is asked for again sooner
@@ -394,7 +398,7 @@ class Boost {
                     continue;
                 }
                 // (on Details the pressure is one of many)
-                if (typeof this.need.pressure === 'number' && steady() - this.askT < this.need.pressure) { this.wait = Math.max(5, Math.min(this.askT + this.need.pressure, list ? this.listDue : Infinity) - steady()); continue; }
+                if (typeof this.need.pressure === 'number' && steady() - this.askT < this.need.pressure) { this.wait = Math.max(5, Math.min(this.askT + this.need.pressure, this._next()) - steady()); continue; }
                 this.askT = steady();
                 const uds = await this._ask(this.pid);
                 if (!this.on) break;
