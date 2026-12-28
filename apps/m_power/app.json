@@ -22,7 +22,7 @@
     "de.bmw.infotainment.vehicle.Vehicle": { "_optional": "the units the car sends tire pressures and temperatures in", "statusNewCurrentUnitsStatusExt": "rs" },
     "de.bmw.infrastructure.VehicleInformation": { "_optional": "an automatic's gear, and reverse on a manual", "statusGearboxDrive": "rs", "DataPowerTrain2": "rs" },
     "de.bmw.powertrain.Powertrain": { "_optional": "the gear the cluster shows, and wheelspin", "dataDisplayGearboxSecure": "rs", "ActualValueRPMWheel": "s" },
-    "de.bmw.chassis.VehicleStabilizationManagement": { "_optional": "traction control's raw state on the check page", "StabilizationManagement": "s" },
+    "de.bmw.chassis.VehicleStabilizationManagement": { "_optional": "the wheelspin sign, from traction control's own state", "StabilizationManagement": "s" },
     "de.bmw.infotainment.resetlogic.ResetLogic": { "_optional": "the car's own fuel use now, raw on the check page", "currentConsumption": "rs" },
     "de.bmw.infotainment.displaydataserver.DisplayDataServer": { "_optional": "a manual's gear, and the speed the cluster shows", "functionalLibraryData": "rs" },
     "de.bmw.infotainment.displaydata.DisplayDataServer2": { "_optional": "a manual's gear, the fastest of its sources", "functionalLibraryData": "rs" },
