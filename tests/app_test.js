@@ -304,6 +304,16 @@ test('tabs, swipes, quick taps', async () => {
     await wait(300); a.hu.display.onTab(1); await wait(200); ok(on() === 1, 'forty quick taps later it still works'); a.close();
 });
 
+test('swiping out of Settings', async () => {
+    const a = await app({ car: { mph: 54 } }), d = a.hu.display, W = HMI === 8 ? 2880 : 1920; await wait(300);
+    const swipe = async (from, to) => { for (let i = 0; i <= 8; i++) { a.touch(i ? 2 : 1, from + (to - from) * i / 8, 300); await wait(8); } a.touch(3, to, 300); await wait(200); };
+    const back = () => swipe(W * 0.3, W * 0.7), on = () => swipe(W * 0.7, W * 0.3), health = () => a.said.last.includes('FAULT CODES');
+    a.settings(); await wait(200); await on(); ok(d.sheet, 'a swipe onward stays in Settings');
+    await back(); ok(!d.sheet && health(), 'a swipe back: Health');
+    a.settings(); await wait(200); const sh = d.sheet; await a.pick('Theme'); await wait(100); ok(sh.open, 'a list of values');
+    await back(); ok(d.sheet === sh && !sh.open, 'first back to Settings'); await back(); ok(!d.sheet && health(), 'then out'); a.close();
+});
+
 test('settings', async () => {
     const a = await app({ car: { mph: 54 } }); await wait(200); a.settings(); await wait(200);
     const sh = a.hu.display.sheet, labels = sh.rows().map((r) => r.label);
@@ -330,6 +340,14 @@ test('controller', async () => {
     ok(a.said.last.includes('HP') || a.clicked().includes('BTN_SETTINGS'), 'turn and press gets on');
     a.settings(); await wait(150); const sh = d.sheet; sent(1); await wait(50); const f = sh.focus; sent(1); await wait(50); ok(sh.focus === f + 1, 'the rows by the knob');
     await a.pick('Check page'); for (let i = 0; i < 12; i++) { sent(1); await wait(20); } for (let i = 0; i < 25; i++) { sent(-1); await wait(20); } sent(0, true); await wait(100); ok(d.sheet === sh && !sh.child, 'the Check page: to Back, and out'); a.close();
+});
+
+if (HMI === 8) test('full screen: a swipe shows the pages for a moment', async () => {
+    const a = await app({ sets: { fullscreen: true }, car: { mph: 54 } }), d = a.hu.display, ALL = '0,0,2880,960'; await wait(3200);
+    const box = () => [d.place.x, d.place.y, d.place.w, d.place.h].join(), names = () => a.said.last.includes('Fuel & Air') && a.said.last.includes('Settings');
+    const swipe = async (from, to) => { for (let i = 0; i <= 8; i++) { a.touch(i ? 2 : 1, from + (to - from) * i / 8, 300); await wait(8); } a.touch(3, to, 300); await wait(250); };
+    ok(box() === ALL && !names(), 'no bar'); await swipe(2000, 800); ok(a.said.last.includes('HP') && names() && box() === ALL, 'swiped: the names, the page where it was');
+    await wait(1200); ok(!names() && box() === ALL, 'gone again'); a.close();
 });
 
 if (HMI === 8) test('full screen', async () => {
@@ -777,6 +795,7 @@ test('the car\'s paint', async () => {
         });
     });
     out = {}; p.tint(null); const same = Object.keys(out).every((i) => Buffer.compare(Buffer.from(out[i].d), Buffer.from(plain[i].d)) === 0); ok(same, 'Matte Black: the photo as it is');
+    p.tint({ paint: PAINTS.isle, seats: null, lights: null }); ok(Object.keys(p.src).every((k) => !p.src[k].painted === !!p.src[k].data) && !Object.keys(p.masks).length, 'a painted picture\'s original is not kept');
     const a = await app({}); await until(() => a.hu.display.gpu && a.hu.display.active('MAIN') && a.said.last.length > 5, 4000, 'drawn'); await wait(300); a.settings(); await wait(100); await a.pick('Car color'); a.hu.display._paintSheet(); const n = a.hu.display.sheetTargets; ok(n.length === 25, 'Back and 24 colours'); const q = n[1 + 6]; await poke(a, q.x + q.w / 2, q.y + q.h / 2); await wait(80); ok(a.hu.settings.get('paint') === 'isle' && a.hu.display.sheet.child, 'a tap picks it');
     a.hu.display.sheet.move(1); await a.hu.display.sheet.press(); ok(a.hu.settings.get('paint') === 'urban', 'and the controller'); a.close();
 });
@@ -1176,6 +1195,7 @@ test('timer and health read-only gates, splits, braking and cbs', async () => {
     br.feed(0, 110, 0);
     for (let t = 100; t <= 3300; t += 100) br.feed(t, Math.max(0, 110 - 35.3 * t / 1000), -1);
     ok(stopRes && stopRes.result['100-0'] && stopRes.result['100-0'].m > 35 && stopRes.result['100-0'].m < 43, '100-0 braking distance integrated accurately');
+    for (let t = 3400; t < 13400; t += 50) br.feed(t, 0, -0.12); ok(br.curve.length < 3, 'standing on a slope is not braking that goes on and on');
 });
 
 test('timer: what is kept, lost signals, damaged files', async () => {

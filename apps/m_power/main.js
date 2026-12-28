@@ -32,6 +32,7 @@ const MODE = ['overview', 'power', 'data', 'fuelair', 'trips', 'timer', 'details
 const CALM_MS = 100;                // Fuel & Air, Trips and Details have numbers and lines only: ten times a second
 const DATA_MS = 33;                 // the Data page is drawn at most this often: its bars move smoothly, and it stays light on the car
 const BARS_MS = 2500;               // full screen: how long the car's bars stay after a tap
+const PEEK_MS = 800, PEEK_FADE_MS = 200;   // full screen: how long the pages' bar shows after a swipe, then fades
 const INTRO_MS = 950, LIGHTS_MS = 480, SWEEP_MS = 1500;
 const BAR_MS = 260;                 // the bar of the MPG right now: calm, it is a small thing
 const GLIDE_MS = 32;                // a scale's time constant: 95 % of the way in about 0.1 s
@@ -44,6 +45,7 @@ mgu.run({
         feed.onUiChange = () => { last = ''; if (loop && loop.kick) loop.kick(); };
         let page = OVERVIEW, visible = ui.isVisible('MAIN'), barsT = 0, introT = 0, introDone = false, sweepT = 0, swept = false;
         let last = '', needles = { hp: null, torque: null, boost: null }, hands = {}, glideT = 0, L = null, pen = null, idle = 0;
+        let peekT = 0;                      // when a swipe last turned the page
         let heat = 0, heatT = 0, slip = 0, spun = null, knob = null, liveT = 0, part = null, partT = 0;
         const animated = () => !!settings.get('animations');
 
@@ -76,19 +78,31 @@ mgu.run({
         const go = (i) => {
             i = Math.max(OVERVIEW, Math.min(LAST_PAGE, i));
             if (i === page) return;
-            page = i; last = '';
+            page = i; last = ''; peekT = 0;
             if (i === POWER && !swept) { swept = true; if (animated()) sweepT = steady(); }
             needles = { hp: null, torque: null, boost: null }; hands = {}; heat = heatT = slip = 0; knob = null; part = null;
             asks();
             loop.kick();
         };
         ctx.onTab((i) => go(i));
+        const peek = () => { peekT = steady(); last = ''; loop.kick(); };
+        /** A swipe back in Settings: up one level, and from its first page to the page before it in the bar. */
+        const swipeBack = (sh) => {
+            if (sh.child || sh.open || sh.group) { display._sheetResult(() => sh.back()); return; }
+            go(LAST_PAGE);
+            peekT = steady();              // (before the sheet closes: closing it draws at once)
+            display.closeSheet();
+            asks();
+            last = ''; loop.kick();
+        };
         display.onSwipe = (dir) => {
-            if (display.sheet) return;
+            if (display.sheet) { if (display.sheet.settings && dir < 0) swipeBack(display.sheet); return; }
             if (settings.get('fullscreen') && steady() - barsT < BARS_MS) barsT = steady();
             // past the last page comes Settings, as in the bar
             if (dir > 0 && page === LAST_PAGE) { if (display.hasSettings()) display._click('BTN_SETTINGS'); return; }
+            const was = page;
             go(page + dir);
+            if (page !== was) peek();
         };
         display.onHold = (x, y) => {
             if ((page !== POWER && page !== DATA) || !L || !pen) return false;
@@ -176,8 +190,11 @@ mgu.run({
                     else { veil = 1 - ease((e - LIGHTS_MS) / (INTRO_MS - LIGHTS_MS)); lights = ease(e / (LIGHTS_MS * 0.8)); }
                 }
             }
-            if ((page === DATA || page === TIMER || (page === OVERVIEW && introDone)) && last && now - idle < DATA_MS) return undefined;
-            if (page > DATA && page !== TIMER && last && now - idle < CALM_MS) return undefined;
+            const age = now - peekT, shows = !peekT || age >= PEEK_MS + PEEK_FADE_MS ? 0 : age < PEEK_MS ? 1 : 1 - (age - PEEK_MS) / PEEK_FADE_MS;
+            if (peekT && !shows) peekT = 0;
+            const fading = shows > 0 && shows < 1;
+            if ((page === DATA || page === TIMER || (page === OVERVIEW && introDone)) && last && !fading && now - idle < DATA_MS) return undefined;
+            if (page > DATA && page !== TIMER && last && !fading && now - idle < CALM_MS) return undefined;
             let key, shown = needles, live = null;
             if (page === POWER) {
                 glide(d, now);
@@ -210,7 +227,7 @@ mgu.run({
                 s.part = part === null ? null : Math.round(part * 320);
                 key = JSON.stringify(s);
             }
-            const all = [page, t.name, key, d.demo, d.dials.hp, d.dials.torque, d.dials.tank, U.metric, veil.toFixed(3), lights.toFixed(3), gpu, display.place && display.place.h, display.whole].join('|');
+            const all = [page, t.name, key, d.demo, d.dials.hp, d.dials.torque, d.dials.tank, U.metric, veil.toFixed(3), lights.toFixed(3), gpu, display.place && display.place.h, display.whole, shows.toFixed(2)].join('|');
             // nothing new: nothing is drawn (a frame now and then without the renderer, whose picture the HMI may drop)
             if (all === last && (gpu || now - idle < 4000)) return undefined;
             last = all; idle = now;
@@ -234,6 +251,7 @@ mgu.run({
                 }
             }
             display.veil = veil;
+            display.peekTabs(cv, TABS, page, shows);
             if (cv.chrome || !gpu) G.frame(cv, t, TABS, page, []);
             return ui.image('MAIN_GFX', cv);
         });
