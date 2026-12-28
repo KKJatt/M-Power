@@ -1,5 +1,6 @@
 {
   "schema": 1,
+  "components": [{ "id": "m-power-mmode", "kind": "tool", "path": "native/m-power-mmode" }],
   "apps": {
     "path": "apps/*",
     "manifest": "app.json",

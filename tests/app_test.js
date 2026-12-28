@@ -1237,6 +1237,34 @@ test('health: reading the codes', async () => {
     a = await open8(); await until(() => has(a, /sends no service list/), 17000, 'says that none comes ' + a.said.last); a.close();
 });
 
+test('Stay in M Sport: the setting reaches its tool, and the Check page shows what it sees', async () => {
+    const fs = require('fs'), os = require('os'), service = require('../native/m-power-mmode/service'), { FakeHeadUnit } = require('./fakemdrive');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mpsport-')), hu = new FakeHeadUnit();
+    fs.writeFileSync(path.join(dir, 'db.json'), JSON.stringify(hu.database())); fs.writeFileSync(path.join(dir, 'm_power.json'), '{"appId":"m_power","userId":12300}'); fs.writeFileSync(path.join(dir, 'uptime'), '1 0');
+    process.env.M_POWER_MMODE_SOCKET = path.join(dir, 'run', 'ctl.sock');
+    const words = (a) => a.said.last.concat(a.said.now);
+    // not installed: the help says so (iDrive 8); iDrive 7 has no such row
+    let a = await app({}); await wait(500); a.settings(); await wait(150);
+    const row = () => a.hu.display.sheet.rows().find((r) => r.label === 'Stay in M Sport');
+    if (HMI === 7) {
+        ok(!row(), 'no row on iDrive 7'); await a.pick('Check page'); await wait(400); ok(!words(a).includes('M Mode'), 'no M Mode part'); a.close(); return;
+    }
+    ok(row() && !a.hu.settings.get('msport'), 'the row, off by default');
+    const help = () => [].concat(a.hu.settings.item('msport').help).join(' ');
+    ok(/Its tool is not installed/.test(help()) && /lane departure/.test(help()), help()); a.close();
+    const tool = await service.run({ database: path.join(dir, 'db.json'), native: hu.native(), generate: hu.generate, registry: path.join(dir, 'm_power.json'), data: path.join(dir, 'data'), runtime: path.join(dir, 'run'), state: path.join(dir, 'state.json'), uptime: path.join(dir, 'uptime'), tickMs: 50 });
+    a = await app({}); await wait(500); a.settings(); await wait(150); ok(!/not installed/.test(help()), 'installed');
+    hu.presses.length = 0; await a.pick('Stay in M Sport'); await until(() => hu.presses.length === 2, 5000, 'switched once it is on'); ok(hu.presses[0] === 2 && hu.presses[1] === 0, 'SPORT, released ' + hu.presses);
+    await a.pick('Check page'); await wait(300); const sh = a.hu.display.sheet.child;
+    const part = a.hu.display.sheetTargets[5]; await part.act(); await wait(1500); a.hu.display._paintSheet(); await wait(100);
+    ok(words(a).includes('keeping SPORT') && words(a).includes('mDriveThree') === false && words(a).some((x) => /mDriveThree/.test(x)), 'the M Mode part ' + words(a).join(' | '));
+    // ROAD by the button on the page: the tool sends it, and leaves it
+    for (let i = 0; i < 6; i++) sh.move(1); sh.press(); await until(() => hu.presses.length === 4, 3000, 'ROAD pressed ' + hu.presses); ok(hu.presses[2] === 1, 'ROAD'); sh.scroll(-9999);
+    await until(() => words(a).some((x) => /ROAD: sent, car switched/.test(x)), 5000, 'says so ' + words(a).join(' | ')); await until(() => words(a).includes('ROAD, your choice'), 2000, 'your choice ' + words(a).join(' | '));
+    await wait(3000); ok(hu.presses.length === 4, 'left in ROAD'); a.close();
+    await new Promise((r) => tool.close(r)); delete process.env.M_POWER_MMODE_SOCKET;
+});
+
 (async () => {
     const only = process.argv[2], part = (process.env.MP_PART || '1/1').split('/').map(Number);
     for (const [i, [name, fn]] of tests.entries()) {

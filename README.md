@@ -101,9 +101,17 @@ Your car needs the [MGU Store](https://github.com/robertnisipeanu/mgu-store) fir
 
 Updates show up in the Store.
 
+## Stay in M Sport (iDrive 8)
+
+The car starts every drive with M Mode on ROAD. With **Settings > Stay in M Sport** on, it goes to SPORT by itself and stays there through M1 and M2. Pick ROAD with the M Mode button to leave it for that drive. SPORT turns off some driver assistance, such as lane departure steering. If Overlays or PP DATA has its own M Mode option on, turn theirs off.
+
+It needs a second entry from the Store, **Stay in M Sport**, installed once, then a restart of the head unit. It is a small background tool: no tile, no screen. It only ever presses the M Mode button for ROAD or SPORT, never M1, M2, TRACK or an engine or chassis setting.
+
+The Check page's **M Mode** part shows what the tool sees and has two buttons to try it. Not yet proven in a car.
+
 ## Good to know
 
-- **Read-only.** It only asks for readings. It never writes, codes or clears anything in the car, and it needs no internet once installed.
+- **Read-only, but for one thing.** It asks for readings, and never codes or clears anything. The one thing it can ask the car to do is Stay in M Sport, which is off until you turn it on; the two test buttons on the Check page are the only other use. It needs no internet once installed.
 - **No made-up numbers.** Readings come from the car. A missing or old one shows "--".
 - **Horsepower is worked out** from the car's own torque and engine speed, so it's an estimate, not a dyno number.
 - **Boost** is measured pressure from the engine computer, minus the outside air pressure.

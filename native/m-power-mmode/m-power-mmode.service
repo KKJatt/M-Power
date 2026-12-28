@@ -1,0 +1,20 @@
+[Unit]
+Description=M Power: Stay in M Sport
+After=vsomeipd.service
+RequiresMountsFor=/var/opt
+
+[Service]
+Type=simple
+User=root
+UMask=0077
+RuntimeDirectory=m-power-mmode
+RuntimeDirectoryMode=0711
+ExecStart=/usr/bin/node /var/opt/m-power-mmode/current/main.js
+StandardOutput=journal
+StandardError=journal
+Restart=always
+RestartSec=3
+TimeoutStopSec=8
+
+[Install]
+WantedBy=multi-user.target
