@@ -654,6 +654,18 @@ test('wheelspin', async () => {
     a.car.raw(I.PT, 'ActualValueRPMWheel', { actualValueRPMWheelFLH: 65535, actualValueRPMwheelFRH: 0, actualValueRPMWheelRLH: 900, actualValueRPMWheelRRH: 'x' }); await wait(100); ok(!on(), 'no value is none'); a.close();
 });
 
+test('the red dials and wheelspin at the same time', async () => {
+    let heat = [0, 0], i = 0, g = 0; const c = { mph: 34, rpm: 6700, nm: 640, gear: '2' };
+    const a = await app({ car: c, sets: { animations: true, hpmax: '600' } }), fx = require(path.join(APP, 'effects')), hot = fx.hot, glow = fx.glow;
+    fx.glow = (p, h, ...r) => { if (g++ % 2 === 0) i = 0; return glow(p, h, ...r); }; fx.hot = (p, h, ...r) => { heat[i++] = h; return hot(p, h, ...r); };
+    const run = async (o, n) => { for (let k = 0; k < n; k++) { a.car.set(Object.assign({}, c, o, { mph: 34 + (k % 2) * 0.1 })); await wait(25); } }, sign = () => a.said.last.includes('WHEELSPIN');
+    await wait(1100); await page(a, 1); await wait(1500); await run({ slip: 0.25 }, 50); ok(heat[0] > 0.9 && heat[1] > 0.9 && sign(), 'both show ' + heat + ' ' + sign());
+    const box = a.said.boxes, find = (w) => box.find((b) => b[0] === w), s = find('WHEELSPIN'), hp = find('HP'), lb = find('LB-FT'), psi = find('PSI');
+    ok(s && hp && lb && psi && s[1] > hp[2] && s[2] < lb[1] && s[4] < psi[3], 'the sign stands between the dials, over the boost');
+    await run({ slip: 0.25, rpm: 4000, nm: 300 }, 80); ok(!heat[0] && !heat[1] && sign(), 'less power: the red goes, the sign stays ' + heat + ' ' + sign());
+    await run({ slip: 0 }, 80); ok(heat[0] > 0.9 && !sign(), 'the tires grip: the sign goes, the red stays ' + heat + ' ' + sign()); a.close();
+});
+
 test('the car\'s paint', async () => {
     const { Pictures } = require(path.join(APP, 'pictures')), { PAINTS } = require(path.join(APP, 'colors')), { mask } = require(path.join(APP, 'paint')), BOX = require(path.join(APP, 'badge'));
     let out = {}; const p = new Pictures((i, w, h, d) => { out[i] = { w, h, d }; }, log); p.load(HMI === 8, true); p.tint(null); const plain = out;
