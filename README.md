@@ -12,7 +12,7 @@ For BMWs with **iDrive 7 or iDrive 8**, installed from the [MGU Store](https://g
 
 **Overview**: your car, its transmission, speed, gear, oil temperature, range, and average MPG with a bar for the MPG of right now.
 
-**Power**: big horsepower and torque dials, a boost gauge and the gear, with a mark at the highest reading of the drive. A manual gets a small shifter that shows where the lever is. The two big dials glow red near their end, and a sign comes up when the rear wheels spin.
+**Power**: big horsepower and torque dials, a boost gauge and the gear, with a mark at the highest reading of the drive. A manual gets a small shifter that shows where the lever is. The two big dials glow red near their end, and a wheelspin sign comes up when the car's traction or stability control steps in (on a car that doesn't send that, when the rear wheels spin).
 
 ![The dials near their end, and wheelspin](docs/screens/hot.jpg)
 
@@ -82,7 +82,7 @@ The car in the picture is an M3 for everyone, for now.
 
 | Car | Screen | Status |
 |---|---|---|
-| 2024 G80 M3, manual | iDrive 8 | Driven with 1.3.2 and 1.5.0. 1.6.0 had a short drive, not a detailed test |
+| 2024 G80 M3, manual | iDrive 8 | Driven with 1.3.2, 1.5.0, 1.6.0 (a short drive) and 1.6.1. 1.6.2 has not been in a car yet |
 | 2021 G82 M4, manual | iDrive 7 | Planned |
 
 Every version passes its tests on a computer first, with a simulated car on both screens.
