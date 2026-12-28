@@ -23,8 +23,9 @@ What was unclear, and the safe simple choice made.
 
 **Gear**
 - Reverse on a manual comes from DataPowerTrain2 before anything else, because the first manual source shows the same number for neutral and maybe for reverse.
-- A source that has worked before and now sends an unknown number shows "--". The next source is only asked while a source has never given a gear.
-- DisplayDataServer2 is only on the Check page.
+- A manual's three forward-gear signals (DisplayDataServer2, display data, cluster gear): whichever tells a new gear first is shown, and for 0.6 s another cannot contradict it, as it may only be late. One that sends an unknown number does not hide another's gear; "--" when none tells one.
+- DisplayDataServer2's numbers were read on a 2024 G80 M3 manual with iDrive 8, parked, through the gears: 2 reverse, 3 neutral, 100 to 105 1st to 6th.
+- A gear stays while its struct keeps coming without it: that is no word of another gear. Silent for 1.5 s, it is dropped as before.
 
 **Peak markers**
 - They keep real readings only. Torque, horsepower and boost are read only while the Power or Data page is open, so a peak reached on another page is not seen.
@@ -112,6 +113,7 @@ What was unclear, and the safe simple choice made.
 - Days are dropped by their number (31), not by date: one drive with the clock years ahead would have cleared them all.
 - Seven tabs: on iDrive 7 the space between them is smaller, the words are the same size.
 - The lines on Fuel & Air are kept from the start, not only while that page is open: behind the other pages, and after M Power is left, while the engine runs. The pressure and the seven values are then asked for a second apart, never more than one request waiting. Not on Timer and Health, where nothing is asked of the engine computer, so the lines have a gap for that time.
+- Fuel & Air starts fresh with each drive: its lines and readings are dropped when the car's state says the drive is over, the same moment the peaks go by. Leaving M Power and an engine stopped at a light are not that. A car that does not say its state: the lines age out after their two minutes.
 - "The car is on" is its engine running. Stopped by itself at a light, nothing but the engine speed is asked, and the lines go on when it starts.
 - The lines on Fuel & Air begin at the left with the first reading and grow to the right. Two minutes fill the width, then the oldest leaves at the left. They are not stretched to the width before that, or the whole line would shrink all the time.
 
@@ -119,14 +121,15 @@ What was unclear, and the safe simple choice made.
 - The MPG of right now is the distance over the fuel of the last three seconds, with a new number every second, as cars do it. Standing it is 0, without fuel flowing it stops at 99.
 - Speed: the cluster's own number when the car sends it. Otherwise the measured speed, rounded up, because the cluster read one higher on the road.
 - Gear and the cluster's speed can come by themselves while the car's answers leave them out. Then what came by itself stays valid until it changes.
-- The wheelspin sign goes by the car's own stability and traction control status, the one behind the cluster's light, once that has been seen to change. What its numbers mean is not published, so any change from its resting value counts, together with rear wheels at least 3% faster than the front ones. A value that stays for 5 seconds is the new resting value.
-- Until that status has been seen to change, the wheels alone decide: the rear ones 15% and 4 mph faster, three readings in a row, with the engine pulling. The small difference that tires of different sizes always have is learned while cruising and taken off.
+- The wheelspin sign goes by the car's own stability and traction control status. What its numbers mean is not published: 32 / 32 is what a G80 M3 says at rest, and any other value counts, however the wheels turn (not while standing with them even). A value that stays for 5 seconds is the new resting value. A flash is held 0.3 seconds. The Check page keeps the last six changes with their time, so they can be held against the cluster's light.
+- On a car that says nothing of that status, the wheels alone decide: the rear ones 15% and 4 mph faster, three readings in a row, with the engine pulling. The small difference that tires of different sizes always have is learned while cruising and taken off.
 - Boost target: the commanded pressure in PID 70 first, then BMW's own value (22 4AB0). One that stays at the outside pressure while the boost rises is no target and is dropped.
 - Details keeps each last reading for up to ten minutes, gray after one. A new drive clears it. Nothing on it is older than the drive.
 - What the car sends by itself (engine speed, torque, oil, coolant, outside, tank) is not asked of the engine computer on Details.
 - Up to six values go into one request. How many the car takes is learned: a refusal halves it, two missing answers make it one at a time, and after a few minutes it is tried again. A value that falls silent is asked for alone, so it does not hold up the others. There is still never more than one request waiting.
 - Warm Up shows the engine oil on a manual, as there is no gearbox computer to ask.
 - Fault codes are read when the button is pressed, parked or driving, with 19 02 0C. A read that was left in the middle is not kept.
+- The codes stay on screen until M Power is left, the drive ends or the car is shut off. Then they are hidden until read again. The history behind first and last seen stays on the head unit.
 - A best time stays when fifty newer runs push its run off the list. A speed that jumps from standing is a signal that came back, not a launch. A run whose speed is lost ends with what it had.
 - On the Timer page the engine computer is not asked for anything: the times come from the car's own speed signal.
 
@@ -134,3 +137,6 @@ What was unclear, and the safe simple choice made.
 - A value and its target (cams, valve lift, high pressure fuel, mixture), and the wastegate's open and drive, are asked for equally often. Targets came every 15 seconds beside actual values of every 2, so they could not be compared.
 - The Check page has a fourth part, Engine values: the answers as they come for what stayed "--" or looked wrong. It is asked for only while that part is open, one identifier a request, service 22 only. No scale or layout is changed until the bytes from the car are seen.
 - The particulate filter rows (temperature and soot) are gone: M3s sold in the US do not appear to have that filter, and both rows said nothing useful in the car.
+- Oil life (411A): the car's bytes fit BMW's DME8 description (DME8FF_R, OELZUSTAND) once the step is 1/512 of a percent; the 0.1953125 used before was 100 times too big. The MIT-licensed idrive7-apps (cauliflowermossgrape) reads it the same way. 2024 G80 M3: 27 DC 00 00 00 1A 64 13 is 19.9 % by hours, 0 % by fuel, 480 h.
+- Battery charge comes from the car's own signal (CDS statusBattery2, conditionBatteryChargingCondition, %), as idrive7-apps' Redline HUD and Live Data read it; the engine computer is asked only where the car sends none. Not seen on a car with M Power yet.
+- The Engine values part also asks the engine computer F150, 402B, 5853 and 40AD and shows the bytes only. No layout is used from them until the car's answers are seen.

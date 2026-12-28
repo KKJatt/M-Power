@@ -25,7 +25,7 @@ From the drive with 1.5.0:
 - **Boost target** has a second, standard source, tried first.
 - **Speed** is the cluster's, or rounded up like it.
 - **Details** asks for several values at once, starts with what it has not shown yet, and keeps the last reading, gray once it is over a minute old.
-- **Wheelspin** goes by the car's own traction control status, like the light in the cluster. Until that is seen to work, the wheels must differ about twice as much as before.
+- **Wheelspin** goes by the car's own traction control status, like the light in the cluster. Only on a car that does not send it do the wheels alone decide.
 - **Gear test** on the Check page also shows what the display data holds.
 
 What only the car can prove: that the gear shows at a light with the clutch down, that it gives a boost target, and that the traction status changes with the light.

@@ -22,7 +22,11 @@ function readPng(buf) {
         else if (type === 'IEND') break;
         at = d + n + 4;
     }
-    const raw = zlib.inflateSync(Buffer.concat(parts)), row = w * 4, out = new Uint8Array(row * h);
+    // unpacked in one piece, and unfiltered where it lies (each row goes over bytes already read): a car picture is up to
+    // 3 MB, and it is read again when colours change, so no more copies than needed
+    const row = w * 4, raw = zlib.inflateSync(Buffer.concat(parts), { chunkSize: (row + 1) * h + 64 });
+    if (raw.length < (row + 1) * h) throw new Error('PNG: cut short');
+    const out = new Uint8Array(raw.buffer, raw.byteOffset, row * h);
     for (let y = 0; y < h; y++) {
         const f = raw[y * (row + 1)], s = y * (row + 1) + 1, o = y * row, up = o - row;
         for (let i = 0; i < row; i++) {
@@ -100,37 +104,55 @@ class Pictures {
             this.has[k] = null;
             try {
                 const p = readPng(fs.readFileSync(path.join(__dirname, want[k])));
-                this.src[k] = p; this.tinted[k] = null;
+                p.file = want[k]; this.src[k] = p; this.tinted[k] = null;
                 this.has[k] = { id: ID[k], w: p.w, h: p.h };
             } catch (e) { this.log.warn('picture ' + want[k] + ': ' + (e && e.message || e)); }
         });
     }
     /**
      * The pictures with the paint, seats and headlights chosen (look: colors.js; null: as they are). only: these pictures and no others, for a page that shows one.
+     * A repainted picture's original (up to 3 MB) stays only while colours are being tried on such a page: it is read again for the next colour.
      */
     tint(look, only) {
         const seats = look && look.seats, lights = look && look.lights, paint = look && look.paint, key = [seats ? seats.rgb : '', lights || '', paint || ''].join('|');
         (only || Object.keys(this.src)).forEach((k) => {
             const p = this.src[k], b = BADGE[FILE[k]];
-            if (!p || this.tinted[k] === key) return;
-            this.tinted[k] = key;
-            let d = p.data;
-            if (seats || lights || (paint && FILE[k])) {
-                d = new Uint8ClampedArray(p.data);
-                const each = (q, fn) => {
-                    const x0 = Math.round(q[0] * p.w), x1 = Math.round((q[0] + q[2]) * p.w), y1 = Math.round((q[1] + q[3]) * p.h);
-                    for (let y = Math.round(q[1] * p.h); y < y1; y++) for (let x = x0, i = (y * p.w + x0) * 4; x < x1; x++, i += 4) if (d[i + 3]) fn(i);
-                };
-                if (paint && FILE[k]) {
-                    const m = this.masks[k] || (this.masks[k] = mask(p.w, p.h));
-                    for (let n = 0, i = 0; n < m.length; n++, i += 4) if (m[n] && d[i + 3]) repaint(d, i, paint, m[n]);
+            if (!p) return;
+            if (this.tinted[k] !== key) {
+                this.tinted[k] = key;
+                if (!this.original(k)) return;
+                let d = p.data;
+                const own = !only && p.painted !== false;        // not kept after this, and the renderer has not got it: painted where it lies
+                p.painted = !!(seats || lights || (paint && FILE[k]));
+                if (p.painted) {
+                    d = own ? new Uint8ClampedArray(p.data.buffer, p.data.byteOffset, p.data.length) : new Uint8ClampedArray(p.data);
+                    const each = (q, fn) => {
+                        const x0 = Math.round(q[0] * p.w), x1 = Math.round((q[0] + q[2]) * p.w), y1 = Math.round((q[1] + q[3]) * p.h);
+                        for (let y = Math.round(q[1] * p.h); y < y1; y++) for (let x = x0, i = (y * p.w + x0) * 4; x < x1; x++, i += 4) if (d[i + 3]) fn(i);
+                    };
+                    if (paint && FILE[k]) {
+                        const m = this.masks[k] || (this.masks[k] = mask(p.w, p.h));
+                        for (let n = 0, i = 0; n < m.length; n++, i += 4) if (m[n] && d[i + 3]) repaint(d, i, paint, m[n]);
+                    }
+                    if (seats && FILE[k]) each(CABIN, (i) => { if (!inside(b, i >> 2, p.w)) reseat(d, i, seats); });
+                    if (lights) (FILE[k] ? LAMPS : [[0, 0, 1, 1]]).forEach((q) => each(q, (i) => relight(d, i, lights)));
+                    d = new Uint8Array(d.buffer, d.byteOffset, d.length);
                 }
-                if (seats && FILE[k]) each(CABIN, (i) => { if (!inside(b, i >> 2, p.w)) reseat(d, i, seats); });
-                if (lights) (FILE[k] ? LAMPS : [[0, 0, 1, 1]]).forEach((q) => each(q, (i) => relight(d, i, lights)));
-                d = new Uint8Array(d.buffer);
+                this.set(ID[k], p.w, p.h, d);
             }
-            this.set(ID[k], p.w, p.h, d);
+            if (!only && p.painted) { p.data = null; delete this.masks[k]; }
         });
+    }
+    /** The picture as in its file, read again if it was let go of. false: it can't be, and the picture stays as it is. */
+    original(k) {
+        const p = this.src[k];
+        if (p.data) return true;
+        try {
+            const q = readPng(fs.readFileSync(path.join(__dirname, p.file)));
+            if (q.w !== p.w || q.h !== p.h) throw new Error('another size');
+            p.data = q.data;
+        } catch (e) { this.log.warn('picture ' + p.file + ': ' + (e && e.message || e)); }
+        return !!p.data;
     }
     /** The soft light in the theme's colour. */
     lights(t) {

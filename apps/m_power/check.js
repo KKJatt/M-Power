@@ -46,6 +46,7 @@ function answer(x, got, U) {
     const old = got.lost || steady() - got.t > PROBE_OLD ? '  (old)' : '';
     if (u[0] === 0x7F) return ['refused, code ' + hex(u.slice(2, 3)) + old, '--'];
     const d = u.slice(3), say = (v) => { const w = written(x.k, v, U); return w.v + (w.u ? ' ' + w.u : ''); }, raw = hex(d) + old;
+    if (!x.k) return [raw, ''];                 // (bytes only: they get the rest of the row, some answers are long)
     const good = read(x.k, x.way, d);
     if (good !== null) return [raw, say(good)];
     const r = decode(x.way, d);
@@ -141,9 +142,9 @@ function checkSheet(feed, info) {
             if (i % n === 0) ['Value', 'Car sends', 'Reads as'].forEach((h, k) => r.text(h, X + [0, 270, 510][k], top + 22, 21, t.dim, BOLD));
             const c = answer(x, feed.boost.probed[x.id], U());
             r.fillRect(X, y, W2, 1.5, t.line);
-            cell(about(x.k).name + '  ' + x.id, 0, 255);
-            cell(c[0], 270, 225, !/^[0-9A-F]{2}/.test(c[0]));
-            cell(c[1], 510, W2 - 510);
+            cell((x.name || about(x.k).name) + '  ' + x.id, 0, 255);
+            cell(c[0], 270, c[1] ? 225 : W2 - 270, !/^[0-9A-F]{2}/.test(c[0]));
+            if (c[1]) cell(c[1], 510, W2 - 510);
         });
         most = 0;
     };

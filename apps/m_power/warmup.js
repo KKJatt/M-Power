@@ -129,30 +129,18 @@ class Gearbox {
         this._next(120);
     }
     temp(now) {
-        const p = this._pick(isNum(now) ? now : steady());
-        return p ? p.v : null;
+        return this._pick(isNum(now) ? now : steady());
     }
     tempF(now) {
         const c = this.temp(now);
         return c === null ? null : toF(c);
     }
-    source(now) {
-        const p = this._pick(isNum(now) ? now : steady());
-        return p ? p.name : null;
-    }
-    detail(now) {
-        const p = this._pick(isNum(now) ? now : steady());
-        if (p) return p.detail;
-        if (this.egs.every((e) => e.gone)) return 'Signal only';
-        return null;
-    }
     _pick(now) {
-        for (let i = 0; i < this.egs.length; i++) {
-            const e = this.egs[i], v = e.val.get(now);
-            if (v !== null) return { v, name: 'EGS', detail: 'EGS ' + e.did.toString(16).toUpperCase() };
+        for (const e of this.egs) {
+            const v = e.val.get(now);
+            if (v !== null) return v;
         }
-        const v = this.sig.get(now);
-        return v !== null ? { v, name: 'signal', detail: 'Vehicle signal' } : null;
+        return this.sig.get(now);
     }
     _next(ms) {
         clearTimeout(this.timer);

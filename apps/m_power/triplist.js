@@ -52,7 +52,7 @@ function layout(L) {
 /** A table: five rows, a name (and the time under it), then distance, fuel, average and cost under one another. */
 function table(p, t, G, b, title, units, rows) {
     const step = G.h / 5, first = b.w * G.day, cw = (b.w - first) / 4, right = (i) => b.x + first + cw * (i + 1);
-    p.text(title, b.x, G.head, G.name, t.text, { font: 'bold', spacing: 2 });
+    p.text(title, b.x, G.head, G.name, t.sel, { font: 'bold', spacing: 2 });
     units.forEach((u, i) => p.text(u, right(i), G.head, Math.min(G.unit, G.unit * cw * 0.92 / Math.max(1, p.width(u, G.unit, SMALL))), t.dim, { font: 'label', align: 'right' }));
     p.rect(b.x, G.head + G.name * 0.56, b.w, 2, t.edge);
     rows.forEach((r, i) => {
@@ -67,7 +67,7 @@ function trips(p, t, d, L) {
     const s = texts(d), G = layout(L), b = G.blocks[0];
     backdrop(p, t, L);
     [1, 2].forEach((i) => p.rect(G.blocks[i].x - G.gap / 2, G.top, 1.5, G.h, t.edge));
-    p.text(s.title, b.x, G.head, G.name, t.text, { font: 'bold', spacing: 2 });
+    p.text(s.title, b.x, G.head, G.name, t.sel, { font: 'bold', spacing: 2 });
     p.text(s.since, b.x + b.w, G.head, G.unit, t.dim, { font: 'label', align: 'right' });
     p.rect(b.x, G.head + G.name * 0.56, b.w, 2, t.edge);
     // two large ones, then two rows of three
@@ -79,7 +79,7 @@ function trips(p, t, d, L) {
     };
     const tall = G.h * 0.4, low = G.h * 0.3;
     [0, 1].forEach((i) => cell(s.cells[i], b.x + i * b.w * 0.54, G.top + 4, b.w * (i ? 0.46 : 0.52), G.big));
-    s.cells.slice(2).forEach((c, i) => { const y = G.top + tall + Math.floor(i / 3) * low; if (!(i % 3)) p.rect(b.x, y - 2, b.w, 1.5, t.edge); cell(c, b.x + (i % 3) * b.w / 3, y + G.label * 0.15, b.w / 3 - G.unit * 0.5, G.size); });
+    s.cells.slice(2).forEach((c, i) => { const y = G.top + tall + Math.floor(i / 3) * low; if (!(i % 3)) p.rect(b.x, y - 2, b.w, i ? 1.5 : 3, i ? t.edge : t.arc); cell(c, b.x + (i % 3) * b.w / 3, y + G.label * 0.15, b.w / 3 - G.unit * 0.5, G.size); });
     table(p, t, G, G.blocks[1], 'TOTALS', s.units, s.totals);
     table(p, t, G, G.blocks[2], 'LAST TRIPS', s.units, s.last);
     const m = G.blocks[1], step = G.h / 5;
