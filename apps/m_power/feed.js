@@ -582,10 +582,12 @@ class Feed {
         let ended = false;
         watchCondition(this.ctx.signals, this.log, (n) => {
             this.condN = n; this.condT = steady(); this.coldStarts.driving(n >= 8 && n <= 10, this.condT); this._trips();
-            if (n <= 5) ended = true;
-            else if (n >= 8 && n <= 10 && ended) { ended = false; this.snap = {}; this.peak = NO_PEAKS(); this.g = NO_G(); }
+            if (n <= 5) { ended = true; this._driveEnded(); }
+            else if (n >= 8 && n <= 10 && ended) { ended = false; this._driveEnded(); this.snap = {}; this.peak = NO_PEAKS(); this.g = NO_G(); }
         }).then((s) => { this.cond = s; this._apply(); });
     }
+    /** A drive is over (not an engine stopped at a light): Fuel & Air starts fresh. Again when the next begins, for what came in between. */
+    _driveEnded() { this.trend = {}; this.demoTrend = {}; this.trendT = 0; this.trendN++; this.boost.forget(); }
     peaks() { return this.settings.get('demo') ? this.demoPeak : this.peak; }
     resetPeak(k) { if (k !== 'g') { this.peaks()[k] = null; return; } if (this.settings.get('demo')) this.demoG = NO_G(); else this.g = NO_G(); }
     resetColdStarts() { this.coldStarts.reset(); }
