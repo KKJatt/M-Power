@@ -10,7 +10,7 @@ For BMWs with **iDrive 7 or iDrive 8**, installed from the [MGU Store](https://g
 
 ## The pages
 
-**Overview**: your car, its transmission, speed, gear, oil temperature, range, and average MPG with a bar for the MPG of right now.
+**Overview**: your car, its transmission, speed, gear, oil temperature, range, and all-time average MPG (the same as All time on Trips) with a bar for the MPG of right now.
 
 **Power**: big horsepower and torque dials, a boost gauge and the gear, with a mark at the highest reading of the drive. A manual gets a small shifter that shows where the lever is. The two big dials glow red near their end, and a wheelspin sign comes up when the car's traction or stability control steps in (on a car that doesn't send that, when the rear wheels spin).
 
