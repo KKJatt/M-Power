@@ -1,13 +1,16 @@
 # M Power: release notes
 
-## Version 1.6.1: Fuel & Air from the start, less going on after you leave
+## Version 1.6.1: a new Warm Up page, Fuel & Air from the start, less going on after you leave
 
+- **Warm Up**: oil, coolant and gearbox oil temperatures with the time to ready, a Ready sign and the safe rev limit. It lists only the times the engine was revved past that limit while cold. The everyday start log is no longer shown, though starts are still saved.
 - **Fuel & Air**: its lines are kept from when M Power opens, on every tab but Timer and Health, and after you leave it, while the engine runs.
-- **Leaving M Power**: only trips and the Fuel & Air lines go on. Trips stop when the car is switched off. Peak marks, g-force highs, wheelspin and cold starts are only taken while M Power is on screen, and the highs start again with the next drive. The app itself stays loaded.
+- **Leaving M Power**: only trips and the Fuel & Air lines go on. Trips stop when the car is switched off. Peak marks, g-force highs and wheelspin are only taken, and cold starts and cold revs only counted, while M Power is on screen. The highs start again with the next drive. The app itself stays loaded.
 - **Details**: targets are read as often as the values beside them. The two particulate filter rows are gone.
-- **Check page**: the new **Engine values** shows what the engine computer sends for the rows that stayed "--" or looked wrong.
+- **Timer**: the column titles and the line under the clock use the theme's color.
+- **Check page**: the new **Engine values** shows what the engine computer sends for the rows that stayed "--" or looked wrong, and marks answers older than ten seconds "(old)".
+- **Fixes**: after you come back to M Power, no more made-up or wrongly warm engine starts in Warm Up or a false wheelspin sign. On a car whose engine computer gives no boost pressure, fuel use and a manual's gear keep their pace.
 
-What only the car can prove: which values Engine values shows as answered, and that videos in other apps play as before while Fuel & Air goes on.
+What only the car can prove: which values Engine values shows as answered, and that videos in other apps play as before while Fuel & Air goes on, and that Warm Up's temperatures and time to ready match the drive.
 
 ## Version 1.6.0: Timer, Warm Up and Health, and fixes from the second drive
 
