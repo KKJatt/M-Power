@@ -113,6 +113,7 @@ What was unclear, and the safe simple choice made.
 - Days are dropped by their number (31), not by date: one drive with the clock years ahead would have cleared them all.
 - Seven tabs: on iDrive 7 the space between them is smaller, the words are the same size.
 - The lines on Fuel & Air are kept from the start, not only while that page is open: behind the other pages, and after M Power is left, while the engine runs. The pressure and the seven values are then asked for a second apart, never more than one request waiting. Not on Timer and Health, where nothing is asked of the engine computer, so the lines have a gap for that time.
+- Fuel & Air starts fresh with each drive: its lines and readings are dropped when the car's state says the drive is over, the same moment the peaks go by. Leaving M Power and an engine stopped at a light are not that. A car that does not say its state: the lines age out after their two minutes.
 - "The car is on" is its engine running. Stopped by itself at a light, nothing but the engine speed is asked, and the lines go on when it starts.
 - The lines on Fuel & Air begin at the left with the first reading and grow to the right. Two minutes fill the width, then the oldest leaves at the left. They are not stretched to the width before that, or the whole line would shrink all the time.
 

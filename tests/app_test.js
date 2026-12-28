@@ -831,6 +831,16 @@ test('the lines go on behind other pages and after the app is left, while the ca
     state(10); a.car.set({ rpm: 800 }); await wait(3000); ok(await count(2500) > 0, 'and again when the engine runs'); a.close();
 });
 
+test('a new drive starts Fuel & Air fresh; leaving and a stop at a light do not', async () => {
+    const a = await app({ car: RUN, ecu: FULL }), state = (n) => a.car.raw(I.COND, 'VehicleCondition', { statusConditionVehicle: n });
+    const row = (k) => { const at = a.said.last.indexOf(k); return a.said.last.slice(at, at + 9); };
+    await page(a, 3); await wait(300); a.car.set({ psi: -6.5 }); await wait(1500); a.car.set({ psi: 14.2 }); await wait(700); ok(row('Boost').includes('-6.5'), 'the low is in the line ' + row('Boost'));
+    a.visible(false); a.car.set({ rpm: 0 }); await wait(3500); a.car.set({ rpm: 800 }); await wait(2000); a.visible(true); await wait(500); ok(row('Boost').includes('-6.5'), 'kept over leaving and a stop at a light ' + row('Boost'));
+    state(5); await wait(200); state(10); await wait(2500); ok(!row('Boost').includes('-6.5') && row('Boost').includes('14.2'), 'a new drive: only its own ' + row('Boost'));
+    // switched off with M Power away, on again: nothing of the drive before
+    a.car.set({ psi: -9 }); await wait(1500); a.visible(false); state(5); a.car.set({ psi: 14.2 }); await wait(1500); state(10); await wait(500); a.visible(true); await wait(2000); ok(!row('Boost').includes('-9.0') && !row('Intake air').includes(undefined), 'and after being away ' + row('Boost')); a.close();
+});
+
 test('the lines run from left to right', async () => {
     const { trace } = require(path.join(APP, 'fuelair')), b = { x: 100, y: 0, w: 480, h: 100, line: 4 };
     const draw = (pts, start, now) => { const o = { x: [], dot: null, under: [] }; pts.start = start; trace({ rect() {}, line(x0, y0, x1) { o.x.push(x0, x1); }, circle(x) { o.dot = x; }, under(q) { o.under.push([q[0][0], q[q.length - 1][0]]); } }, { arc: '#ff0000' }, b, { pts, now, ms: 120000, span: 1 }); return o; };
