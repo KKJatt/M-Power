@@ -260,7 +260,8 @@ class ColdStarts {
         this.drive = !!on;
         if (!on) { this.over = true; if (this.running) { this.running = false; this.stoppedAt = isNum(now) ? now : this.now(); } }
     }
-    rpm(r, now) {
+    /** away: M Power is not on the screen. Whether the engine runs is followed, but nothing is counted: not then, and not as a start on coming back */
+    rpm(r, now, away) {
         if (!isNum(r)) return;
         const t = isNum(now) ? now : this.now();
         if (!this.running && r > RUN_RPM) {
@@ -269,7 +270,7 @@ class ColdStarts {
             const again = !this.run || (t - this.stoppedAt >= OFF_MS && (this.drive === null || this.over));
             // (opened again during a drive: that engine start is counted already)
             const gap = this.wall() - this.s.seen;
-            if (!this.run && gap >= 0 && gap < RESUME_MS) this.run = { counted: true, revved: true };
+            if ((!this.run && gap >= 0 && gap < RESUME_MS) || (again && away)) this.run = { counted: true, revved: true };
             else if (again) {
                 this.run = { t0: t, at: this.wall(), oil: null, cold: false, revved: false, counted: false };
                 const c = this._oilNow(t);
@@ -281,6 +282,7 @@ class ColdStarts {
             this.stoppedAt = t;
         }
         if (this.running && Math.abs(this.wall() - this.s.seen) >= SEEN_MS) { this.s.seen = this.wall(); this.save(); }
+        if (away) return;
         const run = this.run, oil = this._oilNow(t);
         if (this.running && run && run.counted && !run.revved && oil !== null && oil < this.warm()) {
             const lim = this.limit(oil);
