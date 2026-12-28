@@ -1,20 +1,36 @@
 # M Power
 
-Live gauges for your BMW's center screen: horsepower, torque, boost, gear, temperatures, tires and g-force.
+Live gauges and a trip computer for your BMW's center screen: horsepower, torque, boost, gear, temperatures, tires, g-force and about 80 more engine values.
 For BMWs with **iDrive 7 or iDrive 8**, installed from the [MGU Store](https://github.com/robertnisipeanu/mgu-store).
 
 ![Overview](docs/screens/overview.jpg)
 ![Power](docs/screens/power.jpg)
+
+*All pictures here are made on a computer with a made-up drive.*
+
+## The pages
+
+**Overview**: your car, its transmission, speed, gear, oil temperature, range, and average MPG with a bar for the MPG of right now.
+
+**Power**: big horsepower and torque dials, a boost gauge and the gear, with a mark at the highest reading of the drive. A manual gets a small shifter that shows where the lever is. The two big dials glow red near their end, and a sign comes up when the rear wheels spin.
+
+![The dials near their end, and wheelspin](docs/screens/hot.jpg)
+
+**Data**: engine, temperatures, fuel, battery, all four tires and a live g-force circle.
+
 ![Data](docs/screens/data.jpg)
 
-*Made on a computer with a made-up drive.*
+**Fuel & Air**: boost and its target, intake and charge air, fuel pressures, ignition timing and exhaust temperature, each with a graph of the last two minutes.
 
-## What it shows
+![Fuel & Air](docs/screens/fuelair.jpg)
 
-- **Overview**: your car's model and transmission, speed, gear, oil temperature, range, and average MPG with a bar for the MPG of right now.
-- **Power**: big horsepower and torque dials, a boost gauge and the gear, with a mark at the highest reading of the drive.
-  A manual gets a small shifter that shows where the lever is. The two big dials glow red near their end, and a sign comes up when the driven wheels spin.
-- **Data**: everything on one page. Engine, temperatures, fuel, battery, all four tires and a live g-force circle.
+**Trips**: distance, MPG, fuel, cost and time of this drive, totals for today, 7 days, 30 days and all time, and your last five trips. All time is the car's own mileage.
+
+![Trips](docs/screens/trips.jpg)
+
+**Details**: everything else the engine computer tells, on one page: oil, fuel, boost, valves, ignition, battery, and timing, misfires and roughness for each cylinder.
+
+![Details](docs/screens/details.jpg)
 
 ## Make it yours
 
@@ -24,10 +40,14 @@ For BMWs with **iDrive 7 or iDrive 8**, installed from the [MGU Store](https://g
 | Car color | 24 BMW paints, such as Isle of Man Green, Portimao Blue, Sao Paulo Yellow and Alpine White |
 | Seat color | Black, Silverstone, Ivory White, Fiona Red, Kyalami Orange, Tartufo, Yas Marina Blue, Fjord Blue |
 | Headlight color | 8 ready colors, or mix any color you like |
-| Horsepower and torque dials | Automatic for your car, or type the number where the circle should end |
+| Horsepower and torque dials | Automatic for your car, or type the number where the circle should end (100 to 1500) |
+| Record trips | On or off |
+| Gas price | Type yours to see what each trip costs |
 | Units | US (mph, °F, gal, lb-ft, psi) or metric (km/h, °C, L, Nm, bar) |
 | Full screen | Covers the car's top and climate bars (iDrive 8). Tap the middle to bring them back |
-| Car and transmission | Starts as a G80 M3. Pick your own, or let it find your car |
+| Car and transmission | Found by itself, or pick your own |
+
+![Four of the 24 car colors](docs/screens/colors.jpg)
 
 Works with touch and the iDrive controller. In Settings, tap a question mark, or push the controller right, to see what a setting does.
 
@@ -35,7 +55,7 @@ Works with touch and the iDrive controller. In Settings, tap a question mark, or
 
 It's built for any BMW with iDrive 7 or iDrive 8 that can run the MGU Store, not only M cars.
 
-- **It starts as a G80 M3.** In Settings, Car model, pick yours or **Detect automatically** (BMWs sold in the US from 2019 on). What you pick stays.
+- **It finds your car by itself** (BMWs sold in the US from 2019 on). If it only shows "BMW", pick yours in Settings, Car model. What you pick stays.
 - **M cars** can also be picked by hand: M2, M3, M4, M5, M8, X3 M, X4 M, X5 M, X6 M and XM.
 - **Any other BMW** can use "Other BMW", with dials that suit a wide range of cars.
 - **Manual or automatic**: both are supported.
@@ -47,10 +67,10 @@ The car in the picture is an M3 for everyone, for now.
 
 | Car | Screen | Status |
 |---|---|---|
-| 2024 G80 M3, manual | iDrive 8 | First drive done with 1.3.2, 1.4.0 has the fixes from it |
+| 2024 G80 M3, manual | iDrive 8 | First drive done with 1.3.2. The pages new in 1.5.0 are next |
 | 2021 G82 M4, manual | iDrive 7 | Planned |
 
-So far it has passed its tests on a computer, with a simulated car on both screens, and it has been on one drive in a real M3.
+Every version passes its tests on a computer first, with a simulated car on both screens.
 
 **Tried it in yours?** Open an [issue](https://github.com/KKJatt/M-Power/issues) with your model, year, iDrive version
 and a photo of **Settings > Check page**. Good or bad, it helps the next person. The page doesn't show your VIN.
@@ -72,6 +92,7 @@ Updates show up in the Store.
 - **No made-up numbers.** Readings come from the car. A missing or old one shows "--".
 - **Horsepower is worked out** from the car's own torque and engine speed, so it's an estimate, not a dyno number.
 - **Boost** is measured pressure from the engine computer, minus the outside air pressure.
+- **Trips count while M Power is running**, also with another app on screen. All time's fuel is the car's own count if it gives one. If not, it's worked out from the mileage and the car's average, and marked "fuel estimated".
 - **Your VIN stays in the car.** It's only used to find your model, and it's never saved, logged or sent.
 - **Demo** in Settings plays a made-up drive, clearly marked, so you can look around while parked.
 
@@ -87,6 +108,6 @@ Keep your eyes on the road. Leave the gauges to your passenger.
 - A build needs a folder `oap-sdk` with the BMW SDK (a stand-in is enough on a PC): `python3 kit/tools/build.py m_power`.
 - The preview, the app in one HTML file: `node tools/make_preview.js` after a build.
 - To use another car picture: replace `art/car-source.png` (a car on a plain green background) and run `python3 tools/make_car.py`.
-- Decisions are in [DECISIONS.md](DECISIONS.md), and where the facts come from in [docs/SOURCES.md](docs/SOURCES.md).
+- What changed in each version is in [REPORT.md](REPORT.md), decisions in [DECISIONS.md](DECISIONS.md), and sources for the numbers in [docs/SOURCES.md](docs/SOURCES.md).
 
 Not a BMW product. GPL-3.0-or-later. See [LICENSE](LICENSE), [NOTICE](NOTICE) and [kit/LICENSE](kit/LICENSE).

@@ -63,7 +63,8 @@ kept.cur.end = now - 1000;
 const trips = { page: 4, car, trips: kept, sets: { price: '389' } };
 jobs['trips-some'] = trips; jobs['trips-some-metric'] = Object.assign({}, trips, { sets: { price: '389', units: 'metric' }, theme: 'm_blue' });
 jobs['trips-off'] = Object.assign({}, trips, { sets: { trips: false } });
-[3, 4, 5].forEach((page) => { jobs[NAMES[page] + '-demo'] = { page, sets: { demo: true, price: '389' }, wait: page === 3 ? 14000 : 400 }; });
+// (Fuel & Air for two minutes, so its lines are full)
+[3, 4, 5].forEach((page) => { jobs[NAMES[page] + '-demo'] = { page, sets: { demo: true, price: '389' }, wait: page === 3 ? 126000 : 400 }; });
 if (HMI === 8) { jobs['trips-some-full'] = Object.assign({}, trips, { sets: { price: '389', fullscreen: true } });  }
 jobs['price pad'] = { car, sets: { price: '389' }, do: ['settings', 'Gas price'], wait: 300 };
 Object.keys(jobs).forEach((n) => { if (!jobs[n].nocar) jobs[n].ecu = Object.assign({ dids: jobs[n].page > 2 ? ENGINE : undefined }, fuel); if (jobs[n].page > 2 && !jobs[n].stale && !jobs[n].wait) jobs[n].wait = jobs[n].page === 4 ? 300 : jobs[n].page === 5 ? 9000 : 2600; });

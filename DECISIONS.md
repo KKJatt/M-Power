@@ -90,7 +90,7 @@ What was unclear, and the safe simple choice made.
 - A new install starts on "Detect automatically". A car that already has saved settings keeps them.
 - The dials end at 1500 at most, in the units they are typed in.
 - With Animations off both are still shown, but stand still.
-- Boost keeps its scale: only horsepower and torque were asked for.
+- Boost keeps its scale.
 - A dial's end typed in hp is kept in hp, and changes with the units.
 - The paint is recolored in the car from outlines around the painted panels, so the photo is untouched and Matte Black is the photo itself. Carbon, glass, lights and badges stay as they are.
 
@@ -106,7 +106,7 @@ What was unclear, and the safe simple choice made.
 - Cars with two engine computers (the V8s) show ignition timing for four cylinders: this one only has its own side.
 - Fuel in the oil is left out, because BMW's value counts ethanol with it.
 - Details is one page. What moves is asked for every 2 seconds, the rest every 15, the one most overdue first. A value this car refuses, or never answers, is asked for less and less often, so it does not hold up the others.
-- Fuel & Air: Mixture and Fuel use now were confusing. Boost target and Exhaust after cat stand there instead; the two are on Details.
+- Fuel & Air: Boost target stands beside Boost, to compare the two. Mixture and Fuel use now are on Details.
 - All time comes from the car. The miles are the odometer. For the fuel, the engine computer is asked for the lifetime totals the law wants kept (09 17, or 22 F817), then for BMW's own (22 4102, 22 4095), only with Trips open. Nobody has published what a BMW answers, so an answer counts only with exactly the right length, miles that go with the odometer and an MPG between 4 and 80. It is kept in trips.json.
 - If none of them fits: the odometer divided by the car's own average, marked "fuel estimated". That average starts again whenever it is reset, so it can be off. All time's cost is all those gallons at today's gas price.
 - Days are dropped by their number (31), not by date: one drive with the clock years ahead would have cleared them all.

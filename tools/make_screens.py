@@ -27,6 +27,8 @@ def sheet(file, rows, gap=10):
 
 for page in PAGES:
     pic('v8', page + '-fiona', 1150).save(os.path.join(HERE, page + '.jpg'), quality=88)
+for page in ['fuelair', 'trips', 'details']:
+    pic('v8', page + '-demo', 1150).save(os.path.join(HERE, page + '.jpg'), quality=88)
 sheet('hot.jpg', [[pic('v8', 'power-hot-fiona', 688), pic('v8', 'power-slip', 688)]])
 sheet('colors.jpg', [[pic('v8', 'overview-paint-' + c, 688) for c in r] for r in (('isle', 'portimao'), ('saopaulo', 'alpine'))])
 sheet('themes.jpg', [[pic('v8', p + '-' + t, 688) for p in PAGES[:2]] for t in THEMES])

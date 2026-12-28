@@ -10,7 +10,8 @@ the app is for. The dials, the icon and the pages are original drawings. The bad
    M Power is built on it: the app kit in kit/, the build tools and the way the tests work come from it, changed in 2026.
 
 2. The app kit in kit/ is based on idrive7-apps by cauliflowermossgrape
-   (https://github.com/cauliflowermossgrape/idrive7-apps), used under the MIT License below.
+   (https://github.com/cauliflowermossgrape/idrive7-apps), used under the MIT License below. The trip computer
+   (apps/m_power/trips.js) and the engine computer's values (apps/m_power/engine.js) are adapted from its Live Data app.
 
 3. The car picture (art/car-source.png and the pictures made from it in apps/m_power) was made in Google Gemini,
    using the car picture of bdangal/g80-apps (https://github.com/bdangal/g80-apps) for the pose.
