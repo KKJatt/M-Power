@@ -295,7 +295,7 @@ test('tabs, swipes, quick taps', async () => {
     await swipe(W * 0.7, W * 0.3); await swipe(W * 0.7, W * 0.3); await wait(100); ok(on() === 2 && !a.clicked().length, 'past Power: Data'); const has = (x) => a.said.last.includes(x);
     await swipe(W * 0.7, W * 0.3); ok(has('Low pressure fuel'), 'then Fuel & Air'); await swipe(W * 0.7, W * 0.3); ok(has('TOTALS'), 'Trips'); await swipe(W * 0.7, W * 0.3); ok(has('BEST TIMES') && has('LAST RUNS'), 'Timer');
     await swipe(W * 0.7, W * 0.3); ok(has('Gas pedal') && !a.clicked().length, 'and Details');
-    await swipe(W * 0.7, W * 0.3); ok(has('COLD STARTS') && has('ENGINE') && !has('GEARBOX') && !a.clicked().length, 'and Warm Up');
+    await swipe(W * 0.7, W * 0.3); ok(has('REVVED COLD') && has('Coolant') && !a.clicked().length, 'and Warm Up');
     await swipe(W * 0.7, W * 0.3); ok(has('SERVICE') && has('FAULT CODES') && !a.clicked().length, 'and Health');
     await swipe(W * 0.7, W * 0.3); await wait(100); ok(a.clicked().includes('BTN_SETTINGS'), 'and past Health: Settings'); await a.tab(2); await wait(100); ok(on() === 2, 'the Data tab');
     for (let i = 0; i < 40; i++) { a.touch(1, 300 + (i * 397) % (W - 400), 100 + (i * 131) % 500); a.touch(3, 300 + (i * 397) % (W - 400), 100 + (i * 131) % 500); if (i % 3 === 0) a.hu.display.onTab(i % 2); }
@@ -976,6 +976,8 @@ test('warm up: cold starts and gearbox oil', async () => {
     ok(cs.stats().starts === 1 && cs.stats().cold === 1 && cs.stats().revved === 0, 'first cold start counted');
     cs.rpm(5000, clock + 1000);
     ok(cs.stats().revved === 1 && cs.stats().last[0].revved === true, 'revved past cold limit counted');
+    cs.rpm(5600, clock + 1200); cs.rpm(4000, clock + 1400);
+    ok(cs.stats().hits.length === 1 && cs.stats().hits[0].rpm === 5600 && cs.stats().hits[0].oil === 24 && cs.stats().revved === 1, 'once a start, with its highest rpm');
     // brief stop (< 30 s, auto start-stop) does not count a second start
     cs.rpm(0, clock + 2000); clock += 15000; cs.rpm(1000, clock);
     ok(cs.stats().starts === 1, 'brief stop ignored');
@@ -984,6 +986,16 @@ test('warm up: cold starts and gearbox oil', async () => {
     ok(cs.stats().starts === 2 && cs.stats().cold === 1, 'warm start counted');
     cs.reset();
     ok(cs.stats().starts === 0 && cs.stats().last.length === 0, 'reset clears counts');
+
+    // how long until warm: told once it has risen for a minute, forgotten after a gap
+    { const { Eta, texts } = require(path.join(APP, 'warmup')), e = new Eta();
+        for (let i = 0; i <= 5; i++) e.add(104 + i * 2, i * 10000); ok(e.minutes(176, 50000) === null, 'too soon to say');
+        for (let i = 6; i <= 12; i++) e.add(104 + i * 2, i * 10000); ok(e.minutes(176, 120000) === 4, 'about 4 minutes: ' + e.minutes(176, 120000));
+        ok(e.minutes(176, 200000) === null, 'old readings say nothing'); e.add(140, 400000); ok(e.a.length === 1, 'a gap starts over');
+        const U = require(path.join(APP, 'units')).units(false), s = (w) => texts({ units: U, warmup: w }).status;
+        ok(s({ oilF: 212, coolantF: 201 }).word === 'Ready' && s({ oilF: 176, coolantF: 176 }).word === 'Ready', 'warm');
+        ok(s({ oilF: 104, coolantF: 201, eta: { oil: 7 } }).value === 'about 7 min' && s({ oilF: 104, gearboxF: 86, eta: { oil: 7 } }).value === 'working it out', 'the slowest one counts');
+        ok(s({ coolantF: 201 }).word === 'No data' && s({ oilF: 284 }).word === 'Hot', 'no oil reading, and hot'); }
 
     const mv = new Moving(false);
     mv.put(50, 1000); ok(mv.get(1500) === null, 'unsure source waits until it moves');
@@ -994,14 +1006,14 @@ test('warm up: cold starts and gearbox oil', async () => {
     { clock = 1000; const c = make(null); c.oil(20, clock); clock += 60000; c.rpm(900, clock); ok(c.stats().starts === 0 && c.wantsOil(clock) === 'now', 'an old oil reading is not used'); c.oil(22, clock + 1000); ok(c.stats().starts === 1 && c.stats().last[0].oil === 22 && c.wantsOil(clock) === 'on', 'the next one is'); }
     { clock = 1000; const c = make(null); c.driving(true, clock); c.oil(20, clock); c.rpm(900, clock); c.rpm(0, clock + 1000); clock += 90000; c.oil(40, clock); c.rpm(900, clock); ok(c.stats().starts === 1, 'the engine stopping at a light'); c.driving(false, clock); clock += 60000; c.driving(true, clock); c.oil(38, clock); c.rpm(900, clock); ok(c.stats().starts === 2, 'the next drive counts'); }
     { clock = 1000; let c = make(dir); c.oil(20, clock); c.rpm(900, clock); c.save(); clock += 120000; c = make(dir); c.oil(60, clock); c.rpm(900, clock); ok(c.stats().starts === 1, 'opened again during the drive'); clock += 3 * 3600000; c = make(dir); c.oil(15, clock); c.rpm(900, clock); ok(c.stats().starts === 2, 'and the next start hours later');
-        fs.writeFileSync(path.join(dir, 'warmup.json'), '{"starts":3,"last":[null,{"at":"x"},{"at":5,"oil":20}]}'); ok(make(dir).stats().last.length === 1, 'damaged entries go'); fs.writeFileSync(path.join(dir, 'warmup.json'), '{"sta'); ok(make(dir).stats().starts === 0, 'a broken file starts over'); }
+        fs.writeFileSync(path.join(dir, 'warmup.json'), '{"starts":3,"last":[null,{"at":"x"},{"at":5,"oil":20}]}'); ok(make(dir).stats().last.length === 1, 'damaged entries go'); fs.writeFileSync(path.join(dir, 'warmup.json'), '{"starts":3,"revved":1,"last":[{"at":5,"oil":20,"revved":true},{"at":4,"oil":30}]}'); const old = make(dir).stats(); ok(old.hits.length === 1 && old.hits[0].at === 5 && old.hits[0].rpm === null && old.last.length === 2, 'a file of 1.6.0: its revved start is listed, its starts are kept'); fs.writeFileSync(path.join(dir, 'warmup.json'), '{"sta'); ok(make(dir).stats().starts === 0, 'a broken file starts over'); }
     const auto = { carOpts: { manual: false }, sets: { gearbox: 'A' } };
     let m = await app({ car: { rpm: 900, oilF: 86 }, ecu: { egs: { 0x6000: [100] } } }); m.car.requests = []; await page(m, 7); await until(() => after(m, 'Engine oil') === '86', 3000, 'a manual: its engine oil ' + m.said.last); await wait(800);
-    ok(m.said.last.includes('ENGINE') && !m.said.last.includes('GEARBOX') && !m.car.requests.some((r) => r.target === 0x18), 'and no gearbox computer is asked'); m.hu.settings.set('units', 'metric'); await until(() => after(m, 'Engine oil') === '30', 500, 'in metric'); m.close();
+    ok(m.said.last.includes('Coolant') && m.said.last.includes('Gearbox oil') && !m.car.requests.some((r) => r.target === 0x18), 'and no gearbox computer is asked'); m.hu.settings.set('units', 'metric'); await until(() => after(m, 'Engine oil') === '30', 500, 'in metric'); m.close();
     const a = await app(Object.assign({ car: { rpm: 900, oilF: 86 }, ecu: { egs: { 0x6000: [100] } } }, auto));
     await page(a, 7);
     await until(() => after(a, 'Gearbox oil') === '140', 3000, 'EGS 6000: 60 C -> 140 F ' + a.said.last);
-    ok(a.said.last.includes('GEARBOX') && a.said.last.includes('COLD STARTS') && a.said.last.includes('EGS 6000'), 'Warm Up labels shown');
+    ok(a.said.last.includes('Warming up') && a.said.last.includes('REVVED COLD') && a.said.last.includes('Safe rev limit') && a.said.last.includes('Ready at 176 °F'), 'Warm Up labels shown');
     a.hu.settings.set('units', 'metric'); await wait(250);
     ok(after(a, 'Gearbox oil') === '60', 'metric gearbox oil 60 C');
     a.close();
