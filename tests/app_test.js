@@ -977,7 +977,9 @@ test('warm up: cold starts and gearbox oil', async () => {
     cs.rpm(5000, clock + 1000);
     ok(cs.stats().revved === 1 && cs.stats().last[0].revved === true, 'revved past cold limit counted');
     cs.rpm(5600, clock + 1200); cs.rpm(4000, clock + 1400);
-    ok(cs.stats().hits.length === 1 && cs.stats().hits[0].rpm === 5600 && cs.stats().hits[0].oil === 24 && cs.stats().revved === 1, 'once a start, with its highest rpm');
+    ok(cs.stats().hits.length === 1 && cs.stats().hits[0].rpm === 5600 && cs.stats().hits[0].oil === 24 && cs.stats().revved === 1, 'one time, with its highest rpm');
+    cs.rpm(2900, clock + 1500); cs.rpm(4200, clock + 1600);
+    ok(cs.stats().revved === 2 && cs.stats().hits[0].rpm === 4200 && cs.stats().hits[1].rpm === 5600 && cs.wantsOil(clock + 1600) === 'on', 'back under the limit and past it again: a second time');
     // brief stop (< 30 s, auto start-stop) does not count a second start
     cs.rpm(0, clock + 2000); clock += 15000; cs.rpm(1000, clock);
     ok(cs.stats().starts === 1, 'brief stop ignored');
@@ -994,7 +996,9 @@ test('warm up: cold starts and gearbox oil', async () => {
         ok(e.minutes(176, 200000) === null, 'old readings say nothing'); e.add(140, 400000); ok(e.a.length === 1, 'a gap starts over');
         const U = require(path.join(APP, 'units')).units(false), s = (w) => texts({ units: U, warmup: w }).status;
         ok(s({ oilF: 212, coolantF: 201 }).word === 'Ready' && s({ oilF: 176, coolantF: 176 }).word === 'Ready', 'warm');
-        ok(s({ oilF: 104, coolantF: 201, eta: { oil: 7 } }).value === 'about 7 min' && s({ oilF: 104, gearboxF: 86, eta: { oil: 7 } }).value === 'working it out', 'the slowest one counts');
+        ok(s({ oilF: 104, coolantF: 201, eta: { oil: 7 } }).value === 'about 7 min' && s({ oilF: 104, gearboxF: 86, gearboxCounts: true, eta: { oil: 7 } }).value === 'working it out', 'the slowest one counts');
+        ok(s({ oilF: 212, coolantF: 201, gearboxF: 86 }).word === 'Ready' && s({ oilF: 212, gearboxF: 290 }).word === 'Ready', 'the engine computer\'s gearbox reading does not decide');
+        const d = new Eta(); [150, 160, 170, 140, 142, 144, 146, 148, 150, 152].forEach((f, i) => d.add(f, i * 10000)); ok(d.minutes(176, 90000) === 2, 'after a dip: ' + d.minutes(176, 90000));
         ok(s({ coolantF: 201 }).word === 'No data' && s({ oilF: 284 }).word === 'Hot', 'no oil reading, and hot'); }
 
     const mv = new Moving(false);

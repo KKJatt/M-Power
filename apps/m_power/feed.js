@@ -633,7 +633,7 @@ class Feed {
             const egs = this.gearboxOil.tempF(t), oilF = this._get('oil', t), coolantF = this._get('coolant', t), gearboxF = egs !== null ? egs : this.boost.val('gearbox', t);
             this.eta.gearbox.add(gearboxF, t);
             const to = (k, c) => this.eta[k].minutes(c * 1.8 + 32, t);
-            return { warmup: { oilF, coolantF, gearboxF, eta: { oil: to('oil', 80), coolant: to('coolant', 80), gearbox: to('gearbox', 60) }, stats: this.coldStarts.stats() } };
+            return { warmup: { oilF, coolantF, gearboxF, gearboxCounts: egs !== null, eta: { oil: to('oil', 80), coolant: to('coolant', 80), gearbox: to('gearbox', 60) }, stats: this.coldStarts.stats() } };
         }
         if (page === 'trips') return { trips: trips(), records: !!this.settings.get('trips') };
         const list = page === 'fuelair' ? TILES.map((x) => x[0]) : page === 'details' ? this.shown(EVERYTHING) : null;

@@ -16,6 +16,7 @@ const OFF_MS = 30000, OIL_WAIT_MS = 30000, OIL_FRESH_MS = 30000;
 const SEEN_MS = 60000, RESUME_MS = 10 * 60000;    // how often a running engine is noted, and how soon after it the app was only opened again
 const COLD_C = 40, WARM_OIL_C = 80;
 const COLD_LIMIT_RPM = 3500, REDLINE_RPM = 7200;
+const REARM_RPM = 500, PEAK_SAVE_MS = 1000;     // back this far under the limit, the next time past it counts again
 const LAST = 8;
 
 // each temperature of the page, in C: warm from, hot from
@@ -53,6 +54,10 @@ class Eta {
         if (a.length && now - a[a.length - 1].t < ETA_STEP_MS) return;
         a.push({ t: now, f });
         while (now - a[0].t > ETA_WINDOW_MS) a.shift();
+        // (after a dip, as when the thermostat opens: from its lowest point on)
+        let low = 0;
+        a.forEach((q, i) => { if (q.f < a[low].f) low = i; });
+        a.splice(0, low);
     }
     /** Whole minutes to targetF, or null while it cannot be told */
     minutes(targetF, now) {
@@ -290,7 +295,7 @@ class ColdStarts {
         const r = this.run;
         if (!r || !this.running) return '';
         if (!r.counted) return now - r.t0 <= OIL_WAIT_MS ? 'now' : '';
-        return !r.revved && isNum(this.oilC) && this.oilC < this.warm() ? 'on' : '';
+        return isNum(this.oilC) && this.oilC < this.warm() ? 'on' : '';
     }
     /** What the car says of itself: a drive goes on, or it is over (then the engine is off, whether or not its speed was sent) */
     driving(on, now) {
@@ -316,24 +321,29 @@ class ColdStarts {
         } else if (this.running && r < STOP_RPM) {
             this.running = false;
             this.stoppedAt = t;
+            if (this.run && this.run.hit) { this.run.hit = null; this.save(); }
         }
         if (this.running && Math.abs(this.wall() - this.s.seen) >= SEEN_MS) { this.s.seen = this.wall(); this.save(); }
+        this._revs(r, t);
+    }
+    /** Each time the revs go past the safe limit of a cold engine: counted, and kept with its oil and highest rpm */
+    _revs(r, t) {
         const run = this.run, oil = this._oilNow(t);
-        if (this.running && run && run.counted && !run.revved && oil !== null && oil < this.warm()) {
-            const lim = this.limit(oil);
-            if (isNum(lim) && r > lim) {
-                run.revved = true;
-                this.s.revved += 1;
-                if (run.entry) run.entry.revved = true;
-                run.hit = { at: this.wall(), oil: Math.round(oil), rpm: Math.round(r) };
-                this.s.hits = [run.hit].concat(this.s.hits).slice(0, LAST);
-                this.ver++;
-                this.save();
-            }
-        }
-        // (the highest of that run, while the oil is still cold)
-        if (this.running && run && run.hit && oil !== null && oil < this.warm() && r >= run.hit.rpm + 100) {
+        if (!this.running || !run || !run.counted || oil === null) return;
+        const cold = oil < this.warm(), lim = cold ? this.limit(oil) : null;
+        if (run.hit) {
+            if (!cold || r < lim - REARM_RPM) { run.hit = null; this.save(); return; }
+            if (r < run.hit.rpm + 100) return;
             run.hit.rpm = Math.round(r);
+            this.ver++;
+            if (t - run.savedT >= PEAK_SAVE_MS) { run.savedT = t; this.save(); }
+        } else if (isNum(lim) && r > lim) {
+            run.revved = true;
+            this.s.revved += 1;
+            if (run.entry) run.entry.revved = true;
+            run.hit = { at: this.wall(), oil: Math.round(oil), rpm: Math.round(r) };
+            run.savedT = t;
+            this.s.hits = [run.hit].concat(this.s.hits).slice(0, LAST);
             this.ver++;
             this.save();
         }
@@ -396,7 +406,8 @@ function texts(d) {
             frac: c === null ? null : frac(c), warm: frac(warmC), hot: frac(hotC),
         };
     });
-    const oil = cards[0], cold = cards.filter((q) => q.state === 'cold'), hot = cards.filter((q) => q.state === 'hot');
+    // (the gearbox decides the sign only where its own computer or the car's signal tells it: the engine computer's reading of it is shown, not relied on)
+    const oil = cards[0], counted = cards.filter((q) => q.key !== 'gearbox' || w.gearboxCounts), cold = counted.filter((q) => q.state === 'cold'), hot = counted.filter((q) => q.state === 'hot');
     // the whole car: the engine's oil has to be known; what the car does not send is not waited for
     let status;
     if (hot.length) status = { state: 'hot', word: 'Hot', label: 'Take it easy', value: hot.map((q) => q.name).join(', ') };
