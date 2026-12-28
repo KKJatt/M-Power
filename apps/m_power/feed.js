@@ -84,6 +84,8 @@ const NUMBERS = {
     sport: { i: I.FES, f: 'statusSwitchDriveDynamicSport2', m: 'displayBoostPressure', k: () => null, ms: FAST, old: 1500, name: 'Sport display boost', u: '', d: 0, raw: true },
     // what the car counts of the fuel it injects: its step is learned (trips.js Flow)
     inject: { i: I.CDS2, f: 'statusInjectionVolume', m: 'injectionVolumeFuelEngine', k: () => null, ms: SLOW, old: 3500, name: 'Fuel counter', u: '', d: 0, raw: true },
+    // what the car itself says of the 12 V battery (Details, where the engine computer does not give it)
+    battery: { i: I.CDS, f: 'statusBattery2', m: 'conditionBatteryChargingCondition', k: (r) => (r > 100 || r <= 0 ? null : r), ms: RARE, old: 35000, name: 'Battery charge', u: '%', d: 0 },
     // the Data page
     coolant: { i: I.CDS, f: 'statusEngineTemperature', m: 'temperatureEngineDrive', k: (r) => (r >= 255 || r < 0 ? null : F(r - 48)), ms: SLOW, old: 6000, name: 'Coolant', u: '\u00b0F', d: 0 },
     outside: { i: I.ENV, f: 'ExteriorTemperature', m: 'temperatureExterior', k: (r) => (r >= 255 || r < 0 ? null : F(r * 0.5 - 40)), ms: RARE, old: 35000, name: 'Outside temperature', u: '\u00b0F', d: 0 },
@@ -113,7 +115,7 @@ const OWN_UNITS = { i: I.VEH, f: 'statusNewCurrentUnitsStatusExt' };
 const PAGE = {
     overview: ['speed', 'shown', 'rpm', 'oil', 'range', 'avg'], power: ['rpm', 'torque', 'speed'],
     data: ['speed', 'shown', 'rpm', 'torque', 'oil', 'coolant', 'outside', 'gLong', 'gLat', 'fuel', 'range', 'odo', 'avg', 'time'].concat(TIRE_KEYS),
-    fuelair: ['rpm'], trips: ['speed', 'rpm', 'odo', 'avg'], timer: ['speed', 'rpm', 'gLong', 'outside'], details: ['rpm', 'torque', 'oil', 'coolant', 'outside', 'fuel'], warmup: ['rpm', 'oil', 'coolant'], health: ['odo'],
+    fuelair: ['rpm'], trips: ['speed', 'rpm', 'odo', 'avg'], timer: ['speed', 'rpm', 'gLong', 'outside'], details: ['rpm', 'torque', 'oil', 'coolant', 'outside', 'fuel', 'battery'], warmup: ['rpm', 'oil', 'coolant'], health: ['odo'],
 };
 const GEARED = ['overview', 'power', 'data', 'timer'];       // the pages that show or log the gear
 const TRIP = ['speed', 'rpm', 'inject'];            // what a trip is recorded from
@@ -125,7 +127,7 @@ const GEARS = {
 };
 const NO_PEAKS = () => ({ hp: null, torque: null, boost: null }), NO_G = () => ({ up: 0, down: 0, left: 0, right: 0, all: 0 });
 // what Details shows that the car sends by itself (engine.js: feed): nothing has to be asked for it
-const SENT = { rpm: 'rpm', torque: 'torque', oil: 'oil', coolant: 'coolant', outside: 'outside', tank: 'fuel' };
+const SENT = { rpm: 'rpm', torque: 'torque', oil: 'oil', coolant: 'coolant', outside: 'outside', tank: 'fuel', soc: 'battery' };
 const SNAP_MS = 10 * 60000, SNAP_DIM = 60000;       // Details keeps a reading until the next one, so long at most; older than a minute it is dimmed
 const ECO_MS = 3000, ECO_NEW = 1000;               // the mileage now: over the last three seconds, a new number each second
 const GEAR_OLD = 1500, PAIR_MS = 250, NO_GEAR_MS = 1000, RUN_MS = 3000, RUN_RPM = 400;
