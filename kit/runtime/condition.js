@@ -86,11 +86,6 @@ function powerState(v) {
     if (SLEEP.includes(n)) return 'sleep';
     return Object.keys(POWER).some((k) => POWER[k] === n) ? 'off' : undefined;
 }
-/** a powerStateDetailed value (name or number) -> true (in use), false (off / going to sleep), undefined (invalid) */
-function powerOn(v) {
-    const state = powerState(v);
-    return state === undefined ? undefined : state === 'on';
-}
 /** onPower(on, raw, sleeping). Only the diagnostic link needs changes between screen off and sleep. */
 function watchPower(signals, log, onPower, opts) {
     if (!signals || typeof signals.watch !== 'function') return Promise.resolve(null);
@@ -106,4 +101,4 @@ function watchPower(signals, log, onPower, opts) {
     }, log)).catch((e) => { if (log) log.warn('power mode: ' + (e && e.message || e)); return null; });
 }
 
-module.exports = { CONDITIONS, IFACE, FIELDS, conditionOf, fromValue, isParked, watchCondition, POWER, powerOn, watchPower };
+module.exports = { CONDITIONS, IFACE, FIELDS, conditionOf, fromValue, isParked, watchCondition, POWER, watchPower };

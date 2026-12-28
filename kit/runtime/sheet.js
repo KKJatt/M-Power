@@ -1,7 +1,7 @@
 'use strict';
 /**
  * sheet.js - pages the kit draws over an app's own page with the GPU renderer (full-screen
- * layout, mgu-render/1): the settings and cards such as the Service app's item details.
+ * layout, mgu-render/1): the settings and an app's own pages.
  *
  * A sheet is driven by the display (display.js openSheet):
  *   draw(r, t)  draw on r (a 1600 x 520 Recorder, the app's page coordinates); returns the touch
@@ -16,11 +16,9 @@
  *   listSheet(settings)     the app's settings: a row per setting, a list of values to pick from; opts.extra: the
  *                           app's own rows at the very bottom ({ label, value, open() -> a sheet shown in its place,
  *                           its Back / 'close' back to the settings })
- *   cardSheet(spec)         a card: title, rows of label and value, action buttons
  *   list(), pill()          the settings' scrolling rows and round buttons, for an app's own sheets
  */
 const { withAlpha } = require('./canvas');
-const G = require('./gauges');
 const { t: translate } = require('./i18n');
 
 /** what is drawn in plain white */
@@ -292,72 +290,5 @@ function helpSheet(s) {
     };
 }
 
-/* ---------------- card ---------------- */
-/**
- * spec: { title, heading, subtitle, color, rows: [[label, value]], note, actions: [{ label, run, color, primary }] }
- * (rows / note / actions may be functions, read on each frame). An action's run() may return
- * 'close' (or a promise of it).
- */
-function cardSheet(spec) {
-    const get = (k) => (typeof spec[k] === 'function' ? spec[k]() : spec[k]);
-    const sh = {
-        title: spec.title || '',
-        focus: 0, controller: false, onClose: null,
-        draw(r, t) {
-            r.clear(t.bg);
-            const targets = [];
-            const actions = get('actions') || [];
-            this.focus = Math.max(-1, Math.min(this.focus, actions.length - 1));
-            const x = 40, y = TOP + 6, w = W - 80, h = BOTTOM + (r.extra || 0) - y - 4;
-            r.roundRect(x, y, w, h, 6, withAlpha(ink(t), 0.05));
-            const accent = get('color') || t.sel || t.accent;
-            r.fillRect(x, y, 4, h, accent);
-            r.text(fit(r, get('heading') || '', 40, w - 260, 'bold'), x + 44, y + 64, 40, t.text, { font: 'bold' });
-            const sub = get('subtitle');
-            if (sub) r.text(fit(r, sub, 24, w - 90), x + 44, y + 102, 24, accent);
-            // close: top right
-            const cw = 150, cx = x + w - cw - 24, cy = y + 24;
-            pill(r, t, cx, cy, cw, 46, 'Close', this.controller && this.focus === -1);
-            targets.push({ x: cx - 10, y: cy - 6, w: cw + 20, h: 58, act: () => 'close' });
-            // label / value tiles
-            const rows = (get('rows') || []).filter(Boolean);
-            const tw = (w - 88 - (rows.length - 1) * 20) / Math.max(1, rows.length), ty = y + 136, th = 132;
-            rows.forEach((rw, i) => {
-                const tx = x + 44 + i * (tw + 20);
-                r.roundRect(tx, ty, tw, th, 6, withAlpha(ink(t), 0.06));
-                r.text(String(rw[0]).toUpperCase(), tx + 24, ty + 40, 20, t.dim, { font: 'bold', spacing: 1.5 });
-                r.text(fit(r, rw[1] == null ? '--' : rw[1], 44, tw - 48, 'bold'), tx + 24, ty + 102, 44, rw[2] || t.text, { font: 'bold' });
-            });
-            const note = get('note');
-            if (note) r.text(fit(r, note, 24, w - 88), x + 44, ty + th + 50, 24, t.dim);
-            // actions: bottom right
-            let ax = x + w - 24;
-            const ay = y + h - 24 - 58;
-            for (let i = actions.length - 1; i >= 0; i--) {
-                const a = actions[i], aw = Math.max(200, r.textWidth(a.label, 24, { font: 'bold' }) + 80);
-                ax -= aw;
-                pill(r, t, ax, ay, aw, 58, a.label, this.controller ? i === this.focus : !!a.primary, { color: a.color });   // (-1: Close)
-                targets.push({ x: ax, y: ay, w: aw, h: 58, act: () => a.run && a.run() });
-                ax -= 20;
-            }
-            return targets;
-        },
-        move(d) {
-            this.controller = true;
-            const n = (get('actions') || []).length;
-            this.focus = Math.max(-1, Math.min(n - 1, this.focus + d));     // -1: Close
-        },
-        press() {
-            this.controller = true;
-            if (this.focus === -1) return 'close';
-            const a = (get('actions') || [])[this.focus];
-            return a && a.run ? a.run() : null;
-        },
-        back() { return 'close'; },
-        /** on Close: pushed up, the controller goes to the header's tabs */
-        top() { return this.focus === -1; },
-    };
-    return sh;
-}
 
-module.exports = { listSheet, cardSheet, list, pill, TOP };
+module.exports = { listSheet, list, pill, TOP };

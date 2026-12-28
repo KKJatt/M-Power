@@ -242,13 +242,4 @@ function parseDtcReply(uds, params) {
     return { ok: true, nrc: null, dtcs: out };
 }
 
-/** ISO 14229 DTC status byte -> the label we show + severity. */
-function statusInfo(b) {
-    if (b & 0x01) return { label: 'ACTIVE', sev: 'crit' };
-    if (b & 0x80) return { label: 'WARNING LAMP', sev: 'crit' };
-    if (b & 0x04) return { label: 'PENDING', sev: 'warn' };
-    if (b & 0x08) return { label: 'STORED', sev: 'warn' };
-    return { label: 'HISTORY', sev: 'dim' };
-}
-
-module.exports = { Diag, parseDtcReply, statusInfo, toBytes, hex, NRC, ALL, replyTo };
+module.exports = { Diag, parseDtcReply, toBytes, hex, NRC, ALL, replyTo };

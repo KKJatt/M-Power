@@ -8,7 +8,6 @@ const { withAlpha } = require('./kit/canvas');
 
 const A0 = -132, A1 = 132;
 const IN = 93.5, OUT = 100;                 // the band
-const FOOT = 100 * Math.cos((180 - A1) * Math.PI / 180) + 2;       // how far down it reaches: open at the bottom
 const rad = (d) => d * Math.PI / 180;
 const at = (r, a) => [Math.sin(rad(a)) * r, -Math.cos(rad(a)) * r];
 /** The angle of value v on a scale from 0 to max; past the end it rests at the end. */
@@ -59,4 +58,4 @@ function hands(p, t, o) {
     p.text(o.unit, 0, uy, us, t.dim, { font: 'bold', align: 'center', spacing: o.small ? 1 : 0.8 });
 }
 
-module.exports = { face, hands, angle, steps, A0, A1, FOOT };
+module.exports = { face, hands, angle, steps, A0, A1 };
