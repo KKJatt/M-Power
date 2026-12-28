@@ -67,7 +67,7 @@
         "Tap the middle of the screen and the car's bars come back for a moment,",
         "together with M Power's own bar (the pages and Settings).",
         "The very top and bottom edges still belong to the car: tap the middle, not there.",
-        "You can always swipe left or right to change pages."] },
+        "You can always swipe left or right to change pages; their names show for a moment."] },
     { "key": "model", "label": "Car model", "type": "choice", "default": "auto",
       "options": [["auto", "Detect automatically"], ["g80", "G80 M3"], ["g82", "G82 M4"], ["g83", "G83 M4 Convertible"], ["g87", "G87 M2"], ["f87", "F87 M2"],
         ["f90", "F90 M5"], ["g90", "G90 M5"], ["g99", "G99 M5 Touring"], ["f91", "F91 M8 Convertible"], ["f92", "F92 M8 Coupe"], ["f93", "F93 M8 Gran Coupe"],
