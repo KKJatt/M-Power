@@ -248,12 +248,16 @@ function createCar(o) {
                 .then((r) => { const no = refused(r); if (no) failed = new Error('refused: ' + no); }, (e) => { failed = e; })
                 .then(() => { answered = true; });
             await sleep(Math.max(0, PRESS_MS - (o.now() - at)));
+            const late = !answered;
             // not waited for past this: a press that hangs must not hold the button down
             await release();                      // always, also when the press timed out
             await call;
             if (failed && failed.stuck) stuck = true;
             // a late press may still have reached the car after the release: let go once more
-            if (!answered || (failed && failed.stuck)) await release();
+            if (late || (failed && failed.stuck)) {
+                o.release.set(true);              // noted again: if this one hangs, the fresh process sends it
+                await release();
+            }
             if (failed) throw new Error('the press was not answered: ' + failed.message);
         } finally {
             pressing = false;
@@ -272,8 +276,8 @@ function createCar(o) {
             if (stopped) return;
             if (o.now() >= releaseAt) letGo();
             if (o.now() >= retryAt) {
-                retryAt = o.now() + retryWait;
-                if (!ends[DRIVE] || !ends[CONDITION]) retryWait = Math.min(RETRY_MAX_MS, retryWait * 2);
+                retryAt = o.now() + (o.release.due() ? RETRY_MS : retryWait);
+                if ((!ends[DRIVE] || !ends[CONDITION]) && !o.release.due()) retryWait = Math.min(RETRY_MAX_MS, retryWait * 2);
                 setUp();
             }
             if (o.now() < askAt) return;

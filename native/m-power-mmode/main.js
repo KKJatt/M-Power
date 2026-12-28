@@ -11,11 +11,12 @@ const SILENT_DUE_MS = 6000, SILENT_MS = 20000, AGAIN_MS = 3000, AGAIN_MAX_MS = 6
 const now = () => process.hrtime()[0] * 1000;
 const releaseDue = () => { try { return JSON.parse(fs.readFileSync('/run/m-power-mmode.state.json', 'utf8')).release === true; } catch (e) { return false; } };
 
-let child = null, heard = 0, born = 0, again = AGAIN_MS, stopping = false;
+let child = null, spoke = false, heard = 0, born = 0, again = AGAIN_MS, stopping = false;
 function start() {
     child = fork(path.join(__dirname, 'service.js'), [], { env: Object.assign({}, process.env, { VSOMEIP_APPLICATION_NAME: 'm-power-mmode-' + process.pid }) });
     heard = born = now();
-    child.on('message', () => { heard = now(); });
+    spoke = false;
+    child.on('message', () => { heard = now(); spoke = true; });
     child.on('exit', () => {
         child = null;
         if (stopping) process.exit(0);
@@ -26,7 +27,8 @@ function start() {
 }
 // (the steady clock: it stands still while the head unit sleeps and does not move when the car sets the time)
 setInterval(() => {
-    if (child && now() - heard > (releaseDue() ? SILENT_DUE_MS : SILENT_MS)) { console.warn('the worker stopped answering'); child.kill('SIGKILL'); }
+    // (the short limit only for a child that has spoken: a slow start must not be cut off before it lets go)
+    if (child && now() - heard > (spoke && releaseDue() ? SILENT_DUE_MS : SILENT_MS)) { console.warn('the worker stopped answering'); child.kill('SIGKILL'); }
 }, 2000);
 const stop = () => { stopping = true; if (child) child.kill('SIGTERM'); else process.exit(0); };
 process.on('SIGTERM', stop);

@@ -138,6 +138,7 @@ async function run(options) {
         car.tick();
         logic.tick();
     }, c.tickMs || TICK_MS));
+    if (process.send) process.send('alive', () => {});
     if (process.send) timers.push(setInterval(() => { if (process.connected) process.send('alive', () => {}); }, BEAT_MS));
 
     async function close(then) {

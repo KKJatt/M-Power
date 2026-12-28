@@ -281,7 +281,10 @@ test('two signals during a press: the button is still let go (main.js and the un
 });
 
 test('end to end: a press answered late is not taken for a hang', async () => {
-    let gone = false; const u = await unit({ late: 505, onSlept: () => { gone = true; } }); await u.ask({ op: 'sport' }); await wait(1500); assert.deepStrictEqual(u.hu.presses, [2, 0]); assert(!gone); await u.stop();
+    let gone = false; const u = await unit({ late: 505, onSlept: () => { gone = true; } }); await u.ask({ op: 'sport' }); await wait(1500); assert.deepStrictEqual(u.hu.presses, [2, 0, 0]); assert(!gone); await u.stop();
+});
+test('end to end: a press answered after the release gets a second one', async () => {
+    const u = await unit({ late: 900 }); await u.ask({ op: 'sport' }); await wait(2000); assert.deepStrictEqual(u.hu.presses, [2, 0, 0]); await u.stop();
 });
 test('end to end: a release that hangs asks for a fresh process, also with nothing but the release to send', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mmode-')); fs.writeFileSync(path.join(dir, 'state.json'), '{"release":true}');
