@@ -18,6 +18,7 @@
  *   feed.signals()  every signal as the check page lists it
  */
 const { Gear, RAW, SOURCES } = require('./gear');
+const { selectionOf } = require('./kit/car');
 const { Boost } = require('./boost');
 const { identify, named, nameOf, Dials } = require('./cars');
 const { units, KIND } = require('./units');
@@ -318,7 +319,12 @@ class Feed {
         SOURCES.forEach((k) => {
             if (GEARS[k].i !== i || GEARS[k].f !== f) return;
             // (the display data comes in parts: one without a gear leaves the last one as it was)
-            if (v && ((k === 'data' && v.currentGear === undefined) || (k === 'data2' && v.gear === undefined))) { this._part(k, asked); this.heard[k] = now; return; }
+            if (v && ((k === 'data' && v.currentGear === undefined) || (k === 'data2' && v.gear === undefined))) { this._part(k, asked);
+                // (only an unbroken chain holds a gear: after a silence the old one stays gone)
+                const last = this.raw[k];
+                if (last && now - Math.max(last.t, this.heard[k] || 0) <= GEAR_OLD) this.heard[k] = now;
+                return;
+            }
             if (asked) this.answered[k] = true;
             const c = this._count(k, now);
             c.v = v ? RAW[k](v) : null; c.whole = v;
@@ -402,12 +408,18 @@ class Feed {
         const w = this.subs[s.i];
         return !!(w && w.available && w.can && (!w.can(s.f) || (!this.answered[k] && ((w.fails && w.fails[s.f] >= 3) || this.partial[k] >= 3))));
     }
+    _reverse(now) {
+        const v = this._gearValue('select', now), x = v ? selectionOf(v.statusGearSelectionDrive) : undefined;
+        return !!x && x.gear === -1;
+    }
     _gearValue(k, now) {
         if (k === 'engine') { const b = this.boost, g = b.now('gear', now), i = b.now('inner', now); return g === null && i === null ? null : { gear: g, inner: i }; }
         const x = this.raw[k], s = GEARS[k];
         if (!x || !x.whole) return null;
         // (a part without the gear says the sender is there and has no other gear to tell: the last one holds)
-        return now - Math.max(x.t, this.heard[k] || 0) <= GEAR_OLD || this._sentOnly(k, s) ? x.whole : null;
+        // (not while reverse is in: an older forward gear must not hide it)
+        const held = k !== 'select' && this._reverse(now) ? 0 : this.heard[k] || 0;
+        return now - Math.max(x.t, held) <= GEAR_OLD || this._sentOnly(k, s) ? x.whole : null;
     }
 
     /* ---------------- what is asked for ---------------- */

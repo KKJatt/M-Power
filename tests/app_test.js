@@ -523,8 +523,12 @@ test('a gear the car stops repeating stays while its display data still comes', 
     await until(() => after(a, 'GEAR') === '3', 1500, 'third');
     // from now on every answer is a part without a gear, as after lifting off with the lever left where it is
     a.car.o.part = true; await wait(2500); ok(after(a, 'GEAR') === '3', 'it stays: ' + after(a, 'GEAR'));
-    // nothing at all from it any more: not held
-    a.car.silent.push(I.DDS + '.functionalLibraryData'); await until(() => after(a, 'GEAR') === NONE, 2500, 'gone'); a.close();
+    // reverse is not hidden by the gear held from before
+    a.car.raw(I.INFO, 'DataPowerTrain2', { statusGearSelectionDrive: 'R' }); await until(() => after(a, 'GEAR') === 'R', 2500, 'reverse');
+    a.car.raw(I.INFO, 'DataPowerTrain2', { statusGearSelectionDrive: 'INITIALISIERUNG' }); a.car.o.part = false; await until(() => after(a, 'GEAR') === '3', 1500, 'third again');
+    // nothing at all from it any more: not held, and a part that comes later does not bring the old gear back
+    a.car.silent.push(I.DDS + '.functionalLibraryData'); await until(() => after(a, 'GEAR') === NONE, 2500, 'gone');
+    a.car.silent.pop(); a.car.o.part = true; await wait(800); ok(after(a, 'GEAR') === NONE, 'not back: ' + after(a, 'GEAR')); a.close();
 });
 
 test('the 2024 G80 M3 as its Check page showed it: only DisplayDataServer2 tells the gear', async () => {
@@ -543,9 +547,11 @@ test('two gear signals: whichever tells a shift first is shown, and the slower o
     const g = new Gear(), now = {}, shown = () => g.now((k) => now[k] || null, 'M').text;
     const data = (x, t) => { now.data = { currentGear: x }; g.note('data', now.data, t); };
     const cluster = (x, t) => { now.cluster = { dummy1: x, dummy4: 7 }; g.note('cluster', now.cluster, t); };
-    data(101, 0); cluster(2, 100); ok(shown() === '2', 'second');
+    data(3, 0); cluster(2, 50); ok(shown() === 'N', 'a first word does not take over');
+    cluster(2, 900); ok(shown() === 'N', 'nor does one it goes on repeating');
+    data(101, 1000); cluster(1, 1100); cluster(2, 1700); ok(shown() === '2', 'second');
     cluster(3, 2000); ok(shown() === '3', 'the cluster signal first');
-    data(3, 2100); ok(shown() === '3', 'the other one\'s late neutral is not shown');
+    data(3, 2100); ok(shown() === '3', 'the other one\'s late neutral is not shown'); data(3, 2900); ok(shown() === '3', 'not later either');
     data(102, 2200); ok(shown() === '3', 'both');
     data(103, 4000); ok(shown() === '4', 'the display data first');
     cluster(3, 4200); ok(shown() === '4', 'the cluster\'s old gear again changes nothing');

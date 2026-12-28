@@ -64,15 +64,18 @@ class Gear {
         if (x.auto) this.autoSeen = true;
         if ((src === 'data' || src === 'data2') && /^[1-7]$/.test(x.text || '')) this.manualSeen = true;
     }
+    /** Only a change in what a signal says can make it the one shown: not its first word, nor one it goes on repeating. */
     _order(src, text, t) {
-        if (text === null) { delete this.told[src]; return; }
-        if (text === this.told[src]) return;
-        if (this.lead && this.lead !== src) {
-            if (this.told[this.lead] === text) { this.told[src] = text; return; }          // it has caught up
-            // (not kept: if it still says so after the wait, it counts)
-            if (this.told[this.lead] !== undefined && t - this.leadT < SETTLE_MS) return;
+        const was = this.told[src];
+        if (text === was) return;
+        this.told[src] = text;                                  // (null: it says it knows none)
+        if (text === null) return;
+        const lead = this.lead, shown = lead ? this.told[lead] : null;
+        if (lead && lead !== src && shown !== null) {
+            // its first word, the same as the one shown, or too soon after that one: it may only be late
+            if (was === undefined || shown === text || t - this.leadT < SETTLE_MS) return;
         }
-        this.told[src] = text; this.lead = src; this.leadT = t;
+        this.lead = src; this.leadT = t;
     }
 
     /** The gearbox the signals show, where the model code does not say: 'A', 'M' or ''. */
@@ -91,7 +94,7 @@ class Gear {
             return { text: null, from: null };
         }
         const s = use('select'), d = use('data'), c = use('cluster'), d2 = use('data2');
-        if (box === '' && !d && !c && !d2) {
+        if (box === '' && !d && !c && !(d2 && d2.text !== null)) {
             const b = use('box'); if (b && b.text !== null) return pick('box', b);
         }
         // the newest word of those that tell a gear now; one that says something unknown does not hide another's
