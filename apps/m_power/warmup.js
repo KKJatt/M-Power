@@ -409,12 +409,14 @@ function texts(d) {
     // (the gearbox decides the sign only where its own computer or the car's signal tells it: the engine computer's reading of it is shown, not relied on)
     const oil = cards[0], counted = cards.filter((q) => q.key !== 'gearbox' || w.gearboxCounts), cold = counted.filter((q) => q.state === 'cold'), hot = counted.filter((q) => q.state === 'hot');
     // the whole car: the engine's oil has to be known; what the car does not send is not waited for
+    // (a gearbox shown cold or hot that does not decide: the sign then speaks for the engine only)
+    const what = !w.gearboxCounts && (cards[2].state === 'cold' || cards[2].state === 'hot') ? 'Engine' : 'Everything';
     let status;
     if (hot.length) status = { state: 'hot', word: 'Hot', label: 'Take it easy', value: hot.map((q) => q.name).join(', ') };
     else if (cold.length) {
         const all = cold.every((q) => q.min !== null);
-        status = { state: 'cold', word: 'Warming up', label: 'Everything ready in', value: all ? 'about ' + Math.max.apply(null, cold.map((q) => q.min)) + ' min' : 'working it out' };
-    } else if (oil.state === 'ready') status = { state: 'ready', word: 'Ready', label: 'Everything ready', value: 'Now' };
+        status = { state: 'cold', word: 'Warming up', label: what + ' ready in', value: all ? 'about ' + Math.max.apply(null, cold.map((q) => q.min)) + ' min' : 'working it out' };
+    } else if (oil.state === 'ready') status = { state: 'ready', word: 'Ready', label: what + ' ready', value: 'Now' };
     else status = { state: 'none', word: 'No data', label: 'Everything ready in', value: '--' };
 
     const st = w.stats || { revved: 0, since: Date.now(), hits: [] };

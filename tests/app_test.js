@@ -998,6 +998,7 @@ test('warm up: cold starts and gearbox oil', async () => {
         ok(s({ oilF: 212, coolantF: 201 }).word === 'Ready' && s({ oilF: 176, coolantF: 176 }).word === 'Ready', 'warm');
         ok(s({ oilF: 104, coolantF: 201, eta: { oil: 7 } }).value === 'about 7 min' && s({ oilF: 104, gearboxF: 86, gearboxCounts: true, eta: { oil: 7 } }).value === 'working it out', 'the slowest one counts');
         ok(s({ oilF: 212, coolantF: 201, gearboxF: 86 }).word === 'Ready' && s({ oilF: 212, gearboxF: 290 }).word === 'Ready', 'the engine computer\'s gearbox reading does not decide');
+        ok(s({ oilF: 212, gearboxF: 86 }).label === 'Engine ready' && s({ oilF: 212, gearboxF: 150 }).label === 'Everything ready', 'and the sign says it speaks for the engine');
         const d = new Eta(); [150, 160, 170, 140, 142, 144, 146, 148, 150, 152].forEach((f, i) => d.add(f, i * 10000)); ok(d.minutes(176, 90000) === 2, 'after a dip: ' + d.minutes(176, 90000));
         ok(s({ coolantF: 201 }).word === 'No data' && s({ oilF: 284 }).word === 'Hot', 'no oil reading, and hot'); }
 
