@@ -36,7 +36,7 @@ What was unclear, and the safe simple choice made.
 - A model code that vPIC gives to more than one car shows "BMW".
 
 **Look**
-- Overview shows the average MPG with a bar where the fuel in gallons was; the fuel is on the Data page. It is the car's own trip average, the number and its unit as the car sends them; nothing is worked out from fuel or miles, and the engine computer is not asked. In metric it says AVERAGE L/100 KM.
+- Overview shows the average MPG with a bar where the fuel in gallons was; the fuel is on the Data page. It is the all-time number, the same as All time on Trips (below), on Overview and on Data. In metric it says AVERAGE L/100 KM.
 - The MPG bar runs from 0 to 40 mpg (0 to 25 L/100 km in metric, where less is better). The ends are only a scale; a higher average fills it.
 - The car stands exactly in the middle on iDrive 8, in line with the bar below.
 - The odometer is under the car's name with the transmission, small and gray, and there is no page name beside "M POWER".
@@ -111,7 +111,7 @@ What was unclear, and the safe simple choice made.
 - Fuel in the oil is left out, because BMW's value counts ethanol with it.
 - Details is one page. What moves is asked for every few seconds, the rest about once a minute, the one most overdue first. A value this car refuses, or never answers, is asked for less and less often, so it does not hold up the others.
 - Fuel & Air: Boost target stands beside Boost, to compare the two. Mixture and Fuel use now are on Details.
-- All time comes from the car. The miles are the odometer. For the fuel, the engine computer is asked for the lifetime totals the law wants kept (09 17, or 22 F817), then for BMW's own (22 4102, 22 4095), only with Trips open. Nobody has published what a BMW answers, so an answer counts only with exactly the right length, miles that go with the odometer and an MPG between 4 and 80. It is kept in trips.json.
+- All time comes from the car. The miles are the odometer. For the fuel, the engine computer is asked for the lifetime totals the law wants kept (09 17, or 22 F817), then for BMW's own (22 4102, 22 4095), with Trips or Data open, or Overview. With the engine off, Overview asks only until it has had an answer or none. Nobody has published what a BMW answers, so an answer counts only with exactly the right length, miles that go with the odometer and an MPG between 4 and 80. It is kept in trips.json.
 - If none of them fits: the odometer divided by the car's own average, marked "fuel estimated". That average starts again whenever it is reset, so it can be off. All time's cost is all those gallons at today's gas price.
 - Days are dropped by their number (31), not by date: one drive with the clock years ahead would have cleared them all.
 - Seven tabs: on iDrive 7 the space between them is smaller, the words are the same size.
