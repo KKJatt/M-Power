@@ -3,10 +3,11 @@
  * gear.js - the car's own gear, never a guess.
  *
  * On an automatic: VehicleInformation.statusGearboxDrive, then DataPowerTrain2. On a manual, in this order: reverse from
- * DataPowerTrain2 (it says R while reverse is in, and nothing otherwise), the cluster's display data (currentGear),
- * the cluster's gear (Powertrain.dataDisplayGearboxSecure), and the engine computer's own gear (boost.js, asked for only
- * while none of the others tells one). DisplayDataServer2 is only on the check page until it is
- * confirmed on a manual. A number not in the kit's tables shows as "--", with the raw number on the check page.
+ * DataPowerTrain2 (it says R while reverse is in, and nothing otherwise), then whichever told a new gear last of
+ * DisplayDataServer2 (gear, sent many times a second: the only one a 2024 G80 M3 sends, 2 reverse, 3 neutral and
+ * 100 to 105 as 1st to 6th), the cluster's display data (currentGear) and the cluster's gear (Powertrain.dataDisplayGearboxSecure),
+ * and last the engine computer's own gear (boost.js, asked for only while none of the others tells one). A number not
+ * in the kit's tables shows as "--", with the raw number on the check page.
  */
 const Car = require('./kit/car');
 
@@ -32,7 +33,7 @@ const READ = {
     cluster: (v) => { const x = v ? Car.displayGearOf(v) : undefined; return { text: x ? letter(x.gear, x.stage, 9) : null, auto: !!x && (x.stage === 'P' || x.stage === 'D') }; },
     // on an automatic 20 was 1st and each gear one more: shown on the check page, used nowhere
     engine: (v) => ({ text: v && v.gear >= 1 && v.gear <= 8 ? String(v.gear) : null, auto: false }),
-    data2: (v) => { const n = v ? Number(v.gear) : NaN; return { text: n >= 20 && n <= 28 ? String(n - 19) + '?' : null, auto: false }; },
+    data2: (v) => { const x = v ? (Number(v.gear) === 2 ? { gear: -1 } : Car.dataGearOf(v.gear)) : undefined; return { text: x ? letter(x.gear, x.stage, 9) : null, auto: false }; },   // data's numbers, and 2 for reverse
 };
 /** The raw value of a source, for the check page. */
 const RAW = {
@@ -44,18 +45,36 @@ const RAW = {
     data2: (v) => String(v.gear),
 };
 const SOURCES = ['box', 'select', 'data', 'cluster', 'data2'];             // (the car's signals; 'engine' is asked for)
+// the signals that tell a manual's forward gear, and how long after a new one another may not contradict it: it may
+// only be late, still on the gear or the neutral before
+const FORWARD = ['data2', 'data', 'cluster'], SETTLE_MS = 600;
 const NAMES = { box: 'Gearbox', select: 'Gear selection', data: 'Display data', cluster: 'Cluster gear', engine: 'Engine computer', data2: 'Display data 2' };
 
 class Gear {
-    constructor() { this.known = {}; this.autoSeen = false; this.manualSeen = false; }
+    constructor() {
+        this.known = {}; this.autoSeen = false; this.manualSeen = false;
+        this.told = {}; this.lead = null; this.leadT = -1e9;         // what each of FORWARD told last, and which was first with a new gear
+    }
 
-    /** A source's value came. */
-    note(src, v) {
+    /** A source's value came, at t (ms, steady). */
+    note(src, v, t) {
         const x = READ[src](v);
+        if (FORWARD.indexOf(src) >= 0) this._order(src, x.text, t);
         if (x.text !== null) this.known[src] = true;
         if (x.auto) this.autoSeen = true;
-        if (src === 'data' && /^[1-7]$/.test(x.text || '')) this.manualSeen = true;
+        if ((src === 'data' || src === 'data2') && /^[1-7]$/.test(x.text || '')) this.manualSeen = true;
     }
+    _order(src, text, t) {
+        if (text === null) { delete this.told[src]; return; }
+        if (text === this.told[src]) return;
+        if (this.lead && this.lead !== src) {
+            if (this.told[this.lead] === text) { this.told[src] = text; return; }          // it has caught up
+            // (not kept: if it still says so after the wait, it counts)
+            if (this.told[this.lead] !== undefined && t - this.leadT < SETTLE_MS) return;
+        }
+        this.told[src] = text; this.lead = src; this.leadT = t;
+    }
+
     /** The gearbox the signals show, where the model code does not say: 'A', 'M' or ''. */
     seen() { return this.autoSeen ? 'A' : this.manualSeen ? 'M' : ''; }
 
@@ -71,19 +90,21 @@ class Gear {
             const s = use('select'); if (s && s.text !== null) return pick('select', s);
             return { text: null, from: null };
         }
-        const s = use('select'), d = use('data'), c = use('cluster');
-        if (box === '' && !d && !c) {
+        const s = use('select'), d = use('data'), c = use('cluster'), d2 = use('data2');
+        if (box === '' && !d && !c && !d2) {
             const b = use('box'); if (b && b.text !== null) return pick('box', b);
         }
+        // the newest word of those that tell a gear now; one that says something unknown does not hide another's
+        const read = { data2: d2, data: d, cluster: c }, says = FORWARD.filter((k) => read[k] && read[k].text !== null);
+        const from = says.indexOf(this.lead) >= 0 ? this.lead : says[0], best = from ? read[from] : null;
         // reverse: nothing else tells it on a manual (display data in a forward gear is the newer word then)
-        if (s && s.text === 'R' && !(d && /^[1-9]$/.test(d.text || ''))) return pick('select', s);
-        // a source that has told a gear before is believed when it says something unknown: "--", not the next source's
-        // (but the engine computer's: that one is asked now, and it says which gear is really in)
+        if (s && s.text === 'R' && ![d2, d].some((x) => x && /^[1-9]$/.test(x.text || ''))) return pick('select', s);
+        if (best) return pick(from, best);
         const e = use('engine');
-        if (e && e.text !== null && !(d && d.text !== null) && !(c && c.text !== null)) return pick('engine', e);
-        if (d && (d.text !== null || this.known.data)) return pick('data', d);
-        if (c && (c.text !== null || this.known.cluster)) return pick('cluster', c);
-        return { text: null, from: null };
+        if (e && e.text !== null) return pick('engine', e);
+        // (a source that has told a gear before and says something unknown now is still the one named: "--")
+        const was = FORWARD.find((k) => read[k] && this.known[k]);
+        return was ? pick(was, read[was]) : { text: null, from: null };
     }
 }
 
