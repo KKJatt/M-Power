@@ -107,6 +107,7 @@ Updates show up in the Store.
 - **No made-up numbers.** Readings come from the car. A missing or old one shows "--".
 - **Horsepower is worked out** from the car's own torque and engine speed, so it's an estimate, not a dyno number.
 - **Boost** is measured pressure from the engine computer, minus the outside air pressure.
+- **When you leave M Power**, it stops drawing and asking for its pages. Trips go on until the car is switched off. Cold starts, peak marks and the g-force circle's highs are only taken while M Power is on screen.
 - **Trips count while M Power is running**, also with another app on screen. All time's fuel is the car's own count if it gives one. If not, it's worked out from the mileage and the car's average, and marked "fuel estimated".
 - **Your VIN stays in the car.** It's only used to find your model, and it's never saved, logged or sent.
 - **Demo** in Settings plays a made-up drive, clearly marked, so you can look around while parked.
