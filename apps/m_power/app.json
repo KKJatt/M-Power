@@ -2,7 +2,7 @@
   "id": "m_power",
   "title": "M Power",
   "description": "Horsepower, torque, boost and gear for BMW M cars, and the car at a glance. Read-only.",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "vendor": "jsktut",
   "loggingId": "MPWR",
   "mguHmi": ["ID7", "ID8"],
