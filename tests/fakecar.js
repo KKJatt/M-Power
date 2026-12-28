@@ -54,6 +54,7 @@ class FakeCar {
         // a US car: psi, F and mpg
         if (!this.v[I.VEH] && !this.o.unitless) this.raw(I.VEH, 'statusNewCurrentUnitsStatusExt', { unitOfMeasurementAirPressure: this.o.bar ? 'BAR' : 'PSI', unitOfMeasurementTemperature: this.o.bar ? 'C' : 'F' });
         if (x.using !== undefined) { this._count(); this.using = x.using; this.countT = Date.now(); this._count(); }
+        put(['batt'], I.CDS, 'statusBattery2', { conditionBatteryChargingCondition: s.batt });
         put(['outF'], I.ENV, 'ExteriorTemperature', { temperatureExterior: Math.round(((s.outF - 32) / 1.8 + 40) * 2) });
         put(['gLong'], I.CDS2, 'statusLongitudinalAccelerationMassCenter', { longitudinalAccelerationCentreOfGravity: Math.round((s.gLong * 9.80665 + (this.o.tilt || 0) + 65) / 0.002) });
         put(['gLat'], I.CDS2, 'statusLateralAccelerationMassCenter', { lateralAccelerationCentreOfGravity: Math.round((s.gLat * 9.80665 + 65) / 0.002) });
@@ -167,7 +168,7 @@ const word = (v) => { const x = Math.round(v) & 65535; return [x >> 8, x & 255];
 const ENGINE = {
     0x4807: word(5400), 0x5814: word(8192 * 0.42), 0x4600: word(128 * 55), 0x5891: word(840), 0x583D: word(4120), 0x4300: C(94), 0x5890: B(75), 0x4402: word(191), 0x4425: word(1040),
     0x580F: B(31.5), 0x59D4: word((38 + 273.15) / 0.0234375), 0x5817: C(22), 0x4AD5: B(33), 0x5821: B(51), 0x5896: C(540), 0x579B: C(505),
-    0x4201: word(1013.25 / 0.0390625), 0x4436: word(5150), 0x5811: [66], 0x411A: word(0.71 * 512).concat(word(0.66 * 512), [0, 5, 70, 0], [0], word(0)), 0x4404: word(512), 0x4AAA: word(8192 * 0.38 * 0.01 / 0.01),
+    0x4201: word(1013.25 / 0.0390625), 0x4436: word(5150), 0x5811: [66], 0x411A: word(71 * 512).concat(word(66 * 512), [0, 5, 70, 0], [0], word(0)), 0x4404: word(512), 0x4AAA: word(8192 * 0.38 * 0.01 / 0.01),
     0x583B: [41], 0x5949: [42], 0x594A: [40], 0x58EF: word(20 / 0.0005), 0x5837: word(20.1 / 0.0005), 0x58F3: word(5000), 0x5656: word(9), 0x5776: [36],
     0x4AB0: word(2000 / 0.0390625), 0x4A2D: word(1950 / 0.078125), 0x5511: word(6200), 0x5813: [160], 0x5927: [64], 0x4AAB: word(30000), 0x59FA: [16], 0x554C: [254], 0x554A: word(-5), 0x4A36: [0],
     0x4A49: word(121), 0x4A4A: word(118), 0x4A4C: word(124), 0x4A4D: word(119), 0x4A4E: word(122), 0x4A4F: word(-15), 0x4B23: word(0), 0x4B24: word(0), 0x4B25: word(3), 0x4B30: word(0), 0x4B31: word(0), 0x4B32: word(0),

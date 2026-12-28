@@ -1033,30 +1033,9 @@ class Display {
             c.fillRect(hx, 0, this.headEnd - hx, this.headH(), t.bg);
             c.text(this.sheet.title || this.screen.title, hx + 40, this.headH() / 2 + 13, 36, t.text, { font: 'bold' });
         }
-        // flat: the page's own black, a hairline, and a thin line in the theme's colour over the page shown
-        c.fillRect(0, by, W, bh, t.bg1 || t.bg);
-        c.fillRect(0, by, W, 2, t.line || G.withAlpha(ink, 0.16));
-        c.tabRects = [];
-        const names = tb.tabs.map((n) => String(n)), size = 34 * k, pad = 96 * k;
-        const tw = names.map((n) => c.textWidth(n, size, { font: 'bold', spacing: 1 })), gap = 16 * k, room = W - hx - 24 * k - gap * (names.length - 1);
-        let ws = tw.map((x) => Math.max(300 * k, x + pad * 2));
-        // more tabs than fit so: each as wide as its word, and what is left shared between them
-        if (ws.reduce((a, b) => a + b, 0) > room) { const more = Math.min(pad, (room - tw.reduce((a, b) => a + b, 0)) / names.length / 2); ws = tw.map((x) => x + more * 2); }
-        const total = ws.reduce((a, b) => a + b, 0) + gap * (names.length - 1);
-        let x = Math.round(hx + (W - hx - total) / 2);
-        names.forEach((n, i) => {
-            const w = ws[i], on = i === tb.sel, tw = c.textWidth(n, size, { font: 'bold', spacing: 1 }) + 24 * k;
-            c.tabRects.push({ i, x: x - gap / 2, y: by, w: w + gap, h: bh });
-            if (on) c.fillRect(x + (w - tw) / 2, by, tw, 4 * k, S);
-            if (this.focusTab === i && (!this.sheet || this.sheetHead)) {
-                c.strokeRoundRect(x + 2, by + 9 * k, w - 4, bh - 22 * k, 10 * k, 6 * k, G.withAlpha(S, 0.45));
-                c.strokeRoundRect(x + 5, by + 12 * k, w - 10, bh - 28 * k, 8 * k, 2.5 * k, ink);
-            }
-            c.text(n, x + w / 2, by + bh / 2 + size * 0.34 - 1, size, on ? t.text : t.dim, { align: 'center', font: 'bold', spacing: 1 });
-            x += w + gap;
-        });
+        this._tabRow(c, t, W, by, bh, tb.tabs, tb.sel, this.focusTab != null && (!this.sheet || this.sheetHead) ? this.focusTab : null);
         const tag = this.sheet && this.tag ? this.tag() : null;
-        if (tag) c.text(tag, W - 60 * k, by + bh / 2 + size * 0.34 - 1, size, t.warn, { align: 'right', font: 'bold', spacing: 3 });
+        if (tag) c.text(tag, W - 60 * k, by + bh / 2 + 34 * k * 0.34 - 1, 34 * k, t.warn, { align: 'right', font: 'bold', spacing: 3 });
         // the page target the controller is on, and one just pressed
         const q = pl.scale, onPage = (key) => !this.sheet && key && (this.pageTargets || []).find((p) => 'tgt:' + p.key === key);
         const pt = onPage(this.focusKey);
@@ -1070,6 +1049,48 @@ class Display {
         if (this.veil > 0 && !this.sheet) { c.fillRect(0, by - 1, W, bh + 1, G.withAlpha(t.bg1 || t.bg, this.veil)); }
         if (hx > 0) c.clip(0, 0, hx, HMI.colEnd - pl.y).clear(0).noclip();
         r.xf(1, 0, 0).append(c).xf();
+    }
+
+    /** The bar of tabs, at y = by and bh high, into c (the surface's pixels); tab sel is the page shown, focus the controller's. */
+    _tabRow(c, t, W, by, bh, tabs, sel, focus) {
+        const hx = HMI.left - this.place.x, S = t.sel || t.accent, ink = t.ink || '#ffffff', k = bh / 88;
+        // flat: the page's own black, a hairline, and a thin line in the theme's colour over the page shown
+        c.fillRect(0, by, W, bh, t.bg1 || t.bg);
+        c.fillRect(0, by, W, 2, t.line || G.withAlpha(ink, 0.16));
+        c.tabRects = [];
+        const names = tabs.map((n) => String(n)), size = 34 * k, pad = 96 * k;
+        const tw = names.map((n) => c.textWidth(n, size, { font: 'bold', spacing: 1 })), gap = 16 * k, room = W - hx - 24 * k - gap * (names.length - 1);
+        let ws = tw.map((x) => Math.max(300 * k, x + pad * 2));
+        // more tabs than fit so: each as wide as its word, and what is left shared between them
+        if (ws.reduce((a, b) => a + b, 0) > room) { const more = Math.min(pad, (room - tw.reduce((a, b) => a + b, 0)) / names.length / 2); ws = tw.map((x) => x + more * 2); }
+        const total = ws.reduce((a, b) => a + b, 0) + gap * (names.length - 1);
+        let x = Math.round(hx + (W - hx - total) / 2);
+        names.forEach((n, i) => {
+            const w = ws[i], on = i === sel, tw = c.textWidth(n, size, { font: 'bold', spacing: 1 }) + 24 * k;
+            c.tabRects.push({ i, x: x - gap / 2, y: by, w: w + gap, h: bh });
+            if (on) c.fillRect(x + (w - tw) / 2, by, tw, 4 * k, S);
+            if (focus === i) {
+                c.strokeRoundRect(x + 2, by + 9 * k, w - 4, bh - 22 * k, 10 * k, 6 * k, G.withAlpha(S, 0.45));
+                c.strokeRoundRect(x + 5, by + 12 * k, w - 10, bh - 28 * k, 8 * k, 2.5 * k, ink);
+            }
+            c.text(n, x + w / 2, by + bh / 2 + size * 0.34 - 1, size, on ? t.text : t.dim, { align: 'center', font: 'bold', spacing: 1 });
+            x += w + gap;
+        });
+    }
+
+    /**
+     * Full screen has no bar: it shows for a moment over the bottom of the frame r, without moving the page (the names of
+     * the app's pages, then Settings; sel: the page shown; alpha: for fading out). Only to be read: it takes no taps.
+     */
+    peekTabs(r, names, sel, alpha) {
+        if (!(alpha > 0) || !this.screen || this.screen.chrome !== false || !this.own() || !this.active()) return;
+        const pl = this.place, t = this.theme(), bh = this._geo() === HMI8 ? FULL.tabH8 : FULL.tabH7;
+        const c = this.peekRec || (this.peekRec = new Recorder(pl.w, pl.h));
+        c.reset();
+        c.alpha(Math.min(1, alpha));
+        this._tabRow(c, t, pl.w, pl.h - bh, bh, names.concat(this.hasSettings() ? ['Settings'] : []), sel, null);
+        c.alpha(1);
+        r.xf(1, 0, 0).noclip().append(c).xf();
     }
 
     refreshLanguage() {

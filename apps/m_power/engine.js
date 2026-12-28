@@ -54,8 +54,10 @@ const VALUES = {
     ambient: v('Outside air pressure', 'psi', 1, [did('4201', 'u16', 0.0390625), pid(0x33, 'u8', 10)], [7, 17], hPa),
     oilP: v('Oil pressure', 'psi oil', 0, [did('4436', 'u16'), did('586F', 's16')], [5, 200], hPa, { minus: 'ambient' }),
     oilL: v('Oil above minimum', 'qt', 1, [did('5811', 'u8', 0.01, 0, { bad: 255 }), did('442F', 'u8', 0.01, 0, { bad: 255 })], [0, 2.7], (n) => n * 1.056688),
-    lifeH: v('Oil life by hours', '%', 0, [did('411A', 'u16', 0.1953125)], [0, 101]),
-    lifeF: v('Oil life by fuel', '%', 0, [did('411A', 'u16', 0.1953125, 0, { at: 2 })], [0, 101]),
+    // 411A as BMW's description of the DME8 has it (DME8FF_R, OELZUSTAND; the MIT-licensed idrive7-apps reads it the same way):
+    // two shares of oil life in 1/512 of a percent, then the time on this oil in seconds
+    lifeH: v('Oil life by hours', '%', 0, [did('411A', 'u16', 1 / 512)], [0, 101]),
+    lifeF: v('Oil life by fuel', '%', 0, [did('411A', 'u16', 1 / 512, 0, { at: 2 })], [0, 101]),
     oilH: v('Hours on this oil', 'h', 0, [did('411A', 'u32', 1 / 3600, 0, { at: 4 })], [0, 5000]),
     oilM: v('Distance on this oil', 'mi', 0, [did('4404', 'u16', 10, 0, { bad: 65535 })], [0, 50000], kmh),
     pump: v('Oil pump', '%', 0, [did('4AAA', 's16', 0.01220703)], [0, 101]),
@@ -129,7 +131,9 @@ const TILES = [['boost', 8], ['target', 8], ['intake', 20], ['charge', 20], ['ra
  * by its first identifier alone; the bytes are shown next to what they read as.
  */
 const RAW_LIST = ['amps', 'batT', 'soc', 'alt', 'lifeH', 'lifeF', 'oilH', 'oilM', 'oilL', 'gate', 'gateD', 'tankL', 'tankR', 'timing', 'spark1']
-    .map((k) => { const way = VALUES[k].ways[0]; return { k, way, id: way.data.map((b) => ('0' + b.toString(16).toUpperCase()).slice(-2)).join('') }; });
+    .map((k) => { const way = VALUES[k].ways[0]; return { k, way, id: way.data.map((b) => ('0' + b.toString(16).toUpperCase()).slice(-2)).join('') }; })
+    // and four read only to see what comes back (identifiers other BMW apps ask their engine computers, see DECISIONS.md)
+    .concat([['F150', 'Engine computer type'], ['402B', 'Battery sensor'], ['5853', 'Battery volts, sensor'], ['40AD', 'Battery, charging']].map(([id, name]) => ({ k: null, id, name })));
 
 // How often each is asked for where there is time (ms): what moves with the pedal, and what hardly changes
 // (a value and its target, or what it is read against, are asked for equally often: side by side they have to be of the same moment)
