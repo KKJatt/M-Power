@@ -4,7 +4,7 @@
  * they may be. A reading that is missing or old is null, and the pages show "--".
  *
  *   feed.mode('overview' | 'power' | 'data' | 'fuelair' | 'trips' | 'timer' | 'details' | 'warmup' | 'health' | 'check' | 'off')     what is asked for from now on
- *   feed.now()      { speed mph (as the cluster shows it), oil F, fuel gal, range mi, odo mi, hp, torque lb-ft, boost psi, avg mpg, instant mpg,
+ *   feed.now()      { speed mph (as the cluster shows it), oil F, fuel gal, range mi, odo mi, hp, torque lb-ft, boost psi, avg mpg (all time, as on Trips), instant mpg,
  *                     gear, slip (the driven wheels spin: how much faster than the front ones, else 0; null: not known), manual, car, demo,
  *                     and on the Data page rpm, coolant, intake, outside F, air psi, load %, volts, gLong, gLat,
  *                     time, tires: front left, front right, rear left, rear right { p psi, t F },
@@ -113,7 +113,7 @@ const SLIP = { on: 0.15, off: 0.06, mph: 4, hold: 700, hits: 3, ms: 120, torque:
 const CALM = '32 / 32', CHANGES = 12;
 const OWN_UNITS = { i: I.VEH, f: 'statusNewCurrentUnitsStatusExt' };
 const PAGE = {
-    overview: ['speed', 'shown', 'rpm', 'oil', 'range', 'avg'], power: ['rpm', 'torque', 'speed'],
+    overview: ['speed', 'shown', 'rpm', 'oil', 'range', 'odo', 'avg'], power: ['rpm', 'torque', 'speed'],
     data: ['speed', 'shown', 'rpm', 'torque', 'oil', 'coolant', 'outside', 'gLong', 'gLat', 'fuel', 'range', 'odo', 'avg', 'time'].concat(TIRE_KEYS),
     fuelair: ['rpm'], trips: ['speed', 'rpm', 'odo', 'avg'], timer: ['speed', 'rpm', 'gLong', 'outside'], details: ['rpm', 'torque', 'oil', 'coolant', 'outside', 'fuel', 'battery'], warmup: ['rpm', 'oil', 'coolant'], health: ['odo'],
 };
@@ -528,7 +528,9 @@ class Feed {
         const list = page && m === 'details' ? this.shown(EVERYTHING).filter((k) => !SENT[k] || this._get(SENT[k], t) === null) : (page && m === 'fuelair') || behind ? (warming ? LINES.concat('gearbox') : LINES) : warming ? ['gearbox'] : null;
         // (on Details they are some of many: asked for less often, so the others get their turn)
         const fuel = check || (page && runs && m === 'overview') ? 500 : runs && !quietBus && m === 'details' && page ? 2500 : runs && !quietBus && this.rec && m !== 'power' && !this.store.flow.k ? 1000 : false;
-        const o = { pressure: (page && (check || m === 'power' || m === 'data' || m === 'fuelair')) || (behind ? BEHIND_MS : page && m === 'details' && 3000), gear: check || asks, inner: check, fuel, life: page && m === 'trips', list: list && wanted(list), rest: behind && m !== 'details' ? BEHIND_MS : 0, probe: check && this.probeOn ? Array.from(new Set(RAW_LIST.map((x) => x.id))) : null }, key = JSON.stringify(o);
+        // (All time: Trips; Overview and Data show its average, and while the engine is off ask only until something has come of it)
+        const j = this.boost.job('life'), life = page && (m === 'trips' || ((m === 'overview' || m === 'data') && (runs || !(j.raw || j.refused || j.lost))));
+        const o = { pressure: (page && (check || m === 'power' || m === 'data' || m === 'fuelair')) || (behind ? BEHIND_MS : page && m === 'details' && 3000), gear: check || asks, inner: check, fuel, life, list: list && wanted(list), rest: behind && m !== 'details' ? BEHIND_MS : 0, probe: check && this.probeOn ? Array.from(new Set(RAW_LIST.map((x) => x.id))) : null }, key = JSON.stringify(o);
         // (a manual has no gearbox computer to ask)
         const wantGb = page && m === 'warmup' && this.gearbox() !== 'M';
         if (!wantGb) this.gearboxOil.setActive(false);
@@ -659,11 +661,13 @@ class Feed {
         const g = this._gear(t, box), shown = this._cluster(t);
         this._engine(t);
         this._track(t, (k) => this.engine(k, t), this.trend);
+        // (Overview's and Data's average is Trips' All time)
+        const life = page === 'overview' || page === 'data' || page === 'trips' ? this._life(t) : null;
         return Object.assign(base, {
-            speed: shown === null ? this._get('speed', t) : shown, measured: shown === null, instant: page === 'overview' ? this._instant(t) : null, slip: this.state === 'power' ? this.slipping(t) : null, oil: this._get('oil', t), fuel: this._get('fuel', t), range: this._get('range', t), odo: this._get('odo', t), avg: this._get('avg', t),
+            speed: shown === null ? this._get('speed', t) : shown, measured: shown === null, instant: page === 'overview' ? this._instant(t) : null, slip: this.state === 'power' ? this.slipping(t) : null, oil: this._get('oil', t), fuel: this._get('fuel', t), range: this._get('range', t), odo: this._get('odo', t), avg: life ? life.mpg : null,
             torque: this._get('torque', t), hp: this.power(t), boost: this.boost.value(t),
             gear: g.text, gearFrom: g.from,
-        }, page === 'data' ? this._rest(t) : this._more(t, page, (k) => this.engine(k, t), () => Object.assign(this.store.trips.view(Date.now()), { car: this._life(t) })));
+        }, page === 'data' ? this._rest(t) : this._more(t, page, (k) => this.engine(k, t), () => Object.assign(this.store.trips.view(Date.now()), { car: life })));
     }
 
     /** Fuel & Air's lines: a point each half second while a page is shown, whichever it is (start: the first reading, where the line begins) */
