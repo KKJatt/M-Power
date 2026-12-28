@@ -254,7 +254,7 @@ class Boost {
         if (uds === undefined) return;
         x.asked = t0;
         // (each once without the pause, so the lines behind another page start at once)
-        this.listDue = Math.max(steady(), t0 + (list.some((q) => this.vals[q].asked === NEVER) ? LIST_MS : this._rest()));
+        this.listDue = Math.max(steady(), t0 + (list.some((q) => this.vals[q].asked === NEVER && !this.vals[q].way) ? LIST_MS : this._rest()));
         const next = (q) => { q.no = 0; q.way++; q.asked = NEVER; };
         // (every way tried: this car does not have it; asked for less and less often: after a minute, two, ... ten)
         const out = () => { if (x.way >= VALUES[k].ways.length) { x.way = 0; x.out = Math.min(10, x.out + 1); x.until = t0 + REFUSED_MS * x.out; x.asked = x.until - 2 * VALUES[k].every; } };

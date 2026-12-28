@@ -23,6 +23,13 @@ const TRIP_SIGNALS = [I.V2 + '.statusCarSpeed2', I.CDS + '.statusEngineSpeed2', 
 const page = async (a, i) => { a.hu.display.onTab(i); await wait(60); };
 /** the ids of service 22 and the PIDs asked for */
 const ids = (a) => Array.from(new Set([].concat(...a.car.requests.map((r) => { const s = r.data.map((b) => ('0' + b.toString(16)).slice(-2)).join('').toUpperCase(); return r.sid === 1 ? 'OBD ' + s : r.sid === 0x22 ? s.match(/..../g) || [] : s; }))));
+/** Is it one of the requests for Fuel & Air's lines (engine.js; the pressure and the outside air are boost.js's)? They go on behind other pages. */
+const ofLines = (r) => { const { VALUES, TILES } = require(path.join(APP, 'engine')); const ways = [].concat(...TILES.filter(([k]) => VALUES[k]).map(([k]) => VALUES[k].ways), VALUES.ambient.ways).filter((w) => !(w.sid === 1 && [0x70, 0x33].includes(w.data[0])));
+    return r.sid === 1 ? ways.some((w) => w.sid === 1 && w.data[0] === r.data[0]) : r.sid === 0x22 && r.data.length > 0 && r.data.every((b, i) => i % 2 || ways.some((w) => w.sid === 0x22 && w.data[0] === b && w.data[1] === r.data[i + 1])); };
+/** ... or for its pressure */
+const behind = (r) => ofLines(r) || (r.sid === 1 && [0x70, 0x33].includes(r.data[0]));
+/** what may still be asked by signal with no page shown: the engine speed and the car's state */
+const idle = (a) => Object.keys(a.car.asks).every((x) => /EngineSpeed|VehicleCondition/.test(x));
 const errors = [];
 const log = { info() {}, debug() {}, warn(...x) { errors.push(x.join(' ')); }, error(...x) { errors.push(x.map((e) => (e && e.stack) || e).join(' ')); } };
 const NONE = '--';
@@ -70,10 +77,10 @@ test('overview', async () => {
     const q = a.car.asks, k = (i, f) => q[i + '.' + f] || 0;
     near(k(I.V2, 'statusCarSpeed2'), 38, 7, 'speed twenty times a second'); near(k(I.CDS, 'statusEngineTemperature'), 2, 1, 'oil once a second');
     ok(k(I.KOMBI, 'statusRangeTankStatus') <= 1 && k(I.KOMBI, 'statusBordcomputerAverage') <= 1, 'fuel and mpg rarely'); ok(k(I.CDS, 'statusEngineSpeed2') <= 3 && !k(I.FES, 'statusActualValueTorque2') && !k(I.FES, 'statusSwitchDriveDynamicSport2') && !k(I.DDS2, 'functionalLibraryData'), 'nothing it does not show ' + JSON.stringify(q));
-    ok(a.car.requests.every((r) => r.target === 0x12 && (r.sid === 1 ? r.data.join() === '94' : r.sid === 0x22 && r.data.join() === '86,86')) && a.car.most === 1, 'of the engine computer only its fuel use');
+    ok(a.car.requests.filter((r) => !behind(r)).every((r) => r.target === 0x12 && (r.sid === 1 ? r.data.join() === '94' : r.sid === 0x22 && r.data.join() === '86,86')) && a.car.most === 1, 'of the engine computer only its fuel use, and the lines');
     // off the screen: only what a trip is recorded from, once a second; without recording nothing at all
     a.visible(false); await wait(60); a.car.asks = {}; await wait(2050); const off = Object.keys(a.car.asks); ok(off.length && off.every((x) => TRIP_SIGNALS.includes(x)) && off.every((x) => a.car.asks[x] <= 3), 'off the screen: only for the trip ' + JSON.stringify(a.car.asks));
-    a.hu.settings.set('trips', false); await wait(60); a.car.asks = {}; a.car.requests = []; await wait(1500); ok(Object.keys(a.car.asks).length === 0 && !a.car.requests.length, 'and with recording off nothing is asked');
+    a.hu.settings.set('trips', false); await wait(60); a.car.asks = {}; a.car.requests = []; await wait(1500); ok(idle(a) && a.car.requests.every(behind), 'and with recording off only for the lines');
     a.visible(true); await wait(400); ok(k(I.V2, 'statusCarSpeed2') >= 0 && a.car.asks[I.V2 + '.statusCarSpeed2'] > 0, 'and again on it');
     a.close();
 });
@@ -86,7 +93,7 @@ test('power', async () => {
     a.car.asks = {}; a.car.requests = []; await wait(1500);
     const k = (i, f) => a.car.asks[i + '.' + f] || 0;
     ok(k(I.CDS, 'statusEngineSpeed2') > 10 && k(I.FES, 'statusActualValueTorque2') > 10 && !k(I.CDS, 'statusEngineTemperature') && !k(I.KOMBI, 'statusRangeTankStatus') && !k(I.FES, 'statusSwitchDriveDynamicSport2'), 'only what it shows ' + JSON.stringify(a.car.asks));
-    ok(a.car.requests.every((r) => r.target === 0x12 && r.sid === 1 && r.data.length === 1 && [0x70, 0x33].includes(r.data[0])), 'only the pressure PID found, and the outside air');
+    ok(a.car.requests.filter((r) => !ofLines(r)).every((r) => r.target === 0x12 && r.sid === 1 && r.data.length === 1 && [0x70, 0x33].includes(r.data[0])), 'only the pressure PID found, and the outside air'); ok(a.car.requests.filter(ofLines).length * 3 < a.car.requests.length, 'and the lines take little of it');
     a.car.set({ nm: -50 }); await wait(250); ok(power(a).torque === '0' && power(a).hp === '0', 'negative torque is 0');
     a.car.set({ psi: -8.2 }); await wait(250); near(Number(power(a).boost), -8.2, 0.1, 'under the outside air');
     a.hu.display.onTab(0); await wait(1200); a.car.requests = []; await wait(600); ok(!a.car.requests.some((r) => [0x70, 0x33].includes(r.data[0])), 'back on Overview: no more asking for pressure');
@@ -122,10 +129,10 @@ test('data', async () => {
     // one of the three others about every 0.6 s, each in its turn; they never go to "--" between two readings
     { a.car.requests = []; const seen = { 'Engine load': 0, 'Intake air': 0, Battery: 0 }, t0 = Date.now(); let n0 = 0;
         while (Date.now() - t0 < 4000) { Object.keys(seen).forEach((k) => { if (cell(a, k) === NONE) seen[k]++; }); n0++; a.car.set({ rpm: 3000 + n0 }); await wait(20); }
-        const o = a.car.requests.filter((r) => [0x04, 0x0F, 0x42].includes(r.data[0])); near(o.length, 6.5, 1.5, 'the others about every 0.6 s'); ok([0x04, 0x0F, 0x42].every((p) => o.some((r) => r.data[0] === p)), 'each of them'); ok(o.slice(1).every((r, i) => r.t - o[i].t >= 580), 'never sooner ' + o.map((r) => r.t - o[0].t));
+        const o = a.car.requests.filter((r) => [0x04, 0x42].includes(r.data[0])); near(o.length, 4.3, 1.5, 'the others about every 0.6 s'); ok([0x04, 0x42].every((p) => o.some((r) => r.data[0] === p)), 'each of them'); ok(o.slice(1).every((r, i) => r.t - o[i].t >= 580), 'never sooner ' + o.map((r) => r.t - o[0].t));
         ok(o.length / a.car.requests.length < 0.2, 'nearly all for boost: ' + o.length + ' of ' + a.car.requests.length); ok(!seen['Engine load'] && !seen['Intake air'] && !seen.Battery, 'never "--" between readings ' + JSON.stringify(seen)); ok(a.car.most === 1, 'still one at a time'); }
     let f = a.said.frames; for (let i = 0; i < 50; i++) { a.car.set({ mph: 40 + i }); await wait(20); } ok(a.said.frames - f <= 36, 'at most thirty frames a second: ' + (a.said.frames - f));
-    await page(a, 1); await wait(300); a.car.requests = []; a.car.asks = {}; await wait(700); ok(a.car.requests.every((r) => [0x70, 0x33].includes(r.data[0])), 'on Power only the pressure again'); ok(!Object.keys(a.car.asks).some((k) => /CDS2|TPMS|Bordcomputer|Temperature/.test(k)), 'and nothing of the Data page');
+    await page(a, 1); await wait(300); a.car.requests = []; a.car.asks = {}; await wait(700); ok(a.car.requests.every(behind), 'on Power only the pressure and the lines again'); ok(!Object.keys(a.car.asks).some((k) => /CDS2|TPMS|Bordcomputer|Temperature/.test(k)), 'and nothing of the Data page');
     await page(a, 0); await wait(300); a.car.requests = []; await wait(500); ok(!a.car.requests.some((r) => r.data[0] === 0x70), 'none of it on Overview'); a.close();
     // moving from the start: g at once
     const b = await app({ car: Object.assign({}, CAR, { mph: 60, gLong: 0.3 }) }); await page(b, 2); await until(() => cell(b, 'G force') === '0.30' && cell(b, 'Highest G') === '0.30', 700, 'never stood still: g all the same ' + cell(b, 'G force')); b.close();
@@ -231,7 +238,7 @@ test('boost: fast, slow, none, errors', async () => {
     a = await run({ mode: 'refuse' }, 4000); ok(rate(a, 2000) < 5 && power(a).boost === NONE, 'refused: slows down ' + rate(a, 2000)); a.close();
     a = await run({ mode: 'errors' }, 8000); ok(a.car.most === 1 && a.hu.display.sheet === null, 'mixed errors: goes on'); a.close();
     a = await run({ mode: 'skip' }, 6000); ok(a.car.most === 1 && rate(a, 3000) < 3, 'every second one missing'); a.close();
-    for (const p of [0x87, 0x0B]) { a = await run({ pids: [p, 0x33] }, 1500); a.car.requests = []; await wait(400); ok(power(a).boost !== NONE && a.car.requests.every((r) => r.data[0] === p), 'PID ' + p.toString(16)); near(Number(power(a).boost), 10, 0.2, 'its value'); a.close(); }
+    for (const p of [0x87, 0x0B]) { a = await run({ pids: [p, 0x33] }, 1500); a.car.requests = []; await wait(400); ok(power(a).boost !== NONE && a.car.requests.filter((r) => !ofLines(r)).every((r) => r.data[0] === p), 'PID ' + p.toString(16)); near(Number(power(a).boost), 10, 0.2, 'its value'); a.close(); }
     a = await run({ pids: [0x70] }, 1500); ok(power(a).boost === NONE, 'no outside air, no boost'); a.close();
     a = await run({ pids: [0x0B, 0x33], kpa: 255 }, 200); a.car.ecu.kpa = 255; await wait(3500); ok(power(a).boost === NONE, '0B at its limit'); a.close();
 });
@@ -308,8 +315,8 @@ test('settings', async () => {
     let pages = 0;
     for (let i = 0; i < labels.length; i++) { const v = JSON.stringify(sh.rows()[i] && a.hu.settings.values); sh.focus = i; await sh.choose(); await wait(80); if (!sh.child && !sh.open) { a.hu.settings.values = JSON.parse(v); continue; } pages++; await back(); ok(a.hu.display.sheet === sh && !sh.child && !sh.open, 'Back from ' + labels[i]); }
     ok(pages >= 5, 'pages ' + pages);
-    await wait(900); a.car.asks = {}; await wait(500); ok(Object.keys(a.car.asks).every((x) => TRIP_SIGNALS.includes(x)), 'nothing but the trip is asked for while Settings are open'); a.hu.settings.set('trips', false); await wait(100); a.car.asks = {}; await wait(1200); ok(Object.keys(a.car.asks).length === 0, 'and without recording nothing'); a.car.requests = [];
-    await a.pick('Check page'); await wait(1500); ok(Object.keys(a.car.asks).length >= 9 && a.car.requests.length > 5, 'the Check page asks for everything'); await back(); await wait(900); a.car.asks = {}; a.car.requests = []; await wait(500); ok(!Object.keys(a.car.asks).length && !a.car.requests.length, 'and stops');
+    await wait(900); a.car.asks = {}; await wait(500); ok(Object.keys(a.car.asks).every((x) => TRIP_SIGNALS.includes(x)), 'nothing but the trip is asked for while Settings are open'); a.hu.settings.set('trips', false); await wait(100); a.car.asks = {}; await wait(1200); ok(idle(a), 'and without recording only for the lines'); a.car.requests = [];
+    await a.pick('Check page'); await wait(1500); ok(Object.keys(a.car.asks).length >= 9 && a.car.requests.length > 5, 'the Check page asks for everything'); await back(); await wait(900); a.car.asks = {}; a.car.requests = []; await wait(500); ok(idle(a) && a.car.requests.every(behind), 'and stops');
     a.close();
 });
 
@@ -528,7 +535,7 @@ test('a manual whose signals tell no gear: the engine computer\'s', async () => 
     // the engine off: nothing is asked for it
     await page(a, 0); a.car.set({ rpm: 0 }); await wait(4500); a.car.requests = []; await wait(1200); ok(!a.car.requests.length, 'engine off: nothing is asked on Overview ' + a.car.requests.length); ok(after(a, 'GEAR') === NONE, 'and no old gear'); a.close();
     // a car whose signals tell one, and an automatic: never asked for
-    for (const j of [{ car: { gear: 3, rpm: 3000 } }, { carOpts: { manual: false }, sets: { gearbox: 'A' }, car: { gear: 3, rpm: 3000 } }]) { const b = await app(Object.assign({ ecu: { dids: { 0x5881: [6] } } }, j)); await page(b, 1); await wait(2500); ok(power(b).gear === '3' && !b.car.requests.some((r) => r.sid === 0x22), 'its own signal'); b.close(); }
+    for (const j of [{ car: { gear: 3, rpm: 3000 } }, { carOpts: { manual: false }, sets: { gearbox: 'A' }, car: { gear: 3, rpm: 3000 } }]) { const b = await app(Object.assign({ ecu: { dids: { 0x5881: [6] } } }, j)); await page(b, 1); await wait(2500); ok(power(b).gear === '3' && !b.car.requests.filter((r) => !ofLines(r)).some((r) => r.sid === 0x22), 'its own signal'); b.close(); }
 });
 
 test('a gear sent only when it changes, by a car whose getter never answers', async () => {
@@ -608,7 +615,7 @@ test('all time: the car\'s own miles and fuel', async () => {
     };
     const T = 'All time,from the car,15,447,796.2,19.4';
     await say('the standard request', { info: { 0x17: std } }, T, async (a) => {
-        await page(a, 1); await wait(300); a.car.requests.length = 0; await wait(1500); ok(a.car.requests.length > 3 && !a.car.requests.some((q) => q.sid === 9 || (q.sid === 0x22 && q.data[0] !== 0x58)), 'not on Power');
+        await page(a, 1); await wait(300); a.car.requests.length = 0; await wait(1500); ok(a.car.requests.length > 3 && !a.car.requests.filter((q) => !ofLines(q)).some((q) => q.sid === 9 || (q.sid === 0x22 && q.data[0] !== 0x58)), 'not on Power');
     });
     // kept over a restart, and not lost when the car does not answer
     { const fs = require('fs'), { Store } = require(path.join(APP, 'trips')), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp')), s = new Store(dir, log); s.life = { mi: 15447, gal: 796.2 }; s.trips.ver++; s.save(1e9, true); near(new Store(dir, log).life.gal, 796.2, 0.01, 'kept');
@@ -756,11 +763,12 @@ test('the lines go on behind other pages and after the app is left, while the ca
     ok(n1 >= 3 && n1 <= 9, 'left: ' + n1 + ' requests in 3 s'); ok(Object.keys(a.car.asks).every((x) => TRIP_SIGNALS.includes(x)), 'no other signals ' + Object.keys(a.car.asks));
     a.car.set({ psi: 14.2 }); await wait(1500); a.visible(true); await page(a, 3); await wait(200);
     const at2 = a.said.last.indexOf('Boost'); ok(a.said.last.slice(at2, at2 + 9).includes('-9.0'), 'and what happened while away ' + a.said.last.slice(at2, at2 + 9));
-    // the engine stopped at a light: still on. The car switched off: nothing
-    await page(a, 0); a.visible(false); a.car.set({ rpm: 0 }); await wait(4000); ok(await count(2000) > 0, 'auto stop is not off');
+    // the engine stopped at a light: only its speed is looked at, and the lines go on when it starts. The car switched off: nothing
+    await page(a, 0); a.visible(false); a.car.set({ rpm: 0 }); await wait(4500); ok(await count(2000) === 0 && Object.keys(a.car.asks).some((x) => /EngineSpeed/.test(x)), 'auto stop: only the engine speed');
+    a.car.set({ rpm: 800 }); await wait(2500); ok(await count(2500) > 0, 'on at once after it'); a.car.set({ rpm: 0 }); await wait(4500);
     state(5); await wait(1500); ok(await count(2000) === 0 && !Object.keys(a.car.asks).some((x) => /EngineSpeed/.test(x)), 'car off: nothing ' + Object.keys(a.car.asks));
     // on again
-    state(10); a.car.set({ rpm: 800 }); await wait(12000); ok(await count(2500) > 0, 'and again when the engine runs'); a.close();
+    state(10); a.car.set({ rpm: 800 }); await wait(3000); ok(await count(2500) > 0, 'and again when the engine runs'); a.close();
 });
 
 test('the lines run from left to right', async () => {
@@ -803,7 +811,7 @@ test('details: everything on one page', async () => {
     // the engine computer stops answering: a snapshot of what it said last stays, also after another page
     a.car.ecu.mode = 'none'; const shot = Object.keys(want).map((k) => v(k)); await wait(14000); ok(String(Object.keys(want).map((k) => v(k))) === String(shot) && v('Boost') === '14.2', 'each keeps its last reading ' + v('Boost') + Object.keys(want).filter((k, i) => v(k) !== shot[i]).map((k) => k + ' ' + v(k)));
     await page(a, 5); await page(a, 6); await wait(200); ok(v('Engine hours') === '412' && v('Gas pedal') === '42', 'and is there at once the next time'); a.car.ecu.mode = 'ok';
-    await page(a, 1); await wait(300); a.car.requests = []; await wait(900); ok(ids(a).every((x) => ['OBD 70', 'OBD 33'].includes(x)), 'on Power only the boost ' + ids(a)); a.close();
+    await page(a, 1); await wait(300); a.car.requests = []; await wait(900); ok(a.car.requests.every(behind), 'on Power only the boost and the lines ' + ids(a)); a.close();
 });
 
 test('several values in one request, as many as the car takes', async () => {
@@ -878,12 +886,13 @@ test('trips are recorded', async () => {
     const fs = require('fs'), a = await app({ car: Object.assign({}, RUN, { mph: 60, using: 12 }), ecu: { flow: 12 }, sets: { price: '400' } }), file = path.join(a.tmp, 'trips.json');
     await wait(1500); await page(a, 4); await until(() => Number(after(a, 'Distance')) >= 0.1, 9000, 'it counts ' + a.said.last); ok(a.said.last.includes('THIS TRIP') && after(a, 'Top speed') === '60', 'this trip');
     // until the step of the fuel signal is known the engine computer is asked, once a second
-    { let quiet = 0; await until(() => { const n = a.car.requests.length; a.car.requests = []; quiet = n ? Date.now() : quiet; return Date.now() - quiet > 1500; }, 16000, 'learned'); }
-    a.car.requests = []; await wait(1500); ok(!a.car.requests.length, 'the car\'s own fuel signal is enough: the engine computer is left alone ' + ids(a));
+    const fuel = () => a.car.requests.filter((r) => !behind(r)).length;
+    { let quiet = 0; await until(() => { const n = fuel(); a.car.requests = []; quiet = n ? Date.now() : quiet; return Date.now() - quiet > 1500; }, 16000, 'learned'); }
+    a.car.requests = []; await wait(1500); ok(!fuel(), 'the car\'s own fuel signal is enough: the engine computer is left alone ' + ids(a));
     // another app on the screen: once a second, and still nothing of the engine computer
-    a.visible(false); a.car.asks = {}; await wait(3000); ok(Object.keys(a.car.asks).every((x) => TRIP_SIGNALS.includes(x)) && a.car.asks[TRIP_SIGNALS[0]] >= 2 && a.car.asks[TRIP_SIGNALS[0]] <= 4 && !a.car.requests.length, 'hidden ' + JSON.stringify(a.car.asks));
+    a.visible(false); a.car.asks = {}; await wait(3000); ok(Object.keys(a.car.asks).every((x) => TRIP_SIGNALS.includes(x)) && a.car.asks[TRIP_SIGNALS[0]] >= 2 && a.car.asks[TRIP_SIGNALS[0]] <= 4 && !fuel(), 'hidden ' + JSON.stringify(a.car.asks));
     // switched off: nothing more is asked, and it is saved
-    a.car.raw(I.COND, 'VehicleCondition', { statusConditionVehicle: 12 }); await wait(100); a.car.asks = {}; await wait(1600); ok(!Object.keys(a.car.asks).length && !a.car.requests.length, 'the car is off: nothing is asked ' + JSON.stringify(a.car.asks));
+    a.car.raw(I.COND, 'VehicleCondition', { statusConditionVehicle: 12 }); await wait(100); a.car.requests = []; a.car.asks = {}; await wait(1600); ok(!Object.keys(a.car.asks).length && !a.car.requests.length, 'the car is off: nothing is asked ' + JSON.stringify(a.car.asks));
     const kept = JSON.parse(fs.readFileSync(file, 'utf8')); ok(kept.cur.mi > 0.2 && kept.cur.gal > 0.01 && kept.step > 0.0033 && kept.step < 0.0039, 'saved ' + JSON.stringify(kept.cur) + kept.step); near(kept.cur.fmi / kept.cur.gal, 60 / (12 * 0.264172), 1.5, 'its mpg'); a.close();
     const b = await app({ car: Object.assign({}, RUN, { mph: 0 }), trips: kept, sets: { price: '400' } }); await page(b, 4); await wait(200); ok(Number(after(b, 'Distance')) >= 0.2 && b.said.last.includes('$'), 'there again after a restart ' + b.said.last.slice(0, 20)); b.hu.settings.set('trips', false); await wait(200); ok(b.said.last.includes('LAST TRIP') && JSON.parse(fs.readFileSync(path.join(b.tmp, 'trips.json'), 'utf8')).trips.length === 1, 'recording switched off ends it, and it is kept'); b.close();
 });
@@ -891,9 +900,9 @@ test('trips are recorded', async () => {
 test('trips: the fuel signal missing, recording off, demo, a file that is junk', async () => {
     const fs = require('fs');
     // no fuel signal: the engine computer is asked once a second, never on Power
-    let a = await app({ car: RUN, ecu: { flow: 12 } }); await wait(1500); a.visible(false); await wait(200); a.car.requests = []; await wait(3000); near(a.car.requests.length, 3, 1, 'once a second'); ok(ids(a).join() === 'OBD 5E', 'the fuel use ' + ids(a));
-    a.visible(true); await page(a, 1); await wait(300); a.car.requests = []; await wait(1500); ok(ids(a).every((x) => ['OBD 70', 'OBD 33'].includes(x)), 'nothing but boost on Power ' + ids(a)); a.car.raw(I.COND, 'VehicleCondition', { statusConditionVehicle: 2 }); a.visible(false); await wait(100); a.car.requests = []; a.car.asks = {}; await wait(1500); ok(!a.car.requests.length && !Object.keys(a.car.asks).length, 'parked: nothing'); a.close();
-    a = await app({ car: RUN, ecu: { flow: 12 }, sets: { trips: false } }); await page(a, 4); await wait(1300); ok(a.said.last.includes('Recording is off. Turn it on in Settings.') && after(a, 'Distance') === NONE, 'off ' + a.said.last); a.visible(false); await wait(100); a.car.requests = []; a.car.asks = {}; await wait(1300); ok(!a.car.requests.length && !Object.keys(a.car.asks).length, 'and nothing is asked'); ok(!fs.existsSync(path.join(a.tmp, 'trips.json')), 'nor written'); a.close();
+    let a = await app({ car: RUN, ecu: { flow: 12 } }); await wait(1500); a.visible(false); await wait(200); a.car.requests = []; await wait(3000); const rest = a.car.requests.filter((r) => !behind(r)); near(rest.length, 3, 1, 'once a second'); ok(rest.every((r) => r.data.join() === '94'), 'the fuel use ' + ids(a));
+    a.visible(true); await page(a, 1); await wait(300); a.car.requests = []; await wait(1500); ok(a.car.requests.every(behind), 'nothing but boost and the lines on Power ' + ids(a)); a.car.raw(I.COND, 'VehicleCondition', { statusConditionVehicle: 2 }); a.visible(false); await wait(100); a.car.requests = []; a.car.asks = {}; await wait(1500); ok(!a.car.requests.length && !Object.keys(a.car.asks).length, 'parked: nothing'); a.close();
+    a = await app({ car: RUN, ecu: { flow: 12 }, sets: { trips: false } }); await page(a, 4); await wait(1300); ok(a.said.last.includes('Recording is off. Turn it on in Settings.') && after(a, 'Distance') === NONE, 'off ' + a.said.last); a.visible(false); await wait(100); a.car.requests = []; a.car.asks = {}; await wait(1300); ok(a.car.requests.every(behind) && idle(a), 'and nothing is asked but for the lines'); ok(!fs.existsSync(path.join(a.tmp, 'trips.json')), 'nor written'); a.close();
     a = await app({ car: RUN, sets: { demo: true } }); for (const i of [3, 4, 5, 6, 7, 8]) { await page(a, i); await wait(200); ok(a.said.last.includes('DEMO'), 'DEMO on ' + i); } ok(!Object.keys(a.car.asks).length && !a.car.requests.length, 'and the car is asked nothing'); await wait(1200); ok(!fs.existsSync(path.join(a.tmp, 'trips.json')), 'a made-up drive is not recorded'); a.close();
     // a disk that cannot be read for a moment: the file is left alone
     { const fs = require('fs'), { Store } = require(path.join(APP, 'trips')), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mp')), f = path.join(dir, 'trips.json'), read = fs.readFileSync, said = []; fs.writeFileSync(f, '{"v":1,"trips":[],"days":{},"all":{"n":3,"mi":50}}');
