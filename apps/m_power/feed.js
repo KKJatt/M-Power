@@ -508,7 +508,8 @@ class Feed {
     }
     /**
      * What is asked of the engine computer now: boost on Power and Data; how fast fuel is used on Overview; a manual's gear on any page,
-     * once the car's signals have told none for a second. The last two only while the engine runs, so nothing is asked of a parked car.
+     * once the car's signals have told none for a second. The last two only while the engine runs, so nothing is asked of a parked car
+     * but once, for Overview's or Data's all-time average, when nothing is known of it yet.
      * Fuel & Air and Details have a list of their own (engine.js). Fuel & Air's lines go on behind the other pages, more slowly. For trips the fuel use is asked for once a second, until the car's own
      * fuel signal can be read without it, and never on Power: there everything is for the boost.
      */
@@ -664,7 +665,8 @@ class Feed {
         // (Overview's and Data's average is Trips' All time)
         const life = page === 'overview' || page === 'data' || page === 'trips' ? this._life(t) : null;
         return Object.assign(base, {
-            speed: shown === null ? this._get('speed', t) : shown, measured: shown === null, instant: page === 'overview' ? this._instant(t) : null, slip: this.state === 'power' ? this.slipping(t) : null, oil: this._get('oil', t), fuel: this._get('fuel', t), range: this._get('range', t), odo: this._get('odo', t), avg: life ? life.mpg : null,
+            speed: shown === null ? this._get('speed', t) : shown, measured: shown === null, instant: page === 'overview' ? this._instant(t) : null, slip: this.state === 'power' ? this.slipping(t) : null, oil: this._get('oil', t), fuel: this._get('fuel', t), range: this._get('range', t), odo: this._get('odo', t), // (a car whose odometer reads nothing has no All time: its own average then)
+            avg: life ? life.mpg : this.val.odo && this.val.odo.v === null ? this._get('avg', t) : null,
             torque: this._get('torque', t), hp: this.power(t), boost: this.boost.value(t),
             gear: g.text, gearFrom: g.from,
         }, page === 'data' ? this._rest(t) : this._more(t, page, (k) => this.engine(k, t), () => Object.assign(this.store.trips.view(Date.now()), { car: life })));
@@ -723,7 +725,9 @@ class Feed {
         if (x && fits(x)) return { mi: odo === null ? x.mi : odo, gal: x.gal, mpg: x.mi / x.gal, worked: false };
         if (odo === null) return null;
         // (not before the engine computer has said no, or nothing: the number would change under your eyes)
-        const avg = j.refused || j.lost ? this._get('avg', t) : null;
+        // (once estimated, it stays on screen while the engine computer is tried again)
+        if (j.refused || j.lost) this.estimates = true;
+        const avg = this.estimates ? this._get('avg', t) : null;
         return { mi: odo, gal: avg ? odo / avg : null, mpg: avg, worked: !!avg };
     }
     /** A value of engine.js in US units while it is current, else null */

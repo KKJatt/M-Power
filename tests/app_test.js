@@ -702,7 +702,7 @@ test('all time: the car\'s own miles and fuel', async () => {
     await say('another car\'s miles', { info: { 0x17: [].concat(be(1), be(900000), be(1), be(1000000)) } }, W); await say('fuel that cannot be', { info: { 0x17: [].concat(be(1), be(248590), be(1), be(30)) } }, W);
     await say('no answer at all', { mode: 'none' }, W);
     // no odometer: what was recorded, by its name
-    const a = await app({ car: Object.assign({}, RUN, { odoKm: 16777215 }), ecu: { dids: {} } }); await page(a, 4); await wait(2500); ok(row(a)[0] === 'Since install', 'no odometer ' + row(a)); a.close();
+    const a = await app({ car: Object.assign({}, RUN, { odoKm: 16777215 }), ecu: { dids: {} } }); await until(() => after(a, 'AVERAGE MPG') === '19.4', 3000, 'no odometer: the car\'s own average'); await page(a, 4); await wait(2500); ok(row(a)[0] === 'Since install', 'no odometer ' + row(a)); a.close();
 });
 
 test('dials with an end of one\'s own', async () => {
