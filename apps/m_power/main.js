@@ -108,10 +108,19 @@ mgu.run({
             if (name !== 'MAIN') return;
             visible = on; last = '';
             if (!on) { needles = { hp: null, torque: null, boost: null }; hands = {}; introT = 0; }
+            watchSheet();
+            feed.away(!on);
             asks();
         });
-        const every = setInterval(asks, 250);
-        if (every.unref) every.unref();
+        // (a sheet opens and closes without an event: looked for only while M Power is on the screen)
+        let every = null;
+        const watchSheet = () => {
+            if (!visible) { clearInterval(every); every = null; return; }
+            if (every) return;
+            every = setInterval(asks, 250);
+            if (every.unref) every.unref();
+        };
+        watchSheet();
         settings.onChange((k) => { last = ''; if (k === 'units') needles = { hp: null, torque: null, boost: null }; hands = {}; loop.kick(); });
         ctx.onLayout(() => { last = ''; });
 

@@ -146,6 +146,7 @@ class Feed {
         this.demoPeak = NO_PEAKS();
         this.g = NO_G(); this.demoG = NO_G();        // the highest g each way: up = pulling away, down = braking
         this.stopped = false;
+        this.hidden = false;         // M Power is not on the screen (away())
         this.trend = {}; this.demoTrend = {}; this.trendT = 0; this.trendN = 0;
         this.store = new Store(ctx.dataDir, ctx.log); this.rec = false; this.learnT = 0;
         this.cond = null; this.condN = undefined; this.condT = -1e9;
@@ -265,6 +266,7 @@ class Feed {
             const s = RAWS[k];
             if (s.i !== i || s.f !== f || !v) return;
             if (this.state === 'check') this._count(k, now).v = s.text(v);
+            if (this.hidden) return;
             if (k === 'wheels') this._wheels(v, now);
             if (k === 'stab') this._stab(v, now);
         });
@@ -295,12 +297,12 @@ class Feed {
                 else if (k === 'rpm') this.timerSession.onRpm(now, this.val.rpm.v);
             }
             if (k === 'rpm' && this.val.rpm.v >= RUN_RPM) this.runT = now;
-            if (!this.settings.get('demo')) {
+            if (!this.hidden && !this.settings.get('demo')) {
                 if (k === 'oil' && this.val.oil.v !== null) this.coldStarts.oilF(this.val.oil.v, now);
                 if (k === 'rpm' && this.val.rpm.v !== null) this.coldStarts.rpm(this.val.rpm.v, now);
             }
             if (k === 'inject') this.store.flow.feed(x, now);
-            if (k === 'gLong' || k === 'gLat') this._gPeak(this.g, this._get('gLong', now), this._get('gLat', now));
+            if (!this.hidden && (k === 'gLong' || k === 'gLat')) this._gPeak(this.g, this._get('gLong', now), this._get('gLat', now));
             if (k === 'torque' || k === 'rpm') this._power();
             if (k === 'torque') this._peak('torque', this.val.torque.v);
         });
@@ -374,7 +376,7 @@ class Feed {
         this.val.hp = { v: t.v * r.v / 5252, t: Math.min(t.t, r.t) };
         this._peak('hp', this.val.hp.v);
     }
-    _peak(k, v) { if (v !== null && v > 0 && (this.peak[k] === null || v > this.peak[k])) this.peak[k] = v; }
+    _peak(k, v) { if (!this.hidden && v !== null && v > 0 && (this.peak[k] === null || v > this.peak[k])) this.peak[k] = v; }
 
     /** The car's horsepower while it is current, else null */
     power(t) { return this.val.hp && t - this.val.hp.t <= NUMBERS.rpm.old ? this.val.hp.v : null; }
@@ -400,6 +402,16 @@ class Feed {
 
     /* ---------------- what is asked for ---------------- */
     mode(m) { if (m !== this.state) { this.state = m; this._apply(); } }
+    /**
+     * M Power left, or back on the screen. While it is left, only trips go on: no peaks, g-forces, wheelspin or cold starts are
+     * taken from what the car sends by itself. (The process stays: the car closes an app that ends by itself and may wipe its data.)
+     */
+    away(on) {
+        if (!!on === this.hidden) return;
+        this.hidden = !!on;
+        if (this.hidden) { this.slip = { v: null, t: 0, hits: 0, on: false, since: 0, last: 0 }; this.store.save(steady(), true); }
+        this._apply();
+    }
     _apply() {
         const demo = !!this.settings.get('demo'), m = this.stopped ? 'off' : this.state, check = m === 'check';
         const want = !this.stopped && (m === 'check' || (!demo && PAGE[m]));
@@ -413,7 +425,7 @@ class Feed {
         gears.forEach((k) => add(GEARS[k], FAST));
         if (this.rec) TRIP.forEach((k) => add(NUMBERS[k], SLOW));
         // (a cold engine's oil, for Warm Up's count of cold starts: until it is warm)
-        this.oilAsked = this.rec ? this.coldStarts.wantsOil(steady()) : '';
+        this.oilAsked = this.rec ? this._wantsOil(steady()) : '';
         if (this.oilAsked) add(NUMBERS.oil, this.oilAsked === 'now' ? SLOW : RARE);
         // (its units: only with what comes in them)
         if (want && (check || m === 'data')) add(OWN_UNITS, RARE);
@@ -495,6 +507,7 @@ class Feed {
     }
 
     /* ---------------- trips ---------------- */
+    _wantsOil(t) { return this.hidden ? '' : this.coldStarts.wantsOil(t); }
     /** Is a trip recorded now: while the car says it drives; one that never says so, while its engine has run lately. */
     _records(t) {
         if (!this.settings.get('trips') || this.settings.get('demo') || this.stopped) return false;
@@ -508,7 +521,7 @@ class Feed {
     /** Once a second, with or without a page */
     _trips() {
         const t = steady(), S = this.store, rec = this._records(t);
-        if (rec !== this.rec) { this.rec = rec; this._apply(); if (!rec) S.save(t, true); } else if (rec && this.coldStarts.wantsOil(t) !== this.oilAsked) this._apply();
+        if (rec !== this.rec) { this.rec = rec; this._apply(); if (!rec) S.save(t, true); } else if (rec && this._wantsOil(t) !== this.oilAsked) this._apply();
         this._engine(t);
         const price = perGallon(this.settings.get('price'));
         if (S.trips.price !== price) S.trips.price = price;

@@ -882,6 +882,21 @@ test('trips are recorded', async () => {
     const b = await app({ car: Object.assign({}, RUN, { mph: 0 }), trips: kept, sets: { price: '400' } }); await page(b, 4); await wait(200); ok(Number(after(b, 'Distance')) >= 0.2 && b.said.last.includes('$'), 'there again after a restart ' + b.said.last.slice(0, 20)); b.hu.settings.set('trips', false); await wait(200); ok(b.said.last.includes('LAST TRIP') && JSON.parse(fs.readFileSync(path.join(b.tmp, 'trips.json'), 'utf8')).trips.length === 1, 'recording switched off ends it, and it is kept'); b.close();
 });
 
+test('left: only trips go on, and nothing once the car is off', async () => {
+    const fs = require('fs'), a = await app({ car: Object.assign({}, RUN, { mph: 60, using: 12 }), ecu: { flow: 12 } }), file = path.join(a.tmp, 'trips.json');
+    await wait(1500); a.visible(false); ok(fs.existsSync(file), 'saved on leaving'); await wait(300);
+    a.car.set({ gLong: 0.6, gLat: 0, nm: 500, rpm: 5000, oilF: 70 }); await wait(1200); a.car.set({ gLong: 0, nm: 20, rpm: 800 }); await wait(300);
+    a.car.asks = {}; a.car.requests = []; await wait(2500);
+    ok(a.car.asks[TRIP_SIGNALS[0]] >= 2 && Object.keys(a.car.asks).every((x) => TRIP_SIGNALS.includes(x)), 'only what a trip is made of ' + JSON.stringify(a.car.asks));
+    // an auto stop at a light is not the car off
+    a.car.set({ rpm: 0, mph: 0 }); await wait(4000); a.car.asks = {}; await wait(1600); ok(a.car.asks[TRIP_SIGNALS[0]] >= 1, 'stopped at a light: the trip goes on');
+    a.car.raw(I.COND, 'VehicleCondition', { statusConditionVehicle: 12 }); await wait(400); a.car.asks = {}; a.car.requests = []; await wait(1600);
+    ok(!Object.keys(a.car.asks).length && !a.car.requests.length, 'the car is off: nothing is asked ' + JSON.stringify(a.car.asks));
+    a.visible(true); await page(a, 2); await wait(300);
+    ok(a.said.last.includes('Highest G') && !a.said.last.includes('0.60'), 'no g-force high from while it was left: ' + a.said.last);
+    a.close();
+});
+
 test('trips: the fuel signal missing, recording off, demo, a file that is junk', async () => {
     const fs = require('fs');
     // no fuel signal: the engine computer is asked once a second, never on Power
