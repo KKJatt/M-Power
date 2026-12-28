@@ -75,7 +75,8 @@ async function open(job) {
         async tab(i) { const q = hu.display.chromeRec.tabRects.find((r) => r.i === i); await this.tap(q.x + q.w / 2, q.y + q.h / 2); },
         /** presses what a page drew under this name */
         async press(key) { const q = (hu.display.pageTargets || []).find((x) => x.key === key); if (!q) throw new Error('nothing to press: ' + key); q.run(); await wait(120); },
-        settings() { hu.display.openSheet(require('../kit/runtime/sheet').listSheet(hu.ctx.settings, 'Settings', { version: hu.ctx.spec.version, extra: () => hu.settingsRows })); hu.display.sheet.settings = true; },
+        // (a test can get here before the renderer's 'ready', one turn after the start, has placed the screen)
+        settings() { if (!hu.display.place) hu.display._place(); hu.display.openSheet(require('../kit/runtime/sheet').listSheet(hu.ctx.settings, 'Settings', { version: hu.ctx.spec.version, extra: () => hu.settingsRows })); hu.display.sheet.settings = true; },
         async pick(label) { const sh = hu.display.sheet, i = sh.rows().findIndex((r) => r.label === label); if (i < 0) throw new Error('no row ' + label); sh.focus = i; await sh.choose(); await wait(120); },
         shoot(out) {
             clearInterval(timer); closed = true;

@@ -437,7 +437,7 @@ test('the headlight colour page', async () => {
 test('the VIN stays inside', async () => {
     const said = [], VIN = 'WBS53AY02RF012345', l = {}; ['info', 'debug', 'warn', 'error'].forEach((k) => { l[k] = (...x) => said.push(x.map(String).join(' ')); });
     const a = await app({ vin: VIN, sets: { model: 'auto', gearbox: 'auto' }, log: l }); await until(() => a.said.last.includes('G80 M3') && a.said.last.includes('MANUAL'), 2500, 'found by itself');
-    a.settings(); await wait(100); await a.pick('Check page'); await wait(300);
+    a.settings(); await wait(100); await a.pick('Check page'); await wait(300); ok(a.hu.display.sheet.child && a.hu.display.sheet.child.title === 'Check page', 'the Check page is open');
     const fs = require('fs'), files = fs.readdirSync(a.tmp).map((f) => fs.readFileSync(path.join(a.tmp, f)).toString('latin1')).join();
     ok(!said.join().includes('012345') && !files.includes('012345') && !a.said.now.concat(a.said.last).join().includes('012345'), 'not logged, not saved, not shown'); ok(said.join().includes('G80 M3'), 'only the model'); a.close();
     let k = 0; const b = await app({ sets: { model: 'auto', gearbox: 'auto' }, getVin: () => { k++; return new Promise(() => {}); } }); await until(() => b.said.last.includes('BMW'), 3000, 'no answer: BMW'); ok(k === 1, 'asked once, waiting'); b.close();
@@ -927,6 +927,32 @@ test('left: only trips go on, and nothing once the car is off', async () => {
     a.close();
 });
 
+test('back in M Power after another DSC mode was picked: the wheelspin sign is right', async () => {
+    const a = await app({ car: { mph: 40, rpm: 4000, nm: 400, gear: 2, dsc: [1, 1] }, sets: { animations: true } }); await wait(1100); await page(a, 1); await wait(1800);
+    const on = () => a.said.last.includes('WHEELSPIN'), roll = async (n) => { for (let k = 0; k < n; k++) { a.car.set({ slip: 0.05 }); await wait(25); } };
+    await roll(20); a.car.set({ dsc: [3, 1] }); await roll(12); ok(on(), 'DSC steps in'); a.car.set({ dsc: [1, 1] });
+    a.visible(false); await wait(200); a.car.set({ dsc: [7, 7] }); await wait(5600); a.visible(true); await wait(500); a.car.set({ nm: 400, rpm: 4000 }); await roll(20); ok(!on(), 'the new mode is no wheelspin');
+    a.car.set({ dsc: [3, 7] }); await roll(12); ok(on(), 'it steps in'); a.car.set({ dsc: [7, 7] }); await roll(110); ok(!on(), 'and is done'); a.close();
+});
+
+test('an engine computer without a boost pressure: the fuel use keeps its pace', async () => {
+    const a = await app({ car: Object.assign({}, RUN, { using: 12 }), ecu: { flow: 12, pids: [0x33], dids: {} } }); await wait(6000); a.car.requests = []; await wait(6000);
+    const n = a.car.requests.filter((r) => r.sid === 1 && r.data[0] === 0x5E).length; ok(n >= 9, 'asked for twice a second: ' + n + ' in 6 s'); ok(a.car.most === 1, 'one at a time'); a.close();
+});
+
+test('needs: a quicker pace starts at once', async () => {
+    const { Boost } = require(path.join(APP, 'boost')); const b = new Boost({}, log, () => {}); let woke = 0;
+    const o = { pressure: 1000, list: ['rail'], rest: 1000 }; b.needs(o); b.wakeUp = () => { woke++; };
+    b.needs(Object.assign({}, o)); ok(woke === 0, 'nothing new'); b.needs(Object.assign({}, o, { pressure: true })); ok(woke === 1, 'the pressure'); b.needs({ pressure: true, list: ['rail'], rest: 0 }); ok(woke === 2, 'the list');
+});
+
+test('Engine values: old answers are marked', async () => {
+    const a = await app({ car: RUN, ecu: { dids: Object.assign({}, ENGINE) } }); await wait(300); a.settings(); await wait(100); await a.pick('Check page'); await wait(300);
+    const words = () => boostPage(a); words(); await a.hu.display.sheetTargets[4].act(); await wait(100);        // (Back, then the four parts)
+    await until(() => words().includes('Car sends') && !words().includes('not asked yet'), 6000, 'all answered'); ok(!words().some((w) => /\(old\)/.test(w)), 'none is old');
+    a.car.ecu.mode = 'none'; await wait(12500); const w = words(), rows = w.filter((x) => /^[0-9A-F]{2}( [0-9A-F]{2})*  |^refused/.test(x)); ok(rows.length >= 10 && rows.every((x) => /\(old\)$/.test(x)), 'silent for 12 s: all are ' + w); a.close();
+});
+
 test('trips: the fuel signal missing, recording off, demo, a file that is junk', async () => {
     const fs = require('fs');
     // no fuel signal: the engine computer is asked once a second, never on Power
@@ -995,6 +1021,14 @@ test('warm up: cold starts and gearbox oil', async () => {
     { clock = 1000; const c = make(null); c.driving(true, clock); c.oil(20, clock); c.rpm(900, clock); c.rpm(0, clock + 1000); clock += 90000; c.oil(40, clock); c.rpm(900, clock); ok(c.stats().starts === 1, 'the engine stopping at a light'); c.driving(false, clock); clock += 60000; c.driving(true, clock); c.oil(38, clock); c.rpm(900, clock); ok(c.stats().starts === 2, 'the next drive counts'); }
     { clock = 1000; let c = make(dir); c.oil(20, clock); c.rpm(900, clock); c.save(); clock += 120000; c = make(dir); c.oil(60, clock); c.rpm(900, clock); ok(c.stats().starts === 1, 'opened again during the drive'); clock += 3 * 3600000; c = make(dir); c.oil(15, clock); c.rpm(900, clock); ok(c.stats().starts === 2, 'and the next start hours later');
         fs.writeFileSync(path.join(dir, 'warmup.json'), '{"starts":3,"last":[null,{"at":"x"},{"at":5,"oil":20}]}'); ok(make(dir).stats().last.length === 1, 'damaged entries go'); fs.writeFileSync(path.join(dir, 'warmup.json'), '{"sta'); ok(make(dir).stats().starts === 0, 'a broken file starts over'); }
+    // M Power left: a start then is not counted, and coming back is no start
+    { clock = 1000; const c = make(null); c.driving(true, clock); c.oil(20, clock); c.rpm(900, clock); c.driving(false, clock += 60000); clock += 3600000; c.driving(true, clock); c.oil(20, clock); c.rpm(900, clock, true); clock += 1500000; c.oil(93, clock); c.rpm(2000, clock); ok(c.stats().starts === 1 && c.wantsOil(clock) === '', 'the next drive began while M Power was left'); c.driving(false, clock); clock += 3600000; c.driving(true, clock); c.oil(12, clock); c.rpm(900, clock); ok(c.stats().starts === 2 && c.stats().cold === 2, 'the one after counts'); }
+    { clock = 1000; const c = make(null); c.oil(20, clock); c.rpm(900, clock); c.rpm(0, clock += 5000); c.rpm(900, clock += 60000, true); c.oil(90, clock += 300000); c.rpm(2000, clock); ok(c.stats().starts === 1, 'left at a light, in a car that does not tell its state'); }
+    { const d2 = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mpw-')); clock = 1000; let c = make(d2); c.oil(20, clock); c.rpm(900, clock); for (let k = 0; k < 20; k++) c.rpm(2000, clock += 60000, true); c = make(d2); c.oil(90, clock); c.rpm(2000, clock); ok(c.stats().starts === 1, 'left, and the app started again in the same drive'); }
+    // (and the app tells it the engine speed all the while)
+    { const b = await app({ car: { rpm: 900, oilF: 86 } }), P = require(path.join(APP, 'warmup')).ColdStarts.prototype, was = P.rpm, got = []; P.rpm = function (v, t, away) { got.push([Math.round(v), !!away]); return was.apply(this, arguments); };
+        await wait(500); b.visible(false); await wait(100); got.length = 0; b.car.set({ rpm: 0 }); b.car.set({ rpm: 1500 }); ok(got.some((x) => x[0] === 0 && x[1]) && got.some((x) => x[0] === 1500 && x[1]), 'followed while left ' + JSON.stringify(got));
+        b.visible(true); await wait(100); b.car.set({ rpm: 1600 }); ok(got.some((x) => x[0] === 1600 && !x[1]), 'and counted again after'); P.rpm = was; b.close(); }
     const auto = { carOpts: { manual: false }, sets: { gearbox: 'A' } };
     let m = await app({ car: { rpm: 900, oilF: 86 }, ecu: { egs: { 0x6000: [100] } } }); m.car.requests = []; await page(m, 7); await until(() => after(m, 'Engine oil') === '86', 3000, 'a manual: its engine oil ' + m.said.last); await wait(800);
     ok(m.said.last.includes('ENGINE') && !m.said.last.includes('GEARBOX') && !m.car.requests.some((r) => r.target === 0x18), 'and no gearbox computer is asked'); m.hu.settings.set('units', 'metric'); await until(() => after(m, 'Engine oil') === '30', 500, 'in metric'); m.close();
