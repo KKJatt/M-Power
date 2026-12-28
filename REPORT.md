@@ -1,5 +1,18 @@
 # M Power: release notes
 
+## Version 1.6.2: gear, Details, swiping and fixes from the drive with 1.6.1
+
+- **Gear**: a manual's gear now also comes from Display data 2, the signal a G80 M3 sends. One source sending an unknown number no longer hides another's gear, and display data without a gear keeps the last one.
+- **Wheelspin sign**: it follows the car's own traction control status. The wheel speeds decide only on a car that never sends it. The Check page keeps the last 12 status changes. After a change of DSC mode while rolling, the sign may show for up to 5 seconds.
+- **Details**: oil life by hours and fuel is at the right scale (it read 100 times too big). Battery charge comes from the car's own signal, with the engine computer as a fallback. Engine values shows four more readings.
+- **Fuel & Air**: starts fresh with each drive, on a car that reports its state.
+- **Health**: fault codes you read are hidden again after you leave M Power, when the drive ends or the car is switched off. Press the button to read them again. Their history is kept.
+- **Swiping**: in Full screen the page names show for a moment after a swipe. In Settings, swiping back goes up one level, then out to Health.
+- **Trips**: the column titles and the line under Distance and Average use the theme's color.
+- **Memory**: less is held for the car pictures, the fonts and the drawn frame, and unused code is gone.
+
+What only the car can prove: how close the gear and the wheelspin sign come to the cluster (neither is expected to match it exactly), that battery charge shows, and that the fault codes hide as described.
+
 ## Version 1.6.1: a new Warm Up page, Fuel & Air from the start, less going on after you leave
 
 - **Warm Up**: oil, coolant and gearbox oil temperatures with the time to ready, a Ready sign and the safe rev limit. It lists only the times the engine was revved past that limit while cold. The everyday start log is no longer shown, though starts are still saved.
