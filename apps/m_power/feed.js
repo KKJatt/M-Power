@@ -108,7 +108,7 @@ const RAW_KEYS = Object.keys(RAWS);
 // rolling (mph). A tire that pulls hard and still grips slips up to a tenth, and shows nothing in the cluster either
 const SLIP = { on: 0.15, off: 0.06, mph: 4, hold: 700, hits: 3, ms: 120, torque: 60, speed: 2, old: 500, with: 0.03, rest: 5000, flash: 300 };
 // what traction control and DSC say while they do nothing, as photographed on a G80 M3. CHANGES: how many of their changes the Check page keeps
-const CALM = '32 / 32', CHANGES = 6;
+const CALM = '32 / 32', CHANGES = 12;
 const OWN_UNITS = { i: I.VEH, f: 'statusNewCurrentUnitsStatusExt' };
 const PAGE = {
     overview: ['speed', 'shown', 'rpm', 'oil', 'range', 'avg'], power: ['rpm', 'torque', 'speed'],
@@ -148,7 +148,7 @@ class Feed {
         this.display = { asked: '--', sent: '--' };  // the display data as they came, for the Gear test
         this.snap = {}; this.eco = []; this.ecoV = null; this.ecoT = -1e9; this.even = 0;
         this.gearT = steady(); this.runT = -RUN_MS; this.slip = { v: null, t: 0, hits: 0, on: false, since: 0, last: 0 };
-        this.dsc = { key: null, rest: null, t: 0, on: false, since: -1e9, last: '', changes: [] };
+        this.dsc = { key: null, rest: null, before: null, t: 0, on: false, since: -1e9, last: '', changes: [] };
         this.found = null; this.getVin = getVin; this.vinTries = 0; this.vinState = 'not asked yet';
         this.peak = NO_PEAKS();
         this.demo = new DemoDrive();
@@ -372,7 +372,8 @@ class Feed {
             const open = D.changes[0];
             if (open && open.ms === null) open.ms = now - open.t;
             D.key = key; D.t = now;
-            if (key === CALM || D.rest === null) D.rest = key;
+            // (back to CALM, or to what it rested at before the last five-second stay, is at rest at once)
+            if (key === CALM || key === D.before || D.rest === null) D.rest = key;
             else if (key !== D.rest) {
                 D.last = key;
                 D.changes.unshift({ key, t: now, at: new Date(), ms: null, wheels: this.slip.v !== null && now - this.slip.t <= SLIP.old ? this.slip.v : null, mph: this._get('speed', now) });
@@ -385,7 +386,7 @@ class Feed {
     }
     _steps(now) {
         const D = this.dsc;
-        if (D.key !== D.rest && now - D.t >= SLIP.rest) D.rest = D.key;
+        if (D.key !== D.rest && now - D.t >= SLIP.rest) { D.before = D.rest; D.rest = D.key; }
         return D.key !== D.rest;
     }
     /**

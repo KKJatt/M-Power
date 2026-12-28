@@ -736,7 +736,7 @@ test('wheelspin with the cluster\'s light', async () => {
 });
 
 test('the wheelspin sign follows DSC\'s own state, and the Check page keeps its changes', async () => {
-    // opened while DSC is already at work: 32 / 32 is its resting state on the G80, not what it happened to say first
+    // opened while DSC is already at work: 32 / 32 is calm on the G80 whatever it said first
     const a = await app({ car: { mph: 30, rpm: 4000, nm: 400, gear: 2, dsc: [172, 32] }, sets: { animations: true } }); await wait(1100); await page(a, 1); await wait(1800);
     const on = () => a.said.last.includes('WHEELSPIN'), roll = async (n) => { for (let k = 0; k < n; k++) { a.car.set({ slip: 0.01 }); await wait(25); } };
     a.car.set({ dsc: [32, 32] }); await roll(20); ok(!on(), 'calm: nothing');
@@ -744,6 +744,8 @@ test('the wheelspin sign follows DSC\'s own state, and the Check page keeps its 
     a.car.set({ mph: 0 }); await wait(250); a.car.set({ dsc: [172, 32] }); await roll(8); ok(!on(), 'standing with the wheels even: DSC\'s button, no sign'); a.car.set({ dsc: [32, 32] }); await roll(8);
     a.car.set({ mph: 20 }); await wait(250);
     a.visible(false); await wait(100); a.car.set({ dsc: [172, 32] }); await wait(400); a.car.set({ dsc: [32, 32] }); await wait(100); a.visible(true); await wait(300); ok(!on(), 'a step while another app was up is over');
+    a.car.set({ dsc: [7, 7] }); await roll(260); a.car.set({ dsc: [172, 7] }); await roll(260); a.car.set({ dsc: [7, 7] }); await roll(60); ok(!on(), 'back from a long one to another mode\'s rest: calm at once');
+    a.car.set({ dsc: [32, 32] }); await roll(20);
     a.settings(); await wait(150); await a.pick('Check page'); await wait(600); const seen = []; for (let i = 0; i < 12; i++) { seen.push(...boostPage(a)); a.hu.display.sheet.child.scroll(120); }
     ok(seen.some((x) => x.startsWith('DSC change at ')) && seen.includes('172 / 32') && seen.some((x) => /^for \d+\.\d s, 20 mph/.test(x)), 'the Check page keeps them: ' + seen.join(' | ')); a.close();
 });
