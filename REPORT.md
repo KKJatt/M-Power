@@ -148,6 +148,7 @@ Do this parked, with the engine running:
 5. Open **Boost test**. It should find a source and show a number near zero or below at idle.
 6. Try each theme, then Full screen, and see whether anything is cut off at the edges.
 7. Open **Fuel & Air** and **Details**, engine warm and running, and take a photo of each after 20 seconds. "--" then means your car does not give that value.
+   For what stays "--" or looks wrong, open **Settings**, **Check page**, **Engine values**, wait 10 seconds and take a photo: it shows what the engine computer sends for each, next to what the app reads from it.
 8. After a drive, compare **Trips** with the car's own trip distance and average, and see what stands under **All time**: "from the car" or "fuel estimated".
 9. At a light with the clutch down, engine on: move the lever and see whether the gear follows. If not, take a photo of **Settings**, **Check page**, **Gear test**.
 10. Lock the car, come back later, and confirm it went to sleep as usual.
