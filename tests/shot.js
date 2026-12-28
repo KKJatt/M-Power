@@ -20,6 +20,8 @@ async function open(job) {
     process.env.MGU_RENDERD_FILE = stream;
     // (saved: the settings file a car already has, read as the car reads it)
     if (job.saved) fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify(job.saved));
+    // (files: other files the app finds in its data folder, by name)
+    Object.keys(job.files || {}).forEach((n) => fs.writeFileSync(path.join(tmp, n), typeof job.files[n] === 'string' ? job.files[n] : JSON.stringify(job.files[n])));
     if (job.trips) fs.writeFileSync(path.join(tmp, 'trips.json'), typeof job.trips === 'string' ? job.trips : JSON.stringify(job.trips));
     process.env.MGU_RENDERD_SCREEN = job.hmi === 7 ? '1920x720' : '2880x960';
     Object.keys(require.cache).forEach((k) => { if (k.indexOf(APP) === 0 || /hu-stub/.test(k)) delete require.cache[k]; });
@@ -35,6 +37,7 @@ async function open(job) {
     if (job.ecu) Object.assign(car.ecu, job.ecu);
     if (job.nocar) car.off = true;
     if (job.car) car.set(job.car);
+    (job.raws || []).forEach((r) => car.raw(r[0], r[1], r[2]));
     hu.ctx.signals = car.signals();
     const visH = [], clicks = []; let ccu = 100;
     hu.ctx.ui.rhmi = { getByName: (id) => ({ emit: () => clicks.push(id) }) };
@@ -70,6 +73,8 @@ async function open(job) {
         visible(on) { visH.forEach((fn) => fn('MAIN', on)); },
         async tap(x, y) { touch(1, x, y); touch(3, x, y); await wait(40); },
         async tab(i) { const q = hu.display.chromeRec.tabRects.find((r) => r.i === i); await this.tap(q.x + q.w / 2, q.y + q.h / 2); },
+        /** presses what a page drew under this name */
+        async press(key) { const q = (hu.display.pageTargets || []).find((x) => x.key === key); if (!q) throw new Error('nothing to press: ' + key); q.run(); await wait(120); },
         settings() { hu.display.openSheet(require('../kit/runtime/sheet').listSheet(hu.ctx.settings, 'Settings', { version: hu.ctx.spec.version, extra: () => hu.settingsRows })); hu.display.sheet.settings = true; },
         async pick(label) { const sh = hu.display.sheet, i = sh.rows().findIndex((r) => r.label === label); if (i < 0) throw new Error('no row ' + label); sh.focus = i; await sh.choose(); await wait(120); },
         shoot(out) {
@@ -92,7 +97,9 @@ async function shot(out, job) {
     if (job.stale) { a.car.off = true; await wait(job.stale); }
     for (const d of job.do || []) {
         if (d === 'settings') { a.settings(); await wait(250); } else if (typeof d === 'string') await a.pick(d);
+        else if (d.key) await a.press(d.key);
         else if (d.tap) await a.tap(d.tap[0], d.tap[1]); else if (d.set) { a.hu.settings.set(d.set[0], d.set[1]); await wait(400); } else if (d.wait) await wait(d.wait); else if (d.press) { const q = a.hu.display.sheetTargets[d.press[0]]; await q.act(); await wait(d.press[1] || 200); }
+        else if (d.spin) { for (let i = 0; i < 40; i++) { a.car.set({ slip: d.spin }); await wait(25); } }   // the wheels' speeds keep coming
         else if (d.scroll) { for (let i = 0; i < 10; i++) { a.hu.display.sheet.scroll(d.scroll / 10); a.hu.display._paintSheet(); await wait(20); } a.hu.display.sheet.release(); await wait(300); }
     }
     if (job.wait) await wait(job.wait);

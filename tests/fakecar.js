@@ -12,6 +12,9 @@
  *   car.ecu.dids = { 0x5881: [3], 0x564F: [5], 0x5656: [0, 9] }, car.ecu.flow (liters an hour, PID 5E)
  *   car.engine = { 0x4300: [16, 0], ... } more identifiers (ENGINE below has a warm S58's), car.ecu.more = { 0x0C: [..] } more PIDs
  *   car.set({ using: 12 }) liters an hour: the fuel counter runs (0.0036 l/h a step a second)
+ *   car.ecu.units = { 0x12: [['120308', 9]] } control units and the faults they have stored, car.ecu.shy = [0x30] those that answer only when asked alone
+ *   car.ecu.aim: the target in PID 70 (kPa; null: not told), car.ecu.many: the most identifiers it takes in one request
+ *   car.set({ dsc: [1, 4] }) what traction control and DSC say of themselves; car.o.part: the display data's getter answers without speed and gear
  *   car.ecu = { delay: 20, mode: 'ok' | 'none' | 'refuse' | 'errors' | 'skip', pids: [0x70, 0x33] }
  */
 const I = {
@@ -21,6 +24,8 @@ const I = {
     CDS2: 'de.bmw.infotainment.vehicle.CDS2', ENV: 'de.bmw.infrastructure.EnvironmentalInformation', TPMS: 'de.bmw.infotainment.vehicle.TPMS', VEH: 'de.bmw.infotainment.vehicle.Vehicle',
     STAB: 'de.bmw.chassis.VehicleStabilizationManagement', RESET: 'de.bmw.infotainment.resetlogic.ResetLogic',
     COND: 'de.bmw.infrastructure.VehicleCondition',
+    BDS: 'de.bmw.infrastructure.analytics.BasicDataSet',
+    KOMBI2: 'de.bmw.infotainment.KombiInterface_2',
 };
 
 class FakeCar {
@@ -59,6 +64,7 @@ class FakeCar {
         put(['tireF'], I.TPMS, 'statusTyreTemperature', four('actualValueTemperatureTyre', (i) => Math.round((this.o.bar ? (s.tireF[i] - 32) / 1.8 : s.tireF[i]) + 40)));
         if (x.psi !== undefined) { this.ecu.kpa = this.ecu.air + x.psi / 0.1450377; this.raw(I.FES, 'statusSwitchDriveDynamicSport2', { displayBoostPressure: Math.max(0, Math.round(x.psi * 10)) }); }
         put(['slip', 'wheel'], I.PT, 'ActualValueRPMWheel', { actualValueRPMWheelFLH: s.wheel || 900, actualValueRPMwheelFRH: s.wheel || 900, actualValueRPMWheelRLH: Math.round((s.wheel || 900) * (1 + (s.slip || 0))), actualValueRPMWheelRRH: s.wheel || 900 });
+        if (x.dsc) this.raw(I.STAB, 'StabilizationManagement', { qualifierFunctionABS: 1, qualifierFunctionASC: x.dsc[0], qualifierFunctionFDR: x.dsc[1] });
         if (x.gear !== undefined) this._gear(String(x.gear));
         if (x.shown !== undefined) this.raw(I.DDS, 'functionalLibraryData', { speed: { kmH: Math.round(x.shown / 0.621371 * 100) / 100 } });
     }
@@ -95,7 +101,7 @@ class FakeCar {
                     if (timers[f]) clearInterval(timers[f].t);
                     delete timers[f];
                     if (!ms || !res.can(f)) return;
-                    const ask = () => { if (f === 'statusInjectionVolume') car._count(); if (car.off || car._mute(i, f) || !car.v[i] || !car.v[i][f]) return; car.asks[i + '.' + f] = (car.asks[i + '.' + f] || 0) + 1; h[f](car.v[i][f], true); };
+                    const ask = () => { if (f === 'statusInjectionVolume') car._count(); if (car.off || car._mute(i, f) || !car.v[i] || !car.v[i][f]) return; car.asks[i + '.' + f] = (car.asks[i + '.' + f] || 0) + 1; h[f](car.o.part && i === I.DDS ? { rpm: 1 } : car.v[i][f], true); };
                     timers[f] = { ms, t: setInterval(ask, ms) };
                     setTimeout(ask, 1);
                 });
@@ -118,17 +124,30 @@ class FakeCar {
         this.open++; this.most = Math.max(this.most, this.open);
         const done = (uds) => { this.open--; if (uds && this.reply) this.reply({ udsResponse: [0x00, 0x00, 0x00, 0, 0, 0, q.targetAddress, 0, 0].concat(uds), errorCode: 'NO_ERROR' }); };
         const word = (kpa) => { const x = Math.max(0, Math.min(65535, Math.round(kpa * 32))); return [x >> 8, x & 255]; };
+        // fault memory (19 02 0C): car.ecu.units = { 0x12: [['120308', 0x09]], ... } the control units there and what each has stored
+        if (q.serviceID === 0x19) {
+            const units = e.units || {}, one = (a) => this.reply && this.reply({ udsResponse: [0, 0, 0, 0, 0, 0, a, 0, 0].concat(units[a] === 'refuse' ? [0x7F, 0x19, 0x31] : [0x59, 0x02, 0xFF].concat(...units[a].map((d) => [0, 2, 4].map((k) => parseInt(d[0].substr(k, 2), 16)).concat(d[1])))), errorCode: 'NO_ERROR' });
+            const who = q.targetAddress === 0xDF ? Object.keys(units).map(Number).filter((a) => (e.shy || []).indexOf(a) < 0) : units[q.targetAddress] ? [q.targetAddress] : [];
+            who.forEach((a, i) => setTimeout(() => one(a), 30 + i * (e.gap || 10)));
+            setTimeout(() => { this.open--; }, 30 + who.length * (e.gap || 10));
+            return Promise.resolve({ result: 'NO_ERROR' });
+        }
         let uds = null, mode = e.mode;
         if (mode === 'errors') mode = n % 3 === 1 ? 'refuse' : n % 3 === 2 ? 'none' : 'ok';
         if (mode === 'skip') mode = n % 2 ? 'none' : 'ok';
         const did = q.serviceID === 0x22 ? data[0] * 256 + data[1] : 0;
-        if (did) uds = mode === 'none' ? null : mode === 'ok' && e.dids && e.dids[did] ? [0x62].concat(data, e.dids[did]) : [0x7F, 0x22, 0x31];
+        if (q.targetAddress === 0x18 && did) uds = mode === 'none' ? null : mode === 'ok' && e.egs && e.egs[did] ? [0x62].concat(data, e.egs[did]) : [0x7F, 0x22, 0x31];
+        else if (did && data.length > 2) {
+            // several identifiers: as many as it takes (car.ecu.many, 0: it never answers these), each with its own data
+            const ids = data.filter((b, k) => k % 2 === 0).map((b, k) => b * 256 + data[2 * k + 1]), most = e.many === undefined ? 8 : e.many;
+            uds = mode === 'none' || most === 0 ? null : mode === 'ok' && ids.length <= most && ids.every((x) => e.dids && e.dids[x]) ? [0x62].concat(...ids.map((x) => [x >> 8, x & 255].concat(e.dids[x]))) : [0x7F, 0x22, 0x13];
+        } else if (did) uds = mode === 'none' ? null : mode === 'ok' && e.dids && e.dids[did] ? [0x62].concat(data, e.dids[did]) : [0x7F, 0x22, 0x31];
         else if (q.serviceID === 0x09) uds = mode === 'none' ? null : mode === 'ok' && e.info && e.info[pid] ? [0x49, pid].concat(e.info[pid]) : [0x7F, 0x09, 0x12];
         else if (mode === 'ok' && pid === 0x5E && e.flow !== undefined) uds = [0x41, pid, Math.round(e.flow * 20) >> 8, Math.round(e.flow * 20) & 255];
         else if (mode === 'refuse' || (mode === 'ok' && e.pids.indexOf(pid) < 0 && !(e.more && e.more[pid]))) uds = [0x7F, 0x01, 0x12];
         else if (mode === 'ok' && e.more && e.more[pid]) uds = [0x41, pid].concat(e.more[pid]);
         else if (mode === 'ok') {
-            if (pid === 0x70) uds = [0x41, pid, 0x03].concat(word(e.kpa + 40), word(e.kpa), [0, 0, 0, 0, 0]);
+            if (pid === 0x70) uds = [0x41, pid, e.aim === null ? 0x02 : 0x03].concat(word(e.aim === undefined ? e.kpa + 40 : e.aim === null ? 0 : e.aim), word(e.kpa), [0, 0, 0, 0, 0]);
             else if (pid === 0x87) uds = [0x41, pid, 0x01].concat(word(e.kpa), [0, 0]);
             else if (pid === 0x0B) uds = [0x41, pid, Math.min(255, Math.round(e.kpa))];
             else if (pid === 0x33) uds = [0x41, pid, Math.round(e.air)];

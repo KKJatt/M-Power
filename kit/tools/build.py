@@ -2,7 +2,7 @@
 """MGU App Kit build: apps/<id>/app.json + main.js  ->  installable app.
 
     python3 kit/tools/build.py            # build every app in apps/
-    python3 kit/tools/build.py car_vitals # just one
+    python3 kit/tools/build.py m_power # just one
 
 Produces in dist/:
     <id>@<ver>.mgu   install bundle for deploy/mgu-app-install.sh (VM and car)
@@ -288,7 +288,7 @@ def build_ui(spec, language='en', hmi='ID7'):
         # the project's own credit, last row
         repo_title, repo_link = sid(app, 'REPO_CREDITS_TITLE'), sid(app, 'REPO_CREDITS_LINK')
         strings[repo_title] = 'M Power'
-        strings[repo_link] = 'Built on JattTube by KKJatt'
+        strings[repo_link] = 'Read-only BMW performance & health monitor'
         items.append(comp('tworow', 'REPO_CREDITS', rows=[{
             'Text1stRow': {'value': repo_title, 'type': 'StringId'},
             'Text2ndRow': {'value': repo_link, 'type': 'StringId'},

@@ -14,7 +14,7 @@ const ARGS = 'exports, require, module, __filename, __dirname, process, Buffer, 
     fs.readdirSync(dir).sort().forEach((n) => {
         const f = path.join(dir, n), at = JS + f.slice(src.length).replace(/\\/g, '/');
         if (fs.statSync(f).isDirectory()) return walk(f);
-        if (/\.js$/.test(n)) { if (!/kit\/(mgu|renderd)\.js$/.test(at)) code[at] = read(f); } else if (/\.png$/.test(n)) binary[at] = fs.readFileSync(f).toString('base64');
+        if (/\.js$/.test(n)) { if (!/kit\/(mgu|renderd)\.js$/.test(at)) code[at] = read(f); } else if (/\.(png|pack)$/.test(n)) binary[at] = fs.readFileSync(f).toString('base64');
         else if (/\.(json|txt)$/.test(n)) text[at] = read(f);
         return null;
     });

@@ -89,51 +89,6 @@ if (glyph === 'gauge') {
     c.roundRect(118, 58, 12, 24, 3, W);
     for (let i = 0; i < 3; i++) c.roundRect(22 + i * 22, 52, 16, 36, 3, i < 2 ? '#2fd27a' : W);
     c.polyline([[96, 46], [84, 72], [100, 72], [88, 96]], 6, A);
-} else if (glyph === 'jatttube') {
-    // USA flag backdrop + Yellow Hummer H2 + JATTTUBE banner (140x140 MGU app tile)
-    c.roundRect(6, 6, 128, 128, 24, '#081020');
-    for (let i = 0; i < 7; i++) c.fillRect(10, 10 + i * 12, 120, 12, i % 2 === 0 ? '#a61932' : '#dce4f0');
-    c.fillRect(10, 10, 58, 48, '#0a2e5c');
-    for (let r = 0; r < 3; r++) for (let k = 0; k < 3; k++) c.circle(21 + k * 18, 19 + r * 15, 2.4, W);
-    c.fillRect(10, 88, 120, 42, '#0b0f18');
-    c.roundRect(22, 66, 18, 28, 4, '#141820'); c.roundRect(100, 66, 18, 28, 4, '#141820');
-    c.roundRect(24, 54, 92, 24, 6, '#181c24');
-    c.convex([[38, 28], [102, 28], [108, 48], [32, 48]], '#ffd000');
-    c.roundRect(36, 24, 68, 5, 2, '#181c24');
-    [-22, -8, 0, 8, 22].forEach((dx) => c.circle(70 + dx, 26.5, 1.8, '#ff9900'));
-    c.convex([[42, 32], [98, 32], [102, 46], [38, 46]], '#0d1626');
-    c.roundRect(28, 48, 84, 22, 5, '#ffd000');
-    c.roundRect(34, 51, 72, 15, 3, '#dce4f0');
-    for (let s = -3; s <= 3; s++) c.fillRect(70 + s * 6 - 2, 53, 4, 11, '#12161f');
-    c.circle(41, 58.5, 4.5, W); c.circle(99, 58.5, 4.5, W);
-    c.roundRect(10, 94, 120, 34, 10, '#070b16');
-    c.strokeRoundRect(10, 94, 120, 34, 10, 2, '#ffd000');
-    c.roundRect(69, 99, 56, 24, 6, A);
-    c.text('JATT', 40, 119, 22, W, { font: 'bold', align: 'center' });
-    c.text('TUBE', 97, 119, 22, W, { font: 'bold', align: 'center' });
-    c.strokeRoundRect(6, 6, 128, 128, 24, 3, W);
-} else if (glyph === 'wrench') {
-    // wrench (service) + oil drop
-    c.line(36, 104, 86, 54, 14, W);
-    c.arc(96, 44, 14, 26, 70, 340, W);                // open jaw: a ring with a gap at the top right
-    c.circle(30, 110, 10, W);
-    c.circle(38, 50, 16, A);
-    c.line(38, 18, 26, 42, 5, A); c.line(38, 18, 50, 42, 5, A);
-} else if (glyph === 'doom') {
-    // horned demon skull, red eyes
-    c.convex([[30, 52], [14, 14], [46, 38]], W);            // horns
-    c.convex([[110, 52], [126, 14], [94, 38]], W);
-    c.circle(70, 64, 40, W);                                 // cranium
-    c.roundRect(44, 86, 52, 34, 10, W);                      // jaw
-    c.convex([[44, 56], [66, 64], [62, 78], [46, 74]], A);   // eyes
-    c.convex([[96, 56], [74, 64], [78, 78], [94, 74]], A);
-    c.convex([[70, 82], [64, 94], [76, 94]], '#000000');     // nose
-    for (let i = 0; i < 4; i++) c.fillRect(52 + i * 11, 104, 3, 16, '#000000');   // teeth
-} else if (glyph === 'ambient') {
-    // a door panel's light line in three colours, and the glow under it
-    c.strokeRoundRect(14, 30, 112, 80, 16, 6, W);
-    [[26, '#2a8cff'], [56, '#2fd27a'], [86, A]].forEach(([x, col]) => c.roundRect(x, 58, 28, 10, 5, col));
-    c.fillRect(40, 84, 60, 5, W);
 } else {
     c.strokeRoundRect(14, 14, 112, 112, 22, 6, W);
     c.text(glyph, 70, 88, 56, W, { font: 'bold', align: 'center' });

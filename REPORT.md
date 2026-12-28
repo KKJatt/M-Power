@@ -1,5 +1,23 @@
 # M Power: release notes
 
+## Version 1.6.0: Timer, Warm Up and Health, and fixes from the second drive
+
+New pages:
+- **Timer**: standing starts, rolling 60-130, 1/8 and 1/4 mile and 60-0 braking, with best times, the last 50 runs and the road's slope. **One-foot rollout** is in Settings.
+- **Warm Up**: the oil on its way to warm, the rev limit until then, and your cold starts.
+- **Health**: the service list, and the fault codes whenever you press the button, parked or driving.
+
+From the drive with 1.5.0:
+- **Gear**: it could drop the gear the car sends and fall back to the slower engine computer, which knows none at a standstill. It now stays with the car's own.
+- **Current MPG**: the word INSTANT is gone. Under the bar stands the number, over the last three seconds and new every second.
+- **Boost target** has a second, standard source, tried first.
+- **Speed** is the cluster's, or rounded up like it.
+- **Details** asks for several values at once, starts with what it has not shown yet, and keeps the last reading, gray once it is over a minute old.
+- **Wheelspin** goes by the car's own traction control status, like the light in the cluster. Until that is seen to work, the wheels must differ about twice as much as before.
+- **Gear test** on the Check page also shows what the display data holds.
+
+What only the car can prove: that the gear shows at a light with the clutch down, that it gives a boost target, and that the traction status changes with the light.
+
 ## Version 1.5.0: three new pages
 
 - **Fuel & Air**: boost, boost target, intake air, charge air, high and low pressure fuel, ignition timing and the exhaust temperature after the catalyst. Each has a line of its last two minutes, from left to right, with the lowest and highest under it.
@@ -131,6 +149,7 @@ Do this parked, with the engine running:
 6. Try each theme, then Full screen, and see whether anything is cut off at the edges.
 7. Open **Fuel & Air** and **Details**, engine warm and running, and take a photo of each after 20 seconds. "--" then means your car does not give that value.
 8. After a drive, compare **Trips** with the car's own trip distance and average, and see what stands under **All time**: "from the car" or "fuel estimated".
-9. Lock the car, come back later, and confirm it went to sleep as usual.
+9. At a light with the clutch down, engine on: move the lever and see whether the gear follows. If not, take a photo of **Settings**, **Check page**, **Gear test**.
+10. Lock the car, come back later, and confirm it went to sleep as usual.
 
 Have a passenger watch the Power page on the first drive.

@@ -28,9 +28,23 @@ For BMWs with **iDrive 7 or iDrive 8**, installed from the [MGU Store](https://g
 
 ![Trips](docs/screens/trips.jpg)
 
+**Timer**: 0-30, 0-60, 0-100 and 60-130 mph, 1/8 and 1/4 mile and 60-0 braking, timed by themselves from a standstill or on the roll. It keeps your best times and last 50 runs, and says when the road was sloped.
+
+![Timer](docs/screens/timer.jpg)
+
 **Details**: everything else the engine computer tells, on one page: oil, fuel, boost, valves, ignition, battery, and timing, misfires and roughness for each cylinder.
 
 ![Details](docs/screens/details.jpg)
+
+A reading that has not come for a while stays, in gray, until a new one arrives.
+
+**Warm Up**: how warm the oil is, how high the engine may rev until it is warm, and how your cold starts went.
+
+![Warm Up](docs/screens/warmup.jpg)
+
+**Health**: what service is due, and the fault codes of the car's computers when you press the button, parked or driving.
+
+![Health](docs/screens/health.jpg)
 
 ## Make it yours
 
@@ -42,6 +56,7 @@ For BMWs with **iDrive 7 or iDrive 8**, installed from the [MGU Store](https://g
 | Headlight color | 8 ready colors, or mix any color you like |
 | Horsepower and torque dials | Automatic for your car, or type the number where the circle should end (100 to 1500) |
 | Record trips | On or off |
+| One-foot rollout | Starts the 0-60 clock after the first foot, like a drag strip |
 | Gas price | Type yours to see what each trip costs |
 | Units | US (mph, °F, gal, lb-ft, psi) or metric (km/h, °C, L, Nm, bar) |
 | Full screen | Covers the car's top and climate bars (iDrive 8). Tap the middle to bring them back |
@@ -67,7 +82,7 @@ The car in the picture is an M3 for everyone, for now.
 
 | Car | Screen | Status |
 |---|---|---|
-| 2024 G80 M3, manual | iDrive 8 | First drive done with 1.3.2. The pages new in 1.5.0 are next |
+| 2024 G80 M3, manual | iDrive 8 | Driven with 1.3.2 and 1.5.0. What is new in 1.6.0 is next |
 | 2021 G82 M4, manual | iDrive 7 | Planned |
 
 Every version passes its tests on a computer first, with a simulated car on both screens.

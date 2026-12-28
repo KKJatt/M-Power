@@ -12,17 +12,25 @@ const { backdrop, demoTag } = require('./backdrop');
 
 const int = (v) => (v === null || v === undefined ? '--' : String(Math.round(v)));
 const MOST = { us: 40, metric: 25 };                  // the end of the MPG bar, in mpg and in L/100 km
-const LABEL = { font: 'bold', spacing: 1 };
+/** The speed: a cluster never shows less than the car does, so the measured one is rounded up. */
+const speed = (d) => (d.measured && d.speed !== null ? String(Math.ceil(d.speed - 0.15)) : int(d.speed));
+/** The mileage now in whole miles a gallon; liters need their decimal (rolling with the fuel cut: none are used). */
+function mileage(d) {
+    const v = d.instant;
+    if (v === null || v === undefined) return '--';
+    return d.units.metric ? (v < 2.4 ? 0 : Math.min(99.9, v)).toFixed(1) : String(Math.min(99, Math.round(v)));
+}
+const LABEL = { font: 'bold', spacing: 1 }, d1 = (most) => (most === MOST.metric ? '00.0' : '00');
 
 /** The texts of the page (main.js draws again only when one changes). */
 function texts(d) {
     const most = d.units.metric ? MOST.metric : MOST.us;
     return {
         name: d.name, box: d.box === 'M' ? 'MANUAL' : d.box === 'A' ? 'AUTOMATIC' : '',
-        speed: int(d.speed), oil: int(d.oil), range: int(d.range), avg: d.avg === null || d.avg === undefined ? '--' : d.avg.toFixed(d.units.places('mpg')),
+        speed: speed(d), now: mileage(d), oil: int(d.oil), range: int(d.range), avg: d.avg === null || d.avg === undefined ? '--' : d.avg.toFixed(d.units.places('mpg')),
         gear: d.gear === null ? '--' : d.gear,
         part: d.instant === null || d.instant === undefined ? null : Math.min(1, d.instant / most), most,
-        u: { speed: d.units.name('mph'), oil: d.units.name('\u00b0F'), way: d.units.name('mi'), avg: 'AVERAGE ' + d.units.name('mpg').toUpperCase() },
+        u: { speed: d.units.name('mph'), oil: d.units.name('\u00b0F'), way: d.units.name('mi'), avg: 'AVERAGE ' + d.units.name('mpg').toUpperCase(), now: 'CURRENT ' + d.units.name('mpg').toUpperCase() },
     };
 }
 
@@ -48,7 +56,10 @@ function mpgBar(p, t, x, y, w, h, s) {
     p.rect(x, y, w, h, t.ring);
     if (s.part !== null && s.part > 0) p.rect(x, y, w * s.part, h, t.tick);
     flush(p, '0', x, y + h + 28, 24, t.dim, { font: 'label' });
-    p.text('INSTANT', x + w / 2, y + h + 28, 22, t.dim, { font: 'bold', align: 'center', spacing: 1 });
+    // (the middle is that of the label with two digits, so nothing moves when the number changes)
+    const lw = p.width(s.u.now, 24, LABEL), nw = p.width(d1(s.most), 30, { font: 'bold' }), at = x + (w - lw - 14 - nw) / 2;
+    p.text(s.u.now, at, y + h + 32, 24, t.dim, LABEL);
+    p.text(s.now, at + lw + 14, y + h + 32, 30, s.now === '--' ? t.dim : t.text, { font: 'bold' });
     p.text(String(s.most), x + w, y + h + 28, 24, t.dim, { font: 'label', align: 'right' });
 }
 
@@ -101,4 +112,4 @@ function lightsOnly(p, t, L, pics, a) {
     p.alpha(a); p.image(li.id, M.mid - M.car / 2, M.carY, M.car, M.car * pic.h / pic.w); p.alpha(1);
 }
 
-module.exports = { lightsOnly, wide, texts, reading, mpgBar, title, flush, car };
+module.exports = { lightsOnly, wide, texts, speed, reading, mpgBar, title, flush, car };

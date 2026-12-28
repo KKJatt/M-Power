@@ -17,15 +17,18 @@ const pow = require('./power');
 const dat = require('./data');
 const fuelair = require('./fuelair');
 const triplist = require('./triplist');
+const timerPage = require('./timer');
 const detail = require('./details');
+const warm = require('./warmup');
+const healthPage = require('./health');
 const fx = require('./effects');
 const { travel } = require('./shifter');
 const { dialSheet, dialName, priceSheet, priceName } = require('./numpad');
 const { units } = require('./units');
 const { steady } = require('./kit/steady');
 
-const TABS = ['Overview', 'Power', 'Data', 'Fuel & Air', 'Trips', 'Details'], OVERVIEW = 0, POWER = 1, DATA = 2, FUELAIR = 3, TRIPS = 4, DETAILS = 5;
-const MODE = ['overview', 'power', 'data', 'fuelair', 'trips', 'details'];
+const TABS = ['Overview', 'Power', 'Data', 'Fuel & Air', 'Trips', 'Timer', 'Details', 'Warm Up', 'Health'], OVERVIEW = 0, POWER = 1, DATA = 2, FUELAIR = 3, TRIPS = 4, TIMER = 5, DETAILS = 6, WARMUP = 7, HEALTH = 8, LAST_PAGE = HEALTH;
+const MODE = ['overview', 'power', 'data', 'fuelair', 'trips', 'timer', 'details', 'warmup', 'health'];
 const CALM_MS = 100;                // Fuel & Air, Trips and Details have numbers and lines only: ten times a second
 const DATA_MS = 33;                 // the Data page is drawn at most this often: its bars move smoothly, and it stays light on the car
 const BARS_MS = 2500;               // full screen: how long the car's bars stay after a tap
@@ -38,6 +41,7 @@ mgu.run({
         const { settings, display, ui, log } = ctx;
         const feed = new Feed(ctx, () => { const sdk = require('oap-sdk'), f = sdk.getVin; return typeof f === 'function' ? f() : f && typeof f.getVin === 'function' ? f.getVin() : Promise.reject(new Error('no getVin')); });
         const pics = new Pictures(setImage, log);
+        feed.onUiChange = () => { last = ''; if (loop && loop.kick) loop.kick(); };
         let page = OVERVIEW, visible = ui.isVisible('MAIN'), barsT = 0, introT = 0, introDone = false, sweepT = 0, swept = false;
         let last = '', needles = { hp: null, torque: null, boost: null }, hands = {}, glideT = 0, L = null, pen = null, idle = 0;
         let heat = 0, heatT = 0, slip = 0, spun = null, knob = null, liveT = 0, part = null, partT = 0;
@@ -70,7 +74,7 @@ mgu.run({
 
         /* ---------------- pages ---------------- */
         const go = (i) => {
-            i = Math.max(OVERVIEW, Math.min(DETAILS, i));
+            i = Math.max(OVERVIEW, Math.min(LAST_PAGE, i));
             if (i === page) return;
             page = i; last = '';
             if (i === POWER && !swept) { swept = true; if (animated()) sweepT = steady(); }
@@ -83,7 +87,7 @@ mgu.run({
             if (display.sheet) return;
             if (settings.get('fullscreen') && steady() - barsT < BARS_MS) barsT = steady();
             // past the last page comes Settings, as in the bar
-            if (dir > 0 && page === DETAILS) { if (display.hasSettings()) display._click('BTN_SETTINGS'); return; }
+            if (dir > 0 && page === LAST_PAGE) { if (display.hasSettings()) display._click('BTN_SETTINGS'); return; }
             go(page + dir);
         };
         display.onHold = (x, y) => {
@@ -163,8 +167,8 @@ mgu.run({
                     else { veil = 1 - ease((e - LIGHTS_MS) / (INTRO_MS - LIGHTS_MS)); lights = ease(e / (LIGHTS_MS * 0.8)); }
                 }
             }
-            if ((page === DATA || (page === OVERVIEW && introDone)) && last && now - idle < DATA_MS) return undefined;
-            if (page > DATA && last && now - idle < CALM_MS) return undefined;
+            if ((page === DATA || page === TIMER || (page === OVERVIEW && introDone)) && last && now - idle < DATA_MS) return undefined;
+            if (page > DATA && page !== TIMER && last && now - idle < CALM_MS) return undefined;
             let key, shown = needles, live = null;
             if (page === POWER) {
                 glide(d, now);
@@ -187,7 +191,10 @@ mgu.run({
                 key = JSON.stringify([dat.texts(d), Object.keys(hands).map((n) => (hands[n] === null ? '-' : hands[n].toFixed(3))), NEEDLES.map((n) => (peaks[n] === null ? '-' : (peaks[n] / d.dials[n]).toFixed(3)))]);
             } else if (page === FUELAIR) key = JSON.stringify([fuelair.texts(d), d.trendN]);
             else if (page === TRIPS) key = JSON.stringify(triplist.texts(d));
+            else if (page === TIMER) key = JSON.stringify(timerPage.texts(d, feed.timerSession, now));
             else if (page === DETAILS) key = JSON.stringify(detail.texts(d));
+            else if (page === WARMUP) key = JSON.stringify(warm.texts(d));
+            else if (page === HEALTH) key = JSON.stringify(healthPage.texts(d, feed.healthSession));
             else {
                 const s = over.texts(d), dt = Math.max(0, Math.min(1000, now - partT)); partT = now;
                 part = s.part === null ? null : part === null || !animated() ? s.part : Math.abs(s.part - part) < 0.003 ? s.part : part + (s.part - part) * (1 - Math.exp(-dt / BAR_MS));
@@ -206,7 +213,10 @@ mgu.run({
             else if (page === DATA) dat.data(pen, t, d, L, hands, peaks);
             else if (page === FUELAIR) fuelair.fuelair(pen, t, d, L);
             else if (page === TRIPS) triplist.trips(pen, t, d, L);
+            else if (page === TIMER) timerPage.timer(pen, t, d, L, feed.timerSession, () => { last = ''; loop.kick(); });
             else if (page === DETAILS) detail.details(pen, t, d, L);
+            else if (page === WARMUP) warm.warmup(pen, t, d, L, (armOnly) => { if (!armOnly) feed.resetColdStarts(); last = ''; loop.kick(); });
+            else if (page === HEALTH) healthPage.health(pen, t, d, L, feed.healthSession, () => { last = ''; loop.kick(); });
             else {
                 (L.id8 ? over.wide : over7.compact)(pen, t, d, L, pics, { lights: 0, part });
                 if (veil > 0) {

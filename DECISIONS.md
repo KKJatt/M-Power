@@ -83,9 +83,9 @@ What was unclear, and the safe simple choice made.
 - When the engine computer says no gear, the page shows "--", not N: nobody has confirmed what it sends in neutral. The Gear test shows a second raw value (22 564F) to learn it from.
 - The shifter has reverse at the far left and up, beside 1st: G80 owners describe it to the left of 1st behind a catch, and BMW's pattern is reverse up left (docs/SOURCES.md).
 - The cluster's speed is used only if it is within 3 mph and 8% of the measured one, so a wrong field can never show a wrong speed.
-- The MPG of right now is the bar alone, without a number, as the average is the number. The bar ends at 40 mpg (25 L/100 km) as before. Standing still it is empty.
+- The bar shows the MPG of right now (its number: see 1.6.0). It ends at 40 mpg (25 L/100 km) as before. Standing still it is empty.
 - The red dial starts at 86% of the dial and is at its hottest at 95%. M's three stripes light up under the number.
-- Wheelspin needs the rear wheels 8% faster than the front ones, from 2 mph, with the engine pulling, and more than one reading in a row.
+- Wheelspin: see 1.6.0.
 - Torque glows whenever horsepower does, and also near its own end. Horsepower glows only near its own.
 - A new install starts on "Detect automatically". A car that already has saved settings keeps them.
 - The dials end at 1500 at most, in the units they are typed in.
@@ -105,10 +105,25 @@ What was unclear, and the safe simple choice made.
 - Trips are written to trips.json once a minute and when the car is switched off. A file that is junk is put aside as trips.json.bad; one that cannot be read at that moment is left alone. Neither is written over.
 - Cars with two engine computers (the V8s) show ignition timing for four cylinders: this one only has its own side.
 - Fuel in the oil is left out, because BMW's value counts ethanol with it.
-- Details is one page. What moves is asked for every 2 seconds, the rest every 15, the one most overdue first. A value this car refuses, or never answers, is asked for less and less often, so it does not hold up the others.
+- Details is one page. What moves is asked for every few seconds, the rest about once a minute, the one most overdue first. A value this car refuses, or never answers, is asked for less and less often, so it does not hold up the others.
 - Fuel & Air: Boost target stands beside Boost, to compare the two. Mixture and Fuel use now are on Details.
 - All time comes from the car. The miles are the odometer. For the fuel, the engine computer is asked for the lifetime totals the law wants kept (09 17, or 22 F817), then for BMW's own (22 4102, 22 4095), only with Trips open. Nobody has published what a BMW answers, so an answer counts only with exactly the right length, miles that go with the odometer and an MPG between 4 and 80. It is kept in trips.json.
 - If none of them fits: the odometer divided by the car's own average, marked "fuel estimated". That average starts again whenever it is reset, so it can be off. All time's cost is all those gallons at today's gas price.
 - Days are dropped by their number (31), not by date: one drive with the clock years ahead would have cleared them all.
 - Seven tabs: on iDrive 7 the space between them is smaller, the words are the same size.
 - The lines on Fuel & Air begin at the left with the first reading and grow to the right. Two minutes fill the width, then the oldest leaves at the left. They are not stretched to the width before that, or the whole line would shrink all the time.
+
+**1.6.0, Timer, Warm Up and Health, and after the second drive**
+- The MPG of right now is the distance over the fuel of the last three seconds, with a new number every second, as cars do it. Standing it is 0, without fuel flowing it stops at 99.
+- Speed: the cluster's own number when the car sends it. Otherwise the measured speed, rounded up, because the cluster read one higher on the road.
+- Gear and the cluster's speed can come by themselves while the car's answers leave them out. Then what came by itself stays valid until it changes.
+- The wheelspin sign goes by the car's own stability and traction control status, the one behind the cluster's light, once that has been seen to change. What its numbers mean is not published, so any change from its resting value counts, together with rear wheels at least 3% faster than the front ones. A value that stays for 5 seconds is the new resting value.
+- Until that status has been seen to change, the wheels alone decide: the rear ones 15% and 4 mph faster, three readings in a row, with the engine pulling. The small difference that tires of different sizes always have is learned while cruising and taken off.
+- Boost target: the commanded pressure in PID 70 first, then BMW's own value (22 4AB0). One that stays at the outside pressure while the boost rises is no target and is dropped.
+- Details keeps each last reading for up to ten minutes, gray after one. A new drive clears it. Nothing on it is older than the drive.
+- What the car sends by itself (engine speed, torque, oil, coolant, outside, tank) is not asked of the engine computer on Details.
+- Up to six values go into one request. How many the car takes is learned: a refusal halves it, two missing answers make it one at a time, and after a few minutes it is tried again. A value that falls silent is asked for alone, so it does not hold up the others. There is still never more than one request waiting.
+- Warm Up shows the engine oil on a manual, as there is no gearbox computer to ask.
+- Fault codes are read when the button is pressed, parked or driving, with 19 02 0C. A read that was left in the middle is not kept.
+- A best time stays when fifty newer runs push its run off the list. A speed that jumps from standing is a signal that came back, not a launch. A run whose speed is lost ends with what it had.
+- On the Timer page the engine computer is not asked for anything: the times come from the car's own speed signal.
