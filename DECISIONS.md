@@ -129,6 +129,7 @@ What was unclear, and the safe simple choice made.
 - Up to six values go into one request. How many the car takes is learned: a refusal halves it, two missing answers make it one at a time, and after a few minutes it is tried again. A value that falls silent is asked for alone, so it does not hold up the others. There is still never more than one request waiting.
 - Warm Up shows the engine oil on a manual, as there is no gearbox computer to ask.
 - Fault codes are read when the button is pressed, parked or driving, with 19 02 0C. A read that was left in the middle is not kept.
+- The codes stay on screen until M Power is left, the drive ends or the car is shut off. Then they are hidden until read again. The history behind first and last seen stays on the head unit.
 - A best time stays when fifty newer runs push its run off the list. A speed that jumps from standing is a signal that came back, not a launch. A run whose speed is lost ends with what it had.
 - On the Timer page the engine computer is not asked for anything: the times come from the car's own speed signal.
 
