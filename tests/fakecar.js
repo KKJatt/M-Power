@@ -80,7 +80,7 @@ class FakeCar {
             if (!this.o.gearless) this.raw(I.DDS, 'functionalLibraryData', { currentGear: g === 'N' || g === 'R' ? 3 : 99 + n });
             this.raw(I.INFO, 'DataPowerTrain2', { statusGearSelectionDrive: g === 'R' ? 'R' : 'INITIALISIERUNG' });
             this.raw(I.PT, 'dataDisplayGearboxSecure', { dummy1: this.o.gearless ? 15 : n || 15, dummy4: g === 'R' ? 2 : 7 });
-            this.raw(I.DDS2, 'functionalLibraryData', { gear: n ? 19 + n : 3 });
+            if (!this.o.gearless) this.raw(I.DDS2, 'functionalLibraryData', { gear: n ? 99 + n : g === 'R' ? 2 : 3 });
         } else {
             this.raw(I.INFO, 'statusGearboxDrive', { statusActualGearDrive: g === 'R' ? 'R' : n ? 'G' + n : 'N_OR_P', statusActualStageDrive: n ? 'D' : g });
             this.raw(I.INFO, 'DataPowerTrain2', { statusGearSelectionDrive: n ? '_' + n : g });

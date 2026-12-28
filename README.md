@@ -20,7 +20,7 @@ For BMWs with **iDrive 7 or iDrive 8**, installed from the [MGU Store](https://g
 
 ![Data](docs/screens/data.jpg)
 
-**Fuel & Air**: boost and its target, intake and charge air, fuel pressures, ignition timing and exhaust temperature, each with a graph of the last two minutes, kept while you are on another page or another app.
+**Fuel & Air**: boost and its target, intake and charge air, fuel pressures, ignition timing and exhaust temperature, each with a graph of the last two minutes, kept while the engine runs, also on the other pages (not Timer and Health) or in another app.
 
 ![Fuel & Air](docs/screens/fuelair.jpg)
 
