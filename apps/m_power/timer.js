@@ -324,7 +324,8 @@ function timer(p, t, d, L, session, onUpdate) {
     });
 
     // waiting to arm: the theme's color, as the other two titles; a state keeps its own color
-    p.text(s.status, B.x, G.head, G.name, s.status === 'STOP TO ARM' ? t.sel : toneColor(t, s.tone), { font: 'bold', spacing: 2 });
+    // (not in Fiona: its red is too close to the red of BRAKING, so it stays grey there)
+    p.text(s.status, B.x, G.head, G.name, s.status === 'STOP TO ARM' && t.name !== 'Fiona' ? t.sel : toneColor(t, s.tone), { font: 'bold', spacing: 2 });
     p.text('Slope ' + s.standSlope, B.x + B.w, G.head, G.small, t.dim, { font: 'label', align: 'right' });
     p.rect(B.x, G.head + G.name * 0.56, B.w, 2, t.edge);
 
