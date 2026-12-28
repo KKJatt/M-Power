@@ -717,6 +717,7 @@ test('the car\'s paint', async () => {
         });
     });
     out = {}; p.tint(null); const same = Object.keys(out).every((i) => Buffer.compare(Buffer.from(out[i].d), Buffer.from(plain[i].d)) === 0); ok(same, 'Matte Black: the photo as it is');
+    p.tint({ paint: PAINTS.isle, seats: null, lights: null }); ok(Object.keys(p.src).every((k) => !p.src[k].painted === !!p.src[k].data) && !Object.keys(p.masks).length, 'a painted picture\'s original is not kept');
     const a = await app({}); await until(() => a.hu.display.gpu && a.hu.display.active('MAIN') && a.said.last.length > 5, 4000, 'drawn'); await wait(300); a.settings(); await wait(100); await a.pick('Car color'); a.hu.display._paintSheet(); const n = a.hu.display.sheetTargets; ok(n.length === 25, 'Back and 24 colours'); const q = n[1 + 6]; await poke(a, q.x + q.w / 2, q.y + q.h / 2); await wait(80); ok(a.hu.settings.get('paint') === 'isle' && a.hu.display.sheet.child, 'a tap picks it');
     a.hu.display.sheet.move(1); await a.hu.display.sheet.press(); ok(a.hu.settings.get('paint') === 'urban', 'and the controller'); a.close();
 });
@@ -1088,6 +1089,7 @@ test('timer and health read-only gates, splits, braking and cbs', async () => {
     br.feed(0, 110, 0);
     for (let t = 100; t <= 3300; t += 100) br.feed(t, Math.max(0, 110 - 35.3 * t / 1000), -1);
     ok(stopRes && stopRes.result['100-0'] && stopRes.result['100-0'].m > 35 && stopRes.result['100-0'].m < 43, '100-0 braking distance integrated accurately');
+    for (let t = 3400; t < 13400; t += 50) br.feed(t, 0, -0.12); ok(br.curve.length < 3, 'standing on a slope is not braking that goes on and on');
 });
 
 test('timer: what is kept, lost signals, damaged files', async () => {
