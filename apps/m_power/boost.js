@@ -122,7 +122,7 @@ class Boost {
         this.need = o; this.findT = 0;
         if (o.list && (String(o.list) !== String(was.list) || o.rest !== was.rest)) this.listDue = 0;
         if (o.fuel && !was.fuel) this.jobs.fuel.due = Math.min(this.jobs.fuel.due, steady());
-        if (this.wakeUp && Object.keys(o).some((k) => o[k] && (!was[k] || (k === 'list' && String(o.list) !== String(was.list))))) { this.wait = 0; this.wakeUp(); }
+        if (this.wakeUp && (o.rest !== was.rest || Object.keys(o).some((k) => o[k] && (!was[k] || (k === 'list' ? String(o.list) !== String(was.list) : k === 'pressure' && o[k] !== was[k]))))) { this.wait = 0; this.wakeUp(); }
     }
     _rest() { return this.need.rest || LIST_MS; }
     /** One of engine.js VALUES while it is current, else null */
@@ -389,8 +389,8 @@ class Boost {
                     if (this.pid === null && got) more = steady();
                 }
                 if (this.pid === null) {
-                    const others = this.need.list && steady() - this.listT < 3000, busy = others || steady() - more < 3000;
-                    if (busy && steady() < this.findT) { this.wait = Math.max(5, Math.min(this.wantMore ? MORE_MS - (steady() - this.moreT) : 1000, others ? this.listDue - steady() : 1000)); continue; }
+                    const others = (this.need.list && steady() - this.listT < 3000) || JOB_KEYS.some((x) => this.need[x] && this.jobs[x].raw && steady() - this.jobs[x].t < 3000), busy = others || steady() - more < 3000;
+                    if (busy && steady() < this.findT) { this.wait = Math.max(5, Math.min(this.wantMore ? MORE_MS - (steady() - this.moreT) : 1000, this._next() - steady())); continue; }
                     await this._find();
                     this.finds = this.pid === null ? Math.min(4, (this.finds || 0) + 1) : 0;
                     this.findT = steady() + Math.min(REFUSED_MS, WAIT_MAX * Math.pow(2, others ? this.finds - 1 : 0));

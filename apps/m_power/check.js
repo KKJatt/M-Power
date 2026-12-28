@@ -15,6 +15,7 @@ const { written } = require('./fuelair');
 const W = 1600, LEFT = 40, RIGHT = 1560;
 const PARTS = ['Signals', 'Boost test', 'Gear test', 'Engine values'];
 const BELOW = PARTS.length;            // the knob's place under the parts: the list, or Start over
+const PROBE_OLD = 10000;               // an answer of the engine computer from longer ago is marked as old: each comes round in two or three seconds
 let drawnT = 0;
 /** The check page is open now. */
 const checking = () => steady() - drawnT < 700;
@@ -42,8 +43,9 @@ function answer(x, got, U) {
     if (!got) return ['not asked yet', '--'];
     const u = got.uds;
     if (!u) return ['no answer', '--'];
-    if (u[0] === 0x7F) return ['refused, code ' + hex(u.slice(2, 3)), '--'];
-    const d = u.slice(3), say = (v) => { const w = written(x.k, v, U); return w.v + (w.u ? ' ' + w.u : ''); }, raw = hex(d) + (got.lost ? '  (old)' : '');
+    const old = got.lost || steady() - got.t > PROBE_OLD ? '  (old)' : '';
+    if (u[0] === 0x7F) return ['refused, code ' + hex(u.slice(2, 3)) + old, '--'];
+    const d = u.slice(3), say = (v) => { const w = written(x.k, v, U); return w.v + (w.u ? ' ' + w.u : ''); }, raw = hex(d) + old;
     const good = read(x.k, x.way, d);
     if (good !== null) return [raw, say(good)];
     const r = decode(x.way, d);

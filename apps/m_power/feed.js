@@ -28,7 +28,7 @@ const { perGallon } = require('./numpad');
 const { ReadOnlyDiag } = require('./kit/readonly-diag');
 const { watchCondition } = require('./kit/condition');
 const { steady } = require('./kit/steady');
-const { ColdStarts, Gearbox, demoColdStarts } = require('./warmup');
+const { ColdStarts, Eta, Gearbox, demoColdStarts } = require('./warmup');
 const { TimerSession } = require('./timer_math');
 const { HealthSession } = require('./health_data');
 
@@ -110,12 +110,12 @@ const OWN_UNITS = { i: I.VEH, f: 'statusNewCurrentUnitsStatusExt' };
 const PAGE = {
     overview: ['speed', 'shown', 'rpm', 'oil', 'range', 'avg'], power: ['rpm', 'torque', 'speed'],
     data: ['speed', 'shown', 'rpm', 'torque', 'oil', 'coolant', 'outside', 'gLong', 'gLat', 'fuel', 'range', 'odo', 'avg', 'time'].concat(TIRE_KEYS),
-    fuelair: ['rpm'], trips: ['speed', 'rpm', 'odo', 'avg'], timer: ['speed', 'rpm', 'gLong', 'outside'], details: ['rpm', 'torque', 'oil', 'coolant', 'outside', 'fuel'], warmup: ['rpm', 'oil'], health: ['odo'],
+    fuelair: ['rpm'], trips: ['speed', 'rpm', 'odo', 'avg'], timer: ['speed', 'rpm', 'gLong', 'outside'], details: ['rpm', 'torque', 'oil', 'coolant', 'outside', 'fuel'], warmup: ['rpm', 'oil', 'coolant'], health: ['odo'],
 };
 const GEARED = ['overview', 'power', 'data', 'timer'];       // the pages that show or log the gear
 const TRIP = ['speed', 'rpm', 'inject'];            // what a trip is recorded from
 // asked for more or less often than usual on a page
-const PACE = { check: { speed: TIMER_SPEED }, overview: { speed: QUICK, shown: QUICK, rpm: SLOW }, power: { speed: FAST }, fuelair: { rpm: SLOW }, trips: { speed: SLOW, rpm: SLOW }, timer: { speed: TIMER_SPEED, rpm: QUICK, gLong: QUICK }, details: { rpm: SLOW, torque: SLOW }, warmup: { rpm: SLOW, oil: SLOW } };
+const PACE = { check: { speed: TIMER_SPEED }, overview: { speed: QUICK, shown: QUICK, rpm: SLOW }, power: { speed: FAST }, fuelair: { rpm: SLOW }, trips: { speed: SLOW, rpm: SLOW }, timer: { speed: TIMER_SPEED, rpm: QUICK, gLong: QUICK }, details: { rpm: SLOW, torque: SLOW }, warmup: { rpm: SLOW, oil: SLOW, coolant: SLOW } };
 const GEARS = {
     box: { i: I.INFO, f: 'statusGearboxDrive' }, select: { i: I.INFO, f: 'DataPowerTrain2' }, data: { i: I.DDS, f: 'functionalLibraryData' },
     cluster: { i: I.PT, f: 'dataDisplayGearboxSecure' }, data2: { i: I.DDS2, f: 'functionalLibraryData' },
@@ -163,6 +163,7 @@ class Feed {
         this.boost = new Boost(this.link, ctx.log, (psi) => this._peak('boost', psi));
         this.coldStarts = new ColdStarts({ dataDir: ctx.dataDir, log: ctx.log });
         this.gearboxOil = new Gearbox(this.link, ctx.log);
+        this.eta = { oil: new Eta(), coolant: new Eta(), gearbox: new Eta() };       // Warm Up: how fast each temperature rises
         this.diagPaused = false;
         this.onUiChange = () => {};
         this.timerSession = new TimerSession({
@@ -272,9 +273,9 @@ class Feed {
             const s = RAWS[k];
             if (s.i !== i || s.f !== f || !v) return;
             if (this.state === 'check') this._count(k, now).v = s.text(v);
-            if (this.hidden) return;
-            if (k === 'wheels') this._wheels(v, now);
+            // (what DSC says is only sent when it changes: followed while M Power is left too, or the sign is wrong after coming back)
             if (k === 'stab') this._stab(v, now);
+            if (k === 'wheels' && !this.hidden) this._wheels(v, now);
         });
         if (i === OWN_UNITS.i && v) {
             const p = PRESS[v.unitOfMeasurementAirPressure] || null, c = TEMP[v.unitOfMeasurementTemperature] || null;
@@ -303,9 +304,10 @@ class Feed {
                 else if (k === 'rpm') this.timerSession.onRpm(now, this.val.rpm.v);
             }
             if (k === 'rpm' && this.val.rpm.v >= RUN_RPM) this.runT = now;
-            if (!this.hidden && !this.settings.get('demo')) {
-                if (k === 'oil' && this.val.oil.v !== null) this.coldStarts.oilF(this.val.oil.v, now);
-                if (k === 'rpm' && this.val.rpm.v !== null) this.coldStarts.rpm(this.val.rpm.v, now);
+            if ((k === 'oil' || k === 'coolant') && !this.hidden && !this.settings.get('demo')) this.eta[k].add(this.val[k].v, now);
+            if (!this.settings.get('demo')) {
+                if (!this.hidden && k === 'oil' && this.val.oil.v !== null) this.coldStarts.oilF(this.val.oil.v, now);
+                if (k === 'rpm' && this.val.rpm.v !== null) this.coldStarts.rpm(this.val.rpm.v, now, this.hidden);
             }
             if (k === 'inject') this.store.flow.feed(x, now);
             if (!this.hidden && (k === 'gLong' || k === 'gLat')) this._gPeak(this.g, this._get('gLong', now), this._get('gLat', now));
@@ -475,7 +477,9 @@ class Feed {
         const quietBus = m === 'timer' || m === 'health';
         const page = check || (!demo && !!PAGE[m]), asks = page && !quietBus && GEARED.indexOf(m) >= 0 && runs && !demo && this.gearbox() !== 'A' && t - this.gearT > NO_GEAR_MS;
         const behind = runs && ((page && BEHIND.indexOf(m) >= 0) || this._behindHidden(t) === 'running');
-        const list = page && m === 'details' ? this.shown(EVERYTHING).filter((k) => !SENT[k] || this._get(SENT[k], t) === null) : (page && m === 'fuelair') || behind ? LINES : null;
+        // (Warm Up: the gearbox oil from the engine computer, a manual's only source of it, while the engine runs)
+        const warming = page && m === 'warmup' && runs;
+        const list = page && m === 'details' ? this.shown(EVERYTHING).filter((k) => !SENT[k] || this._get(SENT[k], t) === null) : (page && m === 'fuelair') || behind ? (warming ? LINES.concat('gearbox') : LINES) : warming ? ['gearbox'] : null;
         // (on Details they are some of many: asked for less often, so the others get their turn)
         const fuel = check || (page && runs && m === 'overview') ? 500 : runs && !quietBus && m === 'details' && page ? 2500 : runs && !quietBus && this.rec && m !== 'power' && !this.store.flow.k ? 1000 : false;
         const o = { pressure: (page && (check || m === 'power' || m === 'data' || m === 'fuelair')) || (behind ? BEHIND_MS : page && m === 'details' && 3000), gear: check || asks, inner: check, fuel, life: page && m === 'trips', list: list && wanted(list), rest: behind && m !== 'details' ? BEHIND_MS : 0, probe: check && this.probeOn ? Array.from(new Set(RAW_LIST.map((x) => x.id))) : null }, key = JSON.stringify(o);
@@ -623,9 +627,13 @@ class Feed {
         if (page === 'warmup') {
             if (this.settings.get('demo')) {
                 const d = this.demo.at(t, this.dials(), this.gearbox());
-                return { warmup: { oilF: d.oil, gearboxF: this.demo.value('gearbox', d, t), source: 'demo', detail: 'EGS 6000', stats: demoColdStarts(Date.now()) } };
+                return { warmup: { oilF: d.oil, coolantF: d.coolant, gearboxF: this.demo.value('gearbox', d, t), stats: demoColdStarts(Date.now()) } };
             }
-            return { warmup: { oilF: this._get('oil', t), gearboxF: this.gearboxOil.tempF(t), source: this.gearboxOil.source(t), detail: this.gearboxOil.detail(t), stats: this.coldStarts.stats() } };
+            // (an automatic's gearbox computer first; else what the engine computer knows of it)
+            const egs = this.gearboxOil.tempF(t), oilF = this._get('oil', t), coolantF = this._get('coolant', t), gearboxF = egs !== null ? egs : this.boost.val('gearbox', t);
+            this.eta.gearbox.add(gearboxF, t);
+            const to = (k, c) => this.eta[k].minutes(c * 1.8 + 32, t);
+            return { warmup: { oilF, coolantF, gearboxF, gearboxCounts: egs !== null, eta: { oil: to('oil', 80), coolant: to('coolant', 80), gearbox: to('gearbox', 60) }, stats: this.coldStarts.stats() } };
         }
         if (page === 'trips') return { trips: trips(), records: !!this.settings.get('trips') };
         const list = page === 'fuelair' ? TILES.map((x) => x[0]) : page === 'details' ? this.shown(EVERYTHING) : null;
