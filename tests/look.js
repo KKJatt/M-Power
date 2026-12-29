@@ -28,7 +28,7 @@ PAGES.forEach((page) => {
     jobs[n + '-long'] = { page, car: { mph: 620, rpm: 16000, nm: 1020, gLong: -2.95, gLat: 2.4, oilF: 392, litres: 120, km: 2500, odoKm: 1609340, avg: 99.9, gear: 'R', psi: 39 } };
     jobs[n + '-reverse'] = { page, car: Object.assign({}, car, { gear: 'R', psi: -8 }) };
 });
-['Theme', 'Units', 'Car model', 'Transmission', 'Demo', 'Check page'].forEach((r) => { jobs['settings ' + r.toLowerCase()] = { car, do: ['settings', r], wait: 1800 }; });
+['Theme', 'Units', 'Car', 'Dials', 'Demo', 'Check page'].forEach((r) => { jobs['settings ' + r.toLowerCase()] = { car, do: ['settings', r], wait: 1800 }; });
 
 // the Check page's other parts (its targets: Back, then the parts), the list's end, a help page, and the settings by the controller
 ['boost', 'gear'].forEach((k, i) => { jobs['check ' + k] = { car, do: ['settings', 'Check page', { press: [2 + i, 1500] }] }; });
@@ -45,8 +45,8 @@ CARS.forEach(([seats, lights]) => { jobs['overview-seats-' + seats] = { page: 0,
 });
 require('../apps/m_power/app.json').settings.find((s) => s.key === 'paint').options.forEach(([paint]) => { jobs['overview-paint-' + paint] = { page: 0, car, sets: { paint } }; });
 ['fiona', 'stealth'].forEach((theme) => { jobs['colors paint ' + theme] = { theme, car, sets: { paint: 'isle' }, do: ['settings', 'Car color'], wait: 400 }; });
-jobs['dial pad'] = { car, sets: { hpmax: '475' }, do: ['settings', 'Horsepower dial'], wait: 300 };
-jobs['dial pad typed'] = { theme: 'm_blue', car, do: ['settings', 'Horsepower dial', { press: [3, 100] }, { press: [2, 100] }, { press: [11, 100] }], wait: 300 };
+jobs['dial pad'] = { car, sets: { hpmax: '475' }, do: ['settings', 'Dials'], wait: 300 };
+jobs['dial pad typed'] = { theme: 'm_blue', car, do: ['settings', 'Dials', { press: [6, 100] }, { press: [5, 100] }, { press: [14, 100] }], wait: 300 };
 // Power near its end, with the wheels spinning, with dials of its own, and in every gear
 const hard = Object.assign({}, car, { rpm: 6400, nm: 640, psi: 24, slip: 0.2 });
 ['fiona', 'kyalami', 'm_blue', 'stealth'].forEach((theme) => { jobs['power-hot-' + theme] = { theme, page: 1, car: Object.assign({}, hard, { slip: 0 }), sets: { animations: true, hpmax: '600' }, wait: 1700 }; });
