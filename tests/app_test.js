@@ -466,7 +466,7 @@ test('the seat colour page', async () => {
 });
 
 test('the headlight colour page', async () => {
-    const a = await app({}), set = a.hu.settings, D = a.hu.display; let saves = 0; await until(() => a.said.last.length > 5, 2500, 'drawn'); set.onChange((k) => { if (k === 'lights') saves++; });
+    const a = await app({}), set = a.hu.settings, D = a.hu.display; let saves = 0; await until(() => a.said.last.includes(NOW), 2500, 'drawn, on its own screen'); set.onChange((k) => { if (k === 'lights') saves++; });
     a.settings(); await wait(100); await a.pick('Headlight color'); await wait(150);
     const sh = D.sheet; let q = D.sheetTargets[2]; await poke(a, q.x + q.w / 2, q.y + 40); await wait(80); ok(set.get('lights') === '#ffffff', 'white in one tap');
     q = D.sheetTargets[5]; await poke(a, q.x + q.w / 2, q.y + 40); await wait(80); ok(set.get('lights') === '#ff1e1e' && saves === 2, 'red');
