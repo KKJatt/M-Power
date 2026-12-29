@@ -1,5 +1,16 @@
 # M Power: release notes
 
+## Version 1.6.4: a steadier gear, tabs at the top in Full screen, a balanced Overview
+
+- **Gear**: when the car's signal pauses or sends an unknown number for a moment, the last gear stays for up to 2 seconds instead of "--". A new gear, neutral and reverse still show at once.
+- **Full screen** (iDrive 8): the page tabs are at the top, so the hand that swipes does not cover them. With Full screen off they stay at the bottom.
+- **Overview** (iDrive 8): the same room on both sides of the car. The MPG bar is shorter, its label is just MPG, and Average MPG stays on top.
+- **Warm Up**: the bar is blue up to the warm point, then green, then red.
+- **Gearbox temperature**: only what an automatic's own gearbox computer answers, on Warm Up and Details. A manual shows none, as the engine computer's number for it only followed the coolant.
+- **License**: M Power is now under PolyForm Strict 1.0.0. Other people's parts keep their own licenses.
+
+What only the car can prove: that the gear no longer blinks "--" while cruising, and that an automatic's gearbox temperature shows.
+
 ## Version 1.6.3: Stay in M Sport, and a shorter Settings page
 
 - **Stay in M Sport** (iDrive 8, off by default): starts each drive in M Sport and keeps it there through M1 and M2. Picking ROAD with the M Mode button leaves it for that drive. It needs its own tool, "Stay in M Sport", from the Store, and a restart of the head unit. It is the one thing M Power can ask the car to do.
