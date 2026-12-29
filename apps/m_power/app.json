@@ -12,7 +12,7 @@
     { "name": "MAIN", "kind": "canvas", "title": "M Power", "buttons": [["BTN_SETTINGS", "Settings"]] }
   ],
   "signals": {
-    "de.bmw.infotainment.vehicle.Vehicle2": { "_optional": "speed", "statusCarSpeed2": "rs" },
+    "de.bmw.infotainment.vehicle.Vehicle2": { "_optional": "speed and oil level", "statusCarSpeed2": "rs", "statusOilDipstick2": "rs" },
     "de.bmw.infotainment.vehicle.CDS": { "_optional": "engine speed, oil temperature and battery charge", "statusEngineSpeed2": "rs", "statusEngineTemperature": "rs", "statusBattery2": "rs" },
     "de.bmw.infotainment.drivingexcitement.FES": { "_optional": "torque and horsepower, and the sport display's raw number on the check page", "statusActualValueTorque2": "rs", "statusSwitchDriveDynamicSport2": "rs" },
     "de.bmw.infotainment.KombiIF": { "_optional": "fuel, range, odometer and the trip", "statusRangeTankStatus": "rs", "statusBordcomputerAverage": "rs", "statusBordcomputerTravelData": "rs" },

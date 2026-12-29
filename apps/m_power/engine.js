@@ -52,7 +52,8 @@ const VALUES = {
 
     ambient: v('Outside air pressure', 'psi', 1, [did('4201', 'u16', 0.0390625), pid(0x33, 'u8', 10)], [7, 17], hPa),
     oilP: v('Oil pressure', 'psi oil', 0, [did('4436', 'u16'), did('586F', 's16')], [5, 200], hPa, { minus: 'ambient' }),
-    oilL: v('Oil above minimum', 'qt', 1, [did('5811', 'u8', 0.01, 0, { bad: 255 }), did('442F', 'u8', 0.01, 0, { bad: 255 })], [0, 2.7], (n) => n * 1.056688),
+    // (from 253 on it is taken for no amount: an M3 said 253 once and 255 since, and 2.7 quarts above the minimum is more than there can be)
+    oilL: v('Oil above minimum', 'qt', 1, [did('5811', 'u8', 0.01, 0, { bad: 255 }), did('442F', 'u8', 0.01, 0, { bad: 255 })], [0, 2.67], (n) => n * 1.056688),
     // 411A as BMW's description of the DME8 has it (DME8FF_R, OELZUSTAND; the MIT-licensed idrive7-apps reads it the same way):
     // two shares of oil life in 1/512 of a percent, then the time on this oil in seconds
     lifeH: v('Oil life by hours', '%', 0, [did('411A', 'u16', 1 / 512)], [0, 101]),
@@ -93,11 +94,13 @@ const VALUES = {
     trimL: v('Fuel trim, long', '%', 1, [pid(0x07, 'u8', 100 / 128, -100)], [-100, 100]),
 
     volts: v('Battery', 'V', 1, [did('5853', 'u16', 0.001), pid(0x42, 'u16', 0.001)], [4, 20]),
-    amps: v('Battery current', 'A', 0, [did('5852', 'u16', 0.02, -200)], [-200, 400]),
-    batT: v('Battery temperature', DEG, 0, [did('5854', 'u8', 0.75, -48)], [-50, 220], F),
+    // (the second ways of these three: the same quantity under another identifier in BMW's description of the DME8, for an
+    // M3 that refuses the first ones. bad 0: nothing filled in, which would read -200 A)
+    amps: v('Battery current', 'A', 0, [did('5852', 'u16', 0.02, -200), did('597F', 'u16', 0.08, -200, { bad: 0 }), did('4606', 'u16', 0.08, -200, { bad: 0 })], [-200, 400]),
+    batT: v('Battery temperature', DEG, 0, [did('5854', 'u8', 0.75, -48), did('589F', 'u8', 0.75, -48)], [-50, 220], F),
     soc: v('Battery charge', '%', 0, [did('56F0', 's8', 1, 0, { bad: 0 })], [0, 100]),
     soh: v('Battery health', '%', 0, [did('59AA', 's8', 1, 0, { bad: 0 })], [0, 100]),
-    alt: v('Alternator', 'A', 0, [did('4604', 's16', 0.125)], [-50, 400]),
+    alt: v('Alternator', 'A', 0, [did('4604', 's16', 0.125), did('598A', 's16', 0.125, 0, { bad: 65535 })], [-50, 400]),
     plugs: v('Spark plugs, left', 'mi', 0, [did('4163', 's16', 100, 0, { at: 4, bad: 0 }), did('5489', 's16', 100, 0, { bad: 0 })], [0, 100000], kmh),
     plugsM: v('Spark plugs, used', 'mi', 0, [did('4163', 'u32', 1, 0, { at: 6 })], [0, 200000], kmh),
 };
@@ -127,13 +130,14 @@ const CYLINDERS = [['Timing', SPARK], ['Misfires', MISS], ['Roughness', ROUGH]];
 const TILES = [['boost', 8], ['target', 8], ['intake', 20], ['charge', 20], ['rail', 600], ['low', 15], ['timing', 10], ['exhaust', 100]];
 
 /**
- * What the Check page shows as the car answers it: the values that have stayed "--" or looked wrong in a car. Each is asked for
- * by its first identifier alone; the bytes are shown next to what they read as.
+ * What the Check page shows as the car answers it: the values that have stayed "--" or looked wrong in a car, each asked for by
+ * one identifier alone (its first way, or the one named); the bytes are shown next to what they read as.
  */
-const RAW_LIST = ['amps', 'batT', 'soc', 'alt', 'lifeH', 'lifeF', 'oilH', 'oilM', 'oilL', 'gate', 'gateD', 'tankL', 'tankR', 'timing', 'spark1']
-    .map((k) => { const way = VALUES[k].ways[0]; return { k, way, id: way.data.map((b) => ('0' + b.toString(16).toUpperCase()).slice(-2)).join('') }; })
-    // and four read only to see what comes back (identifiers other BMW apps ask their engine computers, see DECISIONS.md)
-    .concat([['F150', 'Engine computer type'], ['402B', 'Battery sensor'], ['5853', 'Battery volts, sensor'], ['40AD', 'Battery, charging']].map(([id, name]) => ({ k: null, id, name })));
+const idOf = (way) => way.data.map((b) => ('0' + b.toString(16).toUpperCase()).slice(-2)).join('');
+const RAW_LIST = ['amps', 'amps:597F', 'amps:4606', 'batT', 'batT:589F', 'alt', 'alt:598A', 'soc', 'oilM', 'oilL', 'lifeH', 'lifeF', 'oilH', 'gate', 'gateD', 'tankL', 'tankR', 'timing', 'spark1']
+    .map((s) => { const [k, id] = s.split(':'), way = VALUES[k].ways.find((w) => !id || idOf(w) === id); return { k, way, id: idOf(way) }; })
+    // and five read only to see what comes back (see DECISIONS.md)
+    .concat([['40C6', 'Battery sensor'], ['562D', 'Alternator, second'], ['5887', 'Alternator load'], ['5451', 'Oil change odometer'], ['5866', 'Oil fill']].map(([id, name]) => ({ k: null, id, name })));
 
 // How often each is asked for where there is time (ms): what moves with the pedal, and what hardly changes
 // (a value and its target, or what it is read against, are asked for equally often: side by side they have to be of the same moment)

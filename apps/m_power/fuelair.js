@@ -15,6 +15,7 @@ const none = (v) => v === null || v === undefined;
 function written(k, v, U) {
     const x = about(k), u = x.u === 'lambda' || x.u === '\u00b0' ? '' : U.name(x.u);
     if (none(v)) return { v: '--', u };
+    if (typeof v === 'string') return { v, u: '' };        // (said in words: the oil level)
     if (x.words) return { v: x.words[v] || '--', u: '' };
     const s = U.of(x.u, v), other = U.metric && U.name(x.u) !== x.u;
     // (engine speed and the high pressure move all the time: to the nearest ten; bar is coarse enough by itself)
