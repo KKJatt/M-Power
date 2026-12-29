@@ -1,5 +1,13 @@
 # M Power: release notes
 
+## Version 1.6.3: Stay in M Sport, and a shorter Settings page
+
+- **Stay in M Sport** (iDrive 8, off by default): starts each drive in M Sport and keeps it there through M1 and M2. Picking ROAD with the M Mode button leaves it for that drive. It needs its own tool, "Stay in M Sport", from the Store, and a restart of the head unit. It is the one thing M Power can ask the car to do.
+- **Check page**: a new M Mode part shows what the car and the tool report, the last 20 changes, and buttons to switch to SPORT or ROAD now.
+- **Settings**: a new order in one list. Dials and Car are one row each, each opening one screen.
+
+What only the car can prove: everything about Stay in M Sport. It has run only against a simulated car.
+
 ## Version 1.6.2: gear, Details, swiping and fixes from the drive with 1.6.1
 
 - **Gear**: a manual's gear now also comes from Display data 2, the signal a G80 M3 sends. One source sending an unknown number no longer hides another's gear, and display data without a gear keeps the last one.

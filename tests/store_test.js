@@ -16,8 +16,16 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mpstore-'));
 
 S.repoCatalog(read, 'a'.repeat(40), 'aaaaaaa', list, () => Promise.resolve(null)).then((r) => {
     assert.deepStrictEqual(r.skipped || [], []);
-    assert.strictEqual(r.components.length, 1, 'one app, no service');
-    const app = r.components[0];
+    assert.strictEqual(r.components.length, 2, 'the app and the Stay in M Sport tool');
+    const app = r.components.find((c) => c.kind === 'app'), tool = r.components.find((c) => c.kind === 'tool');
+    // the tool is for iDrive 8 and on its own: the app must install without it, on iDrive 7 too
+    assert(tool.id === 'm-power-mmode' && tool.mguHmi.join() === 'ID8' && tool.optional === true && tool.uninstallable === true, JSON.stringify(tool));
+    assert(!(app.requires || {})['m-power-mmode']);
+    console.log('ok   the Store reads the tool: ' + tool.id + ' ' + tool.version + ' "' + tool.title + '" for ' + tool.mguHmi.join());
+    const kit = path.join(tmp, 'tool');
+    cp.execFileSync(path.join(store, 'deploy', 'hu'), ['artifact', path.join(root, 'native', 'm-power-mmode'), '--out', kit], { stdio: 'pipe' });
+    const toolFile = path.join(kit, tool.id + '@' + tool.version + '.tgz');
+    assert(fs.existsSync(toolFile), toolFile);
     assert(app.id === 'm_power' && app.kind === 'app' && app.mguHmi.join() === 'ID7,ID8', JSON.stringify(app));
     console.log('ok   the Store reads it: ' + app.id + ' ' + app.version + ' "' + app.title + '" for ' + app.mguHmi.join(' and ') + ', requires ' + JSON.stringify(app.requires || {}) + ', needs ' + JSON.stringify(app.mguNeeds));
     assert(app.requires['mgu-render'] && app.mguNeeds.join() === 'renderer');
@@ -55,6 +63,14 @@ SUITES.push(function testMPower() {
     check('iDrive 8: installs', b.status === 0, b.out);
     r8.noManager(); const c = r8.run(['apply-pending']);
     check('iDrive 8: applied at the next start', c.status === 0 && fs.existsSync(r8.pre21('m_power', ${JSON.stringify(app.version)})), c.out);
+    const tool = ${JSON.stringify(toolFile)};
+    const d7 = fakeRoot({}).run(['install', '--artifact', tool, '--yes']);
+    check('iDrive 7: the tool is refused', d7.status !== 0 && /iDrive 8/.test(d7.out), d7.out);
+    const t8 = id8Root();
+    const e = t8.run(['install', '--artifact', tool, '--yes']);
+    check('iDrive 8: the tool installs', e.status === 0, e.out);
+    const f = t8.run(['uninstall', 'm-power-mmode', '--yes']);
+    check('iDrive 8: the tool uninstalls', f.status === 0, f.out);
 });
 ` + run.slice(at));
     // a library of the Store's own that it compiles for the car: the fake units only copy it

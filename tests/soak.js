@@ -31,7 +31,7 @@ const minutes = Number(process.argv[2]) || 31;
             d.closeSheet(); a.settings(); await a.pick('Seat color'); await wait(200); const q = d.sheetTargets[1 + n % 9]; await q.act(); await wait(300); d.closeSheet();
             // the paint, and the horsepower dial's end typed in
             a.settings(); await a.pick('Car color'); await wait(200); await d.sheetTargets[1 + n % 24].act(); await wait(300); d.closeSheet();
-            a.settings(); await a.pick('Horsepower dial'); for (const k of [6, 6 + n % 3, 12, 13]) { d._paintSheet(); await d.sheetTargets[k].act(); await wait(60); } d.closeSheet();
+            a.settings(); await a.pick('Dials'); for (const k of [9, 9 + n % 3, 15, 16]) { d._paintSheet(); await d.sheetTargets[k].act(); await wait(60); } d.closeSheet();
         }
         if (step % 1200 === 0) a.hu.settings.set('theme', themes[(step / 1200) % 4]);
         if (step % 1500 === 0) { a.visible(false); await wait(2000); a.visible(true); }
