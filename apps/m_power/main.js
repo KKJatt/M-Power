@@ -1,7 +1,7 @@
 'use strict';
 /**
  * M Power - horsepower, torque, boost and gear for BMW M cars, and the car at a glance.
- * Copyright (C) 2026 jsktut. GPL-3.0-or-later. See NOTICE.
+ * Copyright (c) 2026 jsktut and KKJatt. PolyForm Strict 1.0.0. See NOTICE.
  */
 const mgu = require('./kit/mgu');
 const G = require('./kit/gauges');
