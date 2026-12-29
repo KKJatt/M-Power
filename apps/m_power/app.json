@@ -2,7 +2,7 @@
   "id": "m_power",
   "title": "M Power",
   "description": "Horsepower, torque, boost and gear for BMW M cars, and the car at a glance. Read-only, but for one thing, off by default: Stay in M Sport (iDrive 8, with its own tool).",
-  "version": "1.6.4",
+  "version": "1.6.5",
   "vendor": "jsktut",
   "loggingId": "MPWR",
   "mguHmi": ["ID7", "ID8"],
