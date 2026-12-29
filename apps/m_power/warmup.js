@@ -447,11 +447,14 @@ function fit(p, s, x, y, size, c, o, maxW) {
 
 function panel(p, t, x, y, w, h) { p.round(x, y, w, h, 14, withAlpha(t.ink || '#ffffff', 0.05)); }
 
-/** The bar under a temperature: cold, warm, hot, and where it is now */
+/** The bar under a temperature: cold, warm, hot, and where it is now. Each stretch keeps its own colour, full as far as the reading, faint past it */
 function zones(p, t, x, y, w, h, c) {
-    [[0, c.warm, 'cold'], [c.warm, c.hot, 'ok'], [c.hot, 1, 'crit']].forEach(([a, b, tone]) => p.rect(x + w * a, y, w * (b - a) - 3, h, withAlpha(toneColor(t, tone), 0.55)));
+    [[0, c.warm, 'cold'], [c.warm, c.hot, 'ok'], [c.hot, 1, 'crit']].forEach(([a, b, tone]) => {
+        const col = toneColor(t, tone), wide = w * (b - a) - 3, full = c.frac === null ? 0 : Math.min(wide, w * (c.frac - a));
+        p.rect(x + w * a, y, wide, h, withAlpha(col, 0.55));
+        if (full > 0) p.rect(x + w * a, y, full, h, col);
+    });
     if (c.frac === null) return;
-    p.rect(x, y, w * c.frac, h, toneColor(t, TONE[c.state]));
     p.rect(x + w * c.frac - 3, y - h * 0.55, 6, h * 2.1, t.text);
 }
 
@@ -540,5 +543,5 @@ function warmup(p, t, d, L, onReset) {
 
 module.exports = {
     ColdStarts, Eta, Gearbox, Moving, coldRevLimit, demoColdStarts,
-    warmup, texts, layout, COLD_C, OFF_MS, RUN_RPM, DIDS, EGS,
+    warmup, texts, layout, zones, COLD_C, OFF_MS, RUN_RPM, DIDS, EGS,
 };

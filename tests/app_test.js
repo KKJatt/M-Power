@@ -1132,6 +1132,11 @@ test('warm up: cold starts and gearbox oil', async () => {
         const d = new Eta(); [150, 160, 170, 140, 142, 144, 146, 148, 150, 152].forEach((f, i) => d.add(f, i * 10000)); ok(d.minutes(176, 90000) === 2, 'after a dip: ' + d.minutes(176, 90000));
         ok(s({ coolantF: 201 }).word === 'No data' && s({ oilF: 284 }).word === 'Hot', 'no oil reading, and hot'); }
 
+    // the bar: blue below the warm point also once warm, green from there, red only past the hot one
+    { const { zones } = require(path.join(APP, 'warmup')), th = { cold: 'blue', ok: 'green', crit: 'red', text: 'white' };
+        const full = (frac) => { const got = []; zones({ rect: (x, y, w, h, c) => { if (c === 'blue' || c === 'green' || c === 'red') got.push([c, Math.round(x), Math.round(w)]); } }, th, 0, 0, 100, 10, { frac, warm: 0.5, hot: 0.8 }); return JSON.stringify(got); };
+        ok(full(0.3) === '[["blue",0,30]]', 'cold ' + full(0.3)); ok(full(0.7) === '[["blue",0,47],["green",50,20]]', 'warm ' + full(0.7)); ok(full(0.9) === '[["blue",0,47],["green",50,27],["red",80,10]]', 'hot ' + full(0.9)); ok(full(null) === '[]', 'no reading'); }
+
     const mv = new Moving(false);
     mv.put(50, 1000); ok(mv.get(1500) === null, 'unsure source waits until it moves');
     mv.put(51, 2000); ok(mv.get(2500) === 51, 'counts once moved by 1 deg C');
