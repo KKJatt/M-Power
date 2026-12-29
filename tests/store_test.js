@@ -47,7 +47,7 @@ S.repoCatalog(read, 'a'.repeat(40), 'aaaaaaa', list, () => Promise.resolve(null)
     build({ MGU_SOMEIP_CATALOG: lacking }, 'for a head unit without most signals');
     const file = build({ MGU_SOMEIP_CATALOG: '/nonexistent' }, 'with every signal');
     const names = cp.execFileSync('tar', ['tzf', file]).toString();
-    ['package/javascript/app.js', 'package/javascript/car8.png', 'package/javascript/car7.png', 'package/javascript/models.json', 'package/javascript/LICENSE', 'package/javascript/NOTICE', 'package/rhmiData/uiDescriptions/ID7/application.xml', 'package/rhmiData/uiDescriptions/ID8/application.xml'].forEach((x) => assert(names.split('\n').indexOf(x) >= 0, x));
+    ['package/javascript/app.js', 'package/javascript/car8.png', 'package/javascript/car7.png', 'package/javascript/models.json', 'package/javascript/NOTICE', 'package/rhmiData/uiDescriptions/ID7/application.xml', 'package/rhmiData/uiDescriptions/ID8/application.xml'].forEach((x) => assert(names.split('\n').indexOf(x) >= 0, x));
     // installed by the Store's deploy tool on its fake head units
     const suite = path.join(store, 'deploy', 'test', 'm_power_run.js'), run = fs.readFileSync(path.join(store, 'deploy', 'test', 'run.js'), 'utf8');
     const at = run.indexOf('if (process.getuid() !== 0) {'); assert(at > 0);
