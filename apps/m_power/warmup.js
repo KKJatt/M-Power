@@ -1,6 +1,6 @@
 'use strict';
 /**
- * warmup.js - the Warm Up page: oil, coolant and an automatic's gearbox temperatures, when all of them are warm, and the times the engine
+ * warmup.js - the Warm Up page: oil, coolant and gearbox temperatures (a manual: the oil pan's), when all of them are warm, and the times the engine
  * was revved past the safe limit before its oil was warm. Engine starts are still counted and saved, but no longer shown.
  */
 const fs = require('fs');
@@ -20,7 +20,7 @@ const REARM_RPM = 500, PEAK_SAVE_MS = 1000;     // back this far under the limit
 const LAST = 8;
 
 // each temperature of the page, in C: warm from, hot from
-const TEMPS = [['oil', 'Engine oil', WARM_OIL_C, 135], ['coolant', 'Coolant', WARM_OIL_C, 118], ['gearbox', 'Gearbox oil', 60, 125]];
+const TEMPS = [['oil', 'Engine oil', WARM_OIL_C, 135], ['coolant', 'Coolant', WARM_OIL_C, 118], ['gearbox', 'Gearbox oil', 60, 125], ['pan', 'Oil pan', 60, 135]];
 const BAR_C = [0, 150];
 const ETA_WINDOW_MS = 180000, ETA_STEP_MS = 5000, ETA_SPAN_MS = 60000, ETA_GAP_MS = 60000, ETA_RISE_F = 3.5, ETA_MOST_MIN = 30;
 
@@ -376,8 +376,8 @@ function texts(d) {
     const unitT = U.name('°F');
     const frac = (c) => Math.round(clamp((c - BAR_C[0]) / (BAR_C[1] - BAR_C[0]), 0, 1) * 500) / 500;
 
-    // (a manual has no gearbox temperature to show)
-    const cards = TEMPS.filter((q) => q[0] !== 'gearbox' || d.box !== 'M').map(([key, name, warmC, hotC]) => {
+    // (a manual has no gearbox temperature to show: the oil down in the pan instead, which warms after the oil in the engine)
+    const cards = TEMPS.filter((q) => q[0] !== (d.box === 'M' ? 'gearbox' : 'pan')).map(([key, name, warmC, hotC]) => {
         const f = isNum(w[key + 'F']) ? w[key + 'F'] : null, c = toC(f), min = w.eta && isNum(w.eta[key]) ? w.eta[key] : null;
         // (half a degree of slack: the car's whole Celsius degrees come here as Fahrenheit)
         const state = c === null ? 'none' : c >= hotC - 0.05 ? 'hot' : c >= warmC - 0.05 ? 'ready' : 'cold';
