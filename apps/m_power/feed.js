@@ -4,7 +4,7 @@
  * they may be. A reading that is missing or old is null, and the pages show "--".
  *
  *   feed.mode('overview' | 'power' | 'data' | 'fuelair' | 'trips' | 'timer' | 'details' | 'warmup' | 'health' | 'check' | 'off')     what is asked for from now on
- *   feed.now()      { speed mph (as the cluster shows it), oil F, fuel gal, range mi, odo mi, hp, torque lb-ft, boost psi, avg mpg, instant mpg,
+ *   feed.now()      { speed mph (as the cluster shows it), oil F, fuel gal, range mi, odo mi, hp, torque lb-ft, boost psi, avg mpg (all time, as on Trips), instant mpg,
  *                     gear, slip (the driven wheels spin: how much faster than the front ones, else 0; null: not known), manual, car, demo,
  *                     and on the Data page rpm, coolant, intake, outside F, air psi, load %, volts, gLong, gLat,
  *                     time, tires: front left, front right, rear left, rear right { p psi, t F },
@@ -39,7 +39,6 @@ const I = {
     CDS2: 'de.bmw.infotainment.vehicle.CDS2', ENV: 'de.bmw.infrastructure.EnvironmentalInformation', TPMS: 'de.bmw.infotainment.vehicle.TPMS', VEH: 'de.bmw.infotainment.vehicle.Vehicle',
     STAB: 'de.bmw.chassis.VehicleStabilizationManagement', RESET: 'de.bmw.infotainment.resetlogic.ResetLogic',
     DDS: 'de.bmw.infotainment.displaydataserver.DisplayDataServer', DDS2: 'de.bmw.infotainment.displaydata.DisplayDataServer2',
-    BDS: 'de.bmw.infrastructure.analytics.BasicDataSet',
 };
 const TIMER_SPEED = 20, QUICK = 50, FAST = 100, SLOW = 1000, RARE = 10000;
 const KM = 0.621371, GAL = 0.264172, LBFT = 0.737562;
@@ -70,6 +69,11 @@ const average = (r, v) => { const f = MPG[v.statusUnitOfMeasurementConsumptionBC
  */
 const clusterSpeed = (r, v) => { const s = v.speed, k = num(s && typeof s === 'object' ? s.kmH : null); return k === null || k < 0 || k > 450 ? null : k * KM; };
 
+/** The oil level as the car's own dipstick reading has it (idrive7-apps, MIT, reads it so): by name or by number, 15 is none. */
+const DIPSTICK = { MOTOROELSTAND_UNTER_MINIMUM: 0, MOTOROELSTAND_AM_MINIMUM: 1, MOTOROELSTAND_1_4: 2, MOTOROELSTAND_2_4: 3, MOTOROELSTAND_3_4: 4, MOTOROELSTAND_4_4: 5, MOTOROELSTAND_5_4: 6, MOTOROELSTAND_UEBERFUELLT: 7, MOTOROELSTAND_OK: 13, SERVICEFUNKTION_AKTIV: 14 };
+const OIL_LEVEL = { 0: 'Low', 1: 'Minimum', 2: '1/4', 3: '2/4', 4: '3/4', 5: 'Full', 6: 'Over', 7: 'Over', 13: 'OK', 14: 'Wait' };
+const dipstick = (r, v) => { const x = v.fluidLevelEngineOilRelative, n = typeof x === 'string' && x in DIPSTICK ? DIPSTICK[x] : x === null || x === '' ? NaN : Number(x); return OIL_LEVEL[n] ? n : null; };
+
 /** key: interface, field, member read from it, conversion of its raw number, how often it is asked for, how old it may get */
 const NUMBERS = {
     speed: { i: I.V2, f: 'statusCarSpeed2', m: 'speedVehicleCentreOfGravity', k: (r) => (r >= 65535 || r < 0 ? null : r / 64 * KM), ms: FAST, old: 1500, name: 'Speed', u: 'mph', d: 1 },
@@ -86,6 +90,8 @@ const NUMBERS = {
     inject: { i: I.CDS2, f: 'statusInjectionVolume', m: 'injectionVolumeFuelEngine', k: () => null, ms: SLOW, old: 3500, name: 'Fuel counter', u: '', d: 0, raw: true },
     // what the car itself says of the 12 V battery (Details, where the engine computer does not give it)
     battery: { i: I.CDS, f: 'statusBattery2', m: 'conditionBatteryChargingCondition', k: (r) => (r > 100 || r <= 0 ? null : r), ms: RARE, old: 35000, name: 'Battery charge', u: '%', d: 0 },
+    // the oil level, in quarters of the dipstick (Details, where the engine computer has no amount)
+    dipstick: { i: I.V2, f: 'statusOilDipstick2', m: 'fluidLevelEngineOilRelative', whole: true, k: dipstick, words: OIL_LEVEL, ms: RARE, old: 35000, name: 'Oil level', u: '', d: 0 },
     // the Data page
     coolant: { i: I.CDS, f: 'statusEngineTemperature', m: 'temperatureEngineDrive', k: (r) => (r >= 255 || r < 0 ? null : F(r - 48)), ms: SLOW, old: 6000, name: 'Coolant', u: '\u00b0F', d: 0 },
     outside: { i: I.ENV, f: 'ExteriorTemperature', m: 'temperatureExterior', k: (r) => (r >= 255 || r < 0 ? null : F(r * 0.5 - 40)), ms: RARE, old: 35000, name: 'Outside temperature', u: '\u00b0F', d: 0 },
@@ -113,9 +119,9 @@ const SLIP = { on: 0.15, off: 0.06, mph: 4, hold: 700, hits: 3, ms: 120, torque:
 const CALM = '32 / 32', CHANGES = 12;
 const OWN_UNITS = { i: I.VEH, f: 'statusNewCurrentUnitsStatusExt' };
 const PAGE = {
-    overview: ['speed', 'shown', 'rpm', 'oil', 'range', 'avg'], power: ['rpm', 'torque', 'speed'],
+    overview: ['speed', 'shown', 'rpm', 'oil', 'range', 'odo', 'avg'], power: ['rpm', 'torque', 'speed'],
     data: ['speed', 'shown', 'rpm', 'torque', 'oil', 'coolant', 'outside', 'gLong', 'gLat', 'fuel', 'range', 'odo', 'avg', 'time'].concat(TIRE_KEYS),
-    fuelair: ['rpm'], trips: ['speed', 'rpm', 'odo', 'avg'], timer: ['speed', 'rpm', 'gLong', 'outside'], details: ['rpm', 'torque', 'oil', 'coolant', 'outside', 'fuel', 'battery'], warmup: ['rpm', 'oil', 'coolant'], health: ['odo'],
+    fuelair: ['rpm'], trips: ['speed', 'rpm', 'odo', 'avg'], timer: ['speed', 'rpm', 'gLong', 'outside'], details: ['rpm', 'torque', 'oil', 'coolant', 'outside', 'fuel', 'battery', 'dipstick'], warmup: ['rpm', 'oil', 'coolant'], health: ['odo'],
 };
 const GEARED = ['overview', 'power', 'data', 'timer'];       // the pages that show or log the gear
 const TRIP = ['speed', 'rpm', 'inject'];            // what a trip is recorded from
@@ -130,6 +136,7 @@ const NO_PEAKS = () => ({ hp: null, torque: null, boost: null }), NO_G = () => (
 const SENT = { rpm: 'rpm', torque: 'torque', oil: 'oil', coolant: 'coolant', outside: 'outside', tank: 'fuel', soc: 'battery' };
 const SNAP_MS = 10 * 60000, SNAP_DIM = 60000;       // Details keeps a reading until the next one, so long at most; older than a minute it is dimmed
 const ECO_MS = 3000, ECO_NEW = 1000;               // the mileage now: over the last three seconds, a new number each second
+const GEAR_HOLD = 2000;      // a gear the car told stays this long while nothing tells one, a pause in the signal included; a new gear shows at once
 const GEAR_OLD = 1500, PAIR_MS = 250, NO_GEAR_MS = 1000, RUN_MS = 3000, RUN_RPM = 400;
 const STILL_MS = 15 * 60000;                // the engine off this long: nothing more is asked for trips, whatever the car's state says
 const TREND_MS = 500, TREND_N = 240;        // the lines on Fuel & Air: two minutes
@@ -149,6 +156,7 @@ class Feed {
         this.heard = {};                             // a gear source -> when its struct last came without the gear
         this.display = { asked: '--', sent: '--' };  // the display data as they came, for the Gear test
         this.snap = {}; this.eco = []; this.ecoV = null; this.ecoT = -1e9; this.even = 0;
+        this.gearSeen = null;
         this.gearT = steady(); this.runT = -RUN_MS; this.slip = { v: null, t: 0, hits: 0, on: false, since: 0, last: 0 };
         this.dsc = { key: null, rest: null, before: null, t: 0, on: false, since: -1e9, last: '', changes: [] };
         this.found = null; this.getVin = getVin; this.vinTries = 0; this.vinState = 'not asked yet';
@@ -260,7 +268,6 @@ class Feed {
         SOURCES.forEach((k) => add(GEARS[k].i, GEARS[k].f));
         add(OWN_UNITS.i, OWN_UNITS.f);
         RAW_KEYS.forEach((k) => add(RAWS[k].i, RAWS[k].f));
-        add(I.BDS, 'basicDataSet');
         Object.keys(by).forEach((i) => {
             Object.keys(by[i]).forEach((f) => { by[i][f] = (v, asked) => this._came(i, f, v, asked); });
             Promise.resolve().then(() => this.ctx.signals.watch(i, '1', by[i], this.log)).then((s) => { this.subs[i] = s; this._apply(); }, (e) => this.log.warn('signals ' + i + ': ' + e));
@@ -274,7 +281,6 @@ class Feed {
     }
     _came(i, f, v, asked) {
         const now = steady();
-        if (i === I.BDS && f === 'basicDataSet' && v) { this.gearboxOil.onSignal(v, now); return; }
         RAW_KEYS.forEach((k) => {
             const s = RAWS[k];
             if (s.i !== i || s.f !== f || !v) return;
@@ -463,7 +469,7 @@ class Feed {
     away(on) {
         if (!!on === this.hidden) return;
         this.hidden = !!on;
-        if (this.hidden) { this.slip = { v: null, t: 0, hits: 0, on: false, since: 0, last: 0 }; this.store.save(steady(), true); }
+        if (this.hidden) { this.slip = { v: null, t: 0, hits: 0, on: false, since: 0, last: 0 }; this.store.save(steady(), true); this.healthSession.forget(); }
         this._apply();
     }
     /**
@@ -508,7 +514,8 @@ class Feed {
     }
     /**
      * What is asked of the engine computer now: boost on Power and Data; how fast fuel is used on Overview; a manual's gear on any page,
-     * once the car's signals have told none for a second. The last two only while the engine runs, so nothing is asked of a parked car.
+     * once the car's signals have told none for a second. The last two only while the engine runs, so nothing is asked of a parked car
+     * but once, for Overview's or Data's all-time average, when nothing is known of it yet.
      * Fuel & Air and Details have a list of their own (engine.js). Fuel & Air's lines go on behind the other pages, more slowly. For trips the fuel use is asked for once a second, until the car's own
      * fuel signal can be read without it, and never on Power: there everything is for the boost.
      */
@@ -523,14 +530,14 @@ class Feed {
         const quietBus = m === 'timer' || m === 'health';
         const page = check || (!demo && !!PAGE[m]), asks = page && !quietBus && GEARED.indexOf(m) >= 0 && runs && !demo && this.gearbox() !== 'A' && t - this.gearT > NO_GEAR_MS;
         const behind = runs && ((page && BEHIND.indexOf(m) >= 0) || this._behindHidden(t) === 'running');
-        // (Warm Up: the gearbox oil from the engine computer, a manual's only source of it, while the engine runs)
-        const warming = page && m === 'warmup' && runs;
-        const list = page && m === 'details' ? this.shown(EVERYTHING).filter((k) => !SENT[k] || this._get(SENT[k], t) === null) : (page && m === 'fuelair') || behind ? (warming ? LINES.concat('gearbox') : LINES) : warming ? ['gearbox'] : null;
+        const list = page && m === 'details' ? this.shown(EVERYTHING).filter((k) => !SENT[k] || this._get(SENT[k], t) === null) : (page && m === 'fuelair') || behind ? LINES : null;
         // (on Details they are some of many: asked for less often, so the others get their turn)
         const fuel = check || (page && runs && m === 'overview') ? 500 : runs && !quietBus && m === 'details' && page ? 2500 : runs && !quietBus && this.rec && m !== 'power' && !this.store.flow.k ? 1000 : false;
-        const o = { pressure: (page && (check || m === 'power' || m === 'data' || m === 'fuelair')) || (behind ? BEHIND_MS : page && m === 'details' && 3000), gear: check || asks, inner: check, fuel, life: page && m === 'trips', list: list && wanted(list), rest: behind && m !== 'details' ? BEHIND_MS : 0, probe: check && this.probeOn ? Array.from(new Set(RAW_LIST.map((x) => x.id))) : null }, key = JSON.stringify(o);
+        // (All time: Trips; Overview and Data show its average, and while the engine is off ask only until something has come of it)
+        const j = this.boost.job('life'), life = page && (m === 'trips' || ((m === 'overview' || m === 'data') && (runs || !(j.raw || j.refused || j.lost))));
+        const o = { pressure: (page && (check || m === 'power' || m === 'data' || m === 'fuelair')) || (behind ? BEHIND_MS : page && m === 'details' && 3000), gear: check || asks, inner: check, fuel, life, list: list && wanted(list), rest: behind && m !== 'details' ? BEHIND_MS : 0, probe: check && this.probeOn ? Array.from(new Set(RAW_LIST.map((x) => x.id))) : null }, key = JSON.stringify(o);
         // (a manual has no gearbox computer to ask)
-        const wantGb = page && m === 'warmup' && this.gearbox() !== 'M';
+        const gb = () => (this.state === 'warmup' || this.state === 'details') && this.gearbox() !== 'M', wantGb = page && gb();
         if (!wantGb) this.gearboxOil.setActive(false);
         if (key !== this.asksEngine) {
             this.asksEngine = key;
@@ -544,14 +551,17 @@ class Feed {
         }
         if (wantGb && !this.gearboxOil.active) {
             if (!this.linked) this.linked = this.link.init().catch((e) => this.log.warn('engine computer: ' + e));
-            this.linked.then(() => { if (!this.stopped && !this.diagPaused && !this.settings.get('demo') && this.state === 'warmup' && this.gearbox() !== 'M') this.gearboxOil.setActive(true); });
+            this.linked.then(() => { if (!this.stopped && !this.diagPaused && !this.settings.get('demo') && gb()) this.gearboxOil.setActive(true); });
         }
     }
     /** The gear the pages show: { text, from }. */
     _gear(t, box) {
         const g = this.gear.now((k) => this._gearValue(k, t), box);
         if (g.text !== null && g.from !== 'engine') this.gearT = t;
-        return g;
+        if (g.text !== null) { this.gearSeen = { g, t }; return g; }
+        // Not once the car itself has gone silent. Not reverse from the gearbox struct or the engine computer's gear: neither says when it has ended.
+        const s = this.gearSeen;
+        return s && t - s.t <= GEAR_HOLD && s.g.from !== 'select' && s.g.from !== 'engine' && (this._get('rpm', t) !== null || this._get('speed', t) !== null) ? s.g : g;
     }
     /** The speed the cluster shows, where the car sends it and it goes with the measured one; else null. (One from a while ago, only sent when it changes, has to be close.) */
     _cluster(t) {
@@ -613,6 +623,9 @@ class Feed {
     _drives() {
         let ended = false;
         watchCondition(this.ctx.signals, this.log, (n) => {
+            const was = this.condN;
+            // (the drive over, or the car shut off: fault codes that were read are put away)
+            if ((n <= 5 && !(was <= 5)) || (n <= 3 && !(was <= 3))) this.healthSession.forget();
             this.condN = n; this.condT = steady(); this.coldStarts.driving(n >= 8 && n <= 10, this.condT); this._trips();
             if (n <= 5) { ended = true; this._driveEnded(); }
             else if (n >= 8 && n <= 10 && ended) { ended = false; this._driveEnded(); this.snap = {}; this.peak = NO_PEAKS(); this.g = NO_G(); }
@@ -656,11 +669,14 @@ class Feed {
         const g = this._gear(t, box), shown = this._cluster(t);
         this._engine(t);
         this._track(t, (k) => this.engine(k, t), this.trend);
+        // (Overview's and Data's average is Trips' All time)
+        const life = page === 'overview' || page === 'data' || page === 'trips' ? this._life(t) : null;
         return Object.assign(base, {
-            speed: shown === null ? this._get('speed', t) : shown, measured: shown === null, instant: page === 'overview' ? this._instant(t) : null, slip: this.state === 'power' ? this.slipping(t) : null, oil: this._get('oil', t), fuel: this._get('fuel', t), range: this._get('range', t), odo: this._get('odo', t), avg: this._get('avg', t),
+            speed: shown === null ? this._get('speed', t) : shown, measured: shown === null, instant: page === 'overview' ? this._instant(t) : null, slip: this.state === 'power' ? this.slipping(t) : null, oil: this._get('oil', t), fuel: this._get('fuel', t), range: this._get('range', t), odo: this._get('odo', t), // (a car whose odometer reads nothing has no All time: its own average then)
+            avg: life ? life.mpg : this.val.odo && this.val.odo.v === null ? this._get('avg', t) : null,
             torque: this._get('torque', t), hp: this.power(t), boost: this.boost.value(t),
             gear: g.text, gearFrom: g.from,
-        }, page === 'data' ? this._rest(t) : this._more(t, page, (k) => this.engine(k, t), () => Object.assign(this.store.trips.view(Date.now()), { car: this._life(t) })));
+        }, page === 'data' ? this._rest(t) : this._more(t, page, (k) => this.engine(k, t), () => Object.assign(this.store.trips.view(Date.now()), { car: life })));
     }
 
     /** Fuel & Air's lines: a point each half second while a page is shown, whichever it is (start: the first reading, where the line begins) */
@@ -677,11 +693,10 @@ class Feed {
                 const d = this.demo.at(t, this.dials(), this.gearbox());
                 return { warmup: { oilF: d.oil, coolantF: d.coolant, gearboxF: this.demo.value('gearbox', d, t), stats: demoColdStarts(Date.now()) } };
             }
-            // (an automatic's gearbox computer first; else what the engine computer knows of it)
-            const egs = this.gearboxOil.tempF(t), oilF = this._get('oil', t), coolantF = this._get('coolant', t), gearboxF = egs !== null ? egs : this.boost.val('gearbox', t);
+            const oilF = this._get('oil', t), coolantF = this._get('coolant', t), gearboxF = get('gearbox');
             this.eta.gearbox.add(gearboxF, t);
             const to = (k, c) => this.eta[k].minutes(c * 1.8 + 32, t);
-            return { warmup: { oilF, coolantF, gearboxF, gearboxCounts: egs !== null, eta: { oil: to('oil', 80), coolant: to('coolant', 80), gearbox: to('gearbox', 60) }, stats: this.coldStarts.stats() } };
+            return { warmup: { oilF, coolantF, gearboxF, eta: { oil: to('oil', 80), coolant: to('coolant', 80), gearbox: to('gearbox', 60) }, stats: this.coldStarts.stats() } };
         }
         if (page === 'trips') return { trips: trips(), records: !!this.settings.get('trips') };
         const list = page === 'fuelair' ? TILES.map((x) => x[0]) : page === 'details' ? this.shown(EVERYTHING) : null;
@@ -716,7 +731,9 @@ class Feed {
         if (x && fits(x)) return { mi: odo === null ? x.mi : odo, gal: x.gal, mpg: x.mi / x.gal, worked: false };
         if (odo === null) return null;
         // (not before the engine computer has said no, or nothing: the number would change under your eyes)
-        const avg = j.refused || j.lost ? this._get('avg', t) : null;
+        // (once estimated, it stays on screen while the engine computer is tried again)
+        if (j.refused || j.lost) this.estimates = true;
+        const avg = this.estimates ? this._get('avg', t) : null;
         return { mi: odo, gal: avg ? odo / avg : null, mpg: avg, worked: !!avg };
     }
     /** A value of engine.js in US units while it is current, else null */
@@ -724,17 +741,22 @@ class Feed {
         const b = this.boost;
         if (k === 'boost') return b.value(t);
         if (k === 'flow') { const f = b.now('fuel', t); return f === null ? null : f * GAL; }
+        if (k === 'gearbox') return this.gearbox() === 'M' ? null : this.gearboxOil.tempF(t);
         const r = !SENT[k] ? null : k === 'rpm' ? this._held(k, t) : this._get(SENT[k], t);
         if (r !== null) return r;
         // (against the same outside air as Boost, and below it as well: off the gas there is less than none)
         if (k === 'target') { const a = b.aim(t), air = b.outside(t), v = b.aimed.v !== null && !b.aimed.out ? (a === null ? null : a * 0.1450377) : b.val(k, t); return v === null || air === null ? null : v - air; }
+        if (k === 'oilL' && b.val(k, t) === null) { const n = this._get('dipstick', t); return n === null ? null : OIL_LEVEL[n]; }
         const v = b.val(k, t), off = VALUES[k].minus;
         if (!off || v === null) return v;
         const o = b.val(off, t);
         return o === null ? null : Math.max(0, v - o);
     }
-    /** The values of a list this car can have: an engine with two engine computers has four of its cylinders in this one. */
-    shown(list) { return this.car && EIGHT.indexOf(this.car.chassis) >= 0 ? list.filter((k) => !(VALUES[k] && VALUES[k].six)) : list; }
+    /** The values of a list this car can have: an engine with two engine computers has four of its cylinders in this one, and a manual tells no gearbox temperature. */
+    shown(list) {
+        const eight = this.car && EIGHT.indexOf(this.car.chassis) >= 0, manual = this.gearbox() === 'M';
+        return list.filter((k) => !(eight && VALUES[k] && VALUES[k].six) && !(manual && k === 'gearbox'));
+    }
 
     /** What only the Data page shows. */
     _rest(t) {
@@ -752,7 +774,7 @@ class Feed {
         const list = Object.keys(NUMBERS).concat(RAW_KEYS).map((k) => {
             if (RAWS[k]) { const s = RAWS[k], r = this.raw[k]; return { key: k, name: s.name, answers: r && r.n ? 'yes' : has(s.i) === 'yes' ? 'no value yet' : has(s.i), raw: r && r.n ? r.v : '--', value: k === 'stab' && this.dsc.last ? 'changed to ' + this.dsc.last : k !== 'wheels' ? 'scale not known' : this.slip.v === null || t - this.slip.t > 2000 ? '--' : 'rear ' + (this.slip.v >= 0 ? '+' : '') + Math.round(this.slip.v * 100) + ' %', age: r && r.n ? t - r.t : null, rate: r ? rate(r) : 0 }; }
             const s = NUMBERS[k], r = this.raw[k], v = this._get(k, t);
-            return { key: k, name: s.name, answers: r && r.n ? 'yes' : has(s.i) === 'yes' ? 'no value yet' : has(s.i), raw: r && r.v !== null && r.v !== undefined ? String(r.v) : '--', value: k === 'inject' ? (this.store.flow.lph(t) === null ? 'step not learned' : U.text('gal/h', this.store.flow.lph(t) * GAL) + ' ' + U.name('gal/h')) : s.raw ? 'scale not known' : v === null ? '--' : (KIND[k] || /^[pt][FR][LR]$/.test(k) ? U.text(s.u, v, U.metric ? undefined : s.d) : v.toFixed(s.d)) + ' ' + U.name(s.u), age: r && r.n ? t - r.t : null, rate: r ? rate(r) : 0 };
+            return { key: k, name: s.name, answers: r && r.n ? 'yes' : has(s.i) === 'yes' ? 'no value yet' : has(s.i), raw: r && r.v !== null && r.v !== undefined ? String(r.v) : '--', value: k === 'inject' ? (this.store.flow.lph(t) === null ? 'step not learned' : U.text('gal/h', this.store.flow.lph(t) * GAL) + ' ' + U.name('gal/h')) : s.raw ? 'scale not known' : v === null ? '--' : s.words ? s.words[v] : (KIND[k] || /^[pt][FR][LR]$/.test(k) ? U.text(s.u, v, U.metric ? undefined : s.d) : v.toFixed(s.d)) + ' ' + U.name(s.u), age: r && r.n ? t - r.t : null, rate: r ? rate(r) : 0 };
         });
         list.splice(list.findIndex((s) => s.key === 'stab') + 1, 0, ...this._changes(t));
         return list;

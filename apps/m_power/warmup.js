@@ -1,6 +1,6 @@
 'use strict';
 /**
- * warmup.js - the Warm Up page: oil, coolant and gearbox temperatures, when all of them are warm, and the times the engine
+ * warmup.js - the Warm Up page: oil, coolant and an automatic's gearbox temperatures, when all of them are warm, and the times the engine
  * was revved past the safe limit before its oil was warm. Engine starts are still counted and saved, but no longer shown.
  */
 const fs = require('fs');
@@ -96,26 +96,18 @@ class Moving {
     }
 }
 
-/** Gearbox oil temperature from the gearbox control unit (0x18: 22 6000, else 22 DA12) or vehicle signal. */
+/** Gearbox oil temperature from the gearbox control unit (0x18: 22 6000, else 22 DA12). Nothing else counts as one. */
 class Gearbox {
     constructor(link, log) {
         this.link = link;
         this.log = log;
         this.egs = DIDS.map((d) => Object.assign({ gone: false, val: new Moving(d.sure) }, d));
-        this.sig = new Moving(false);
         this.active = false;
         this.silent = 0;
         this.failed = 0;
         this.timer = null;
         this.busy = false;
         this.logged = {};
-    }
-    onSignal(v, now) {
-        const raw = v && v.valueTemperatureTransmissionOil;
-        if (typeof raw === 'number' && raw >= 0 && raw !== 255) {
-            this.sig.put(raw - 48, isNum(now) ? now : steady());
-            this._once('sig', 'gearbox: signal oil ' + raw);
-        }
     }
     setActive(on) {
         const want = !!on;
@@ -140,7 +132,7 @@ class Gearbox {
             const v = e.val.get(now);
             if (v !== null) return v;
         }
-        return this.sig.get(now);
+        return null;
     }
     _next(ms) {
         clearTimeout(this.timer);
@@ -172,7 +164,8 @@ class Gearbox {
             return;
         }
         this.busy = false;
-        if (!this.active || r === undefined) return;
+        if (!this.active) return;
+        if (r === undefined) { this._next(POLL_MS); return; }      // (not sent: the link's queue was emptied)
         const now = steady();
         this.failed = 0;
         if (r && r[0] === 0x62 && r.length >= 4 && ((r[1] << 8) | r[2]) === e.did) {
@@ -383,7 +376,8 @@ function texts(d) {
     const unitT = U.name('°F');
     const frac = (c) => Math.round(clamp((c - BAR_C[0]) / (BAR_C[1] - BAR_C[0]), 0, 1) * 500) / 500;
 
-    const cards = TEMPS.map(([key, name, warmC, hotC]) => {
+    // (a manual has no gearbox temperature to show)
+    const cards = TEMPS.filter((q) => q[0] !== 'gearbox' || d.box !== 'M').map(([key, name, warmC, hotC]) => {
         const f = isNum(w[key + 'F']) ? w[key + 'F'] : null, c = toC(f), min = w.eta && isNum(w.eta[key]) ? w.eta[key] : null;
         // (half a degree of slack: the car's whole Celsius degrees come here as Fahrenheit)
         const state = c === null ? 'none' : c >= hotC - 0.05 ? 'hot' : c >= warmC - 0.05 ? 'ready' : 'cold';
@@ -396,17 +390,14 @@ function texts(d) {
             frac: c === null ? null : frac(c), warm: frac(warmC), hot: frac(hotC),
         };
     });
-    // (the gearbox decides the sign only where its own computer or the car's signal tells it: the engine computer's reading of it is shown, not relied on)
-    const oil = cards[0], counted = cards.filter((q) => q.key !== 'gearbox' || w.gearboxCounts), cold = counted.filter((q) => q.state === 'cold'), hot = counted.filter((q) => q.state === 'hot');
+    const oil = cards[0], cold = cards.filter((q) => q.state === 'cold'), hot = cards.filter((q) => q.state === 'hot');
     // the whole car: the engine's oil has to be known; what the car does not send is not waited for
-    // (a gearbox shown cold or hot that does not decide: the sign then speaks for the engine only)
-    const what = !w.gearboxCounts && (cards[2].state === 'cold' || cards[2].state === 'hot') ? 'Engine' : 'Everything';
     let status;
     if (hot.length) status = { state: 'hot', word: 'Hot', label: 'Take it easy', value: hot.map((q) => q.name).join(', ') };
     else if (cold.length) {
         const all = cold.every((q) => q.min !== null);
-        status = { state: 'cold', word: 'Warming up', label: what + ' ready in', value: all ? 'about ' + Math.max.apply(null, cold.map((q) => q.min)) + ' min' : 'working it out' };
-    } else if (oil.state === 'ready') status = { state: 'ready', word: 'Ready', label: what + ' ready', value: 'Now' };
+        status = { state: 'cold', word: 'Warming up', label: 'Everything ready in', value: all ? 'about ' + Math.max.apply(null, cold.map((q) => q.min)) + ' min' : 'working it out' };
+    } else if (oil.state === 'ready') status = { state: 'ready', word: 'Ready', label: 'Everything ready', value: 'Now' };
     else status = { state: 'none', word: 'No data', label: 'Everything ready in', value: '--' };
 
     const st = w.stats || { revved: 0, since: Date.now(), hits: [] };
@@ -447,11 +438,14 @@ function fit(p, s, x, y, size, c, o, maxW) {
 
 function panel(p, t, x, y, w, h) { p.round(x, y, w, h, 14, withAlpha(t.ink || '#ffffff', 0.05)); }
 
-/** The bar under a temperature: cold, warm, hot, and where it is now */
+/** The bar under a temperature: cold, warm, hot, and where it is now. Each stretch keeps its own colour, full as far as the reading, faint past it */
 function zones(p, t, x, y, w, h, c) {
-    [[0, c.warm, 'cold'], [c.warm, c.hot, 'ok'], [c.hot, 1, 'crit']].forEach(([a, b, tone]) => p.rect(x + w * a, y, w * (b - a) - 3, h, withAlpha(toneColor(t, tone), 0.55)));
+    [[0, c.warm, 'cold'], [c.warm, c.hot, 'ok'], [c.hot, 1, 'crit']].forEach(([a, b, tone]) => {
+        const col = toneColor(t, tone), wide = w * (b - a) - 3, full = c.frac === null ? 0 : Math.min(wide, w * (c.frac - a));
+        p.rect(x + w * a, y, wide, h, withAlpha(col, 0.55));
+        if (full > 0) p.rect(x + w * a, y, full, h, col);
+    });
     if (c.frac === null) return;
-    p.rect(x, y, w * c.frac, h, toneColor(t, TONE[c.state]));
     p.rect(x + w * c.frac - 3, y - h * 0.55, 6, h * 2.1, t.text);
 }
 
@@ -477,7 +471,7 @@ function warmup(p, t, d, L, onReset) {
     fit(p, s.limit, G.x + pad, revY + G.name * 1.75, G.name * 1.5, s.limit === '--' ? t.dim : t.text, BOLD, inW);
 
     // ---------------- Top right: the temperatures ----------------
-    const cw = (rw - 2 * G.gap) / 3, num = cardH * 0.34;
+    const n = s.cards.length, cw = (rw - (n - 1) * G.gap) / n, num = cardH * 0.34;
     s.cards.forEach((c, i) => {
         const x = rx + i * (cw + G.gap), col = toneColor(t, TONE[c.state]);
         panel(p, t, x, G.top, cw, cardH);
@@ -540,5 +534,5 @@ function warmup(p, t, d, L, onReset) {
 
 module.exports = {
     ColdStarts, Eta, Gearbox, Moving, coldRevLimit, demoColdStarts,
-    warmup, texts, layout, COLD_C, OFF_MS, RUN_RPM, DIDS, EGS,
+    warmup, texts, layout, zones, COLD_C, OFF_MS, RUN_RPM, DIDS, EGS,
 };

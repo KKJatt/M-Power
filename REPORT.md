@@ -1,8 +1,41 @@
 # M Power: release notes
 
+## Version 1.6.4: a steadier gear, tabs at the top in Full screen, a balanced Overview
+
+- **Gear**: when the car's signal pauses or sends an unknown number for a moment, the last gear stays for up to 2 seconds instead of "--". A new gear, neutral and reverse still show at once.
+- **Full screen** (iDrive 8): the page tabs are at the top, so the hand that swipes does not cover them. With Full screen off they stay at the bottom.
+- **Overview** (iDrive 8): the same room on both sides of the car. The MPG bar is shorter, its label is just MPG, and Average MPG stays on top.
+- **Warm Up**: the bar is blue up to the warm point, then green, then red.
+- **Gearbox temperature**: only what an automatic's own gearbox computer answers, on Warm Up and Details. A manual shows none, as the engine computer's number for it only followed the coolant.
+- **License**: M Power is now under PolyForm Strict 1.0.0. Other people's parts keep their own licenses.
+
+What only the car can prove: that the gear no longer blinks "--" while cruising, and that an automatic's gearbox temperature shows.
+
+## Version 1.6.3: Stay in M Sport, and a shorter Settings page
+
+- **Stay in M Sport** (iDrive 8, off by default): starts each drive in M Sport and keeps it there through M1 and M2. Picking ROAD with the M Mode button leaves it for that drive. It needs its own tool, "Stay in M Sport", from the Store, and a restart of the head unit. It is the one thing M Power can ask the car to do.
+- **Check page**: a new M Mode part shows what the car and the tool report, the last 20 changes, and buttons to switch to SPORT or ROAD now.
+- **Settings**: a new order in one list. Dials and Car are one row each, each opening one screen.
+
+What only the car can prove: everything about Stay in M Sport. It has run only against a simulated car.
+
+## Version 1.6.2: gear, Details, swiping and fixes from the drive with 1.6.1
+
+- **Gear**: a manual's gear now also comes from Display data 2, the signal a G80 M3 sends. One source sending an unknown number no longer hides another's gear, and display data without a gear keeps the last one.
+- **Wheelspin sign**: it follows the car's own traction control status. The wheel speeds decide only on a car that never sends it. So it can stay dark when the wheels spin with DSC off, and it can show when stability control steps in. The Check page keeps the last 12 status changes. After a change of DSC mode while rolling, the sign may show for up to 5 seconds.
+- **Details**: oil life by hours and fuel is at the right scale (it was read 100 times too big, so it mostly showed "--"). Battery charge comes from the car's own signal, with the engine computer as a fallback. Engine values shows four more readings.
+- **Fuel & Air**: starts fresh with each drive, on a car that reports its state.
+- **Health**: fault codes you read are hidden again after you leave M Power, when the drive ends or the car is switched off. Press the button to read them again. Their history is kept.
+- **Swiping**: in Full screen the page names show for a moment after a swipe. In Settings, swiping back goes up one level, then out to Health.
+- **Average MPG**: on Overview and Data it is now the all-time number, the same as All time on Trips. Where the car does not give its lifetime fuel, it is an estimate from the car's own average.
+- **Trips**: the column titles and the line under Distance and Average use the theme's color.
+- **Memory**: less is held for the car pictures, the fonts and the drawn frame, and unused code is gone.
+
+What only the car can prove: how close the gear and the wheelspin sign come to the cluster (neither is expected to match it exactly), that battery charge shows, and that the fault codes hide as described.
+
 ## Version 1.6.1: a new Warm Up page, Fuel & Air from the start, less going on after you leave
 
-- **Warm Up**: oil, coolant and gearbox oil temperatures with the time to ready, a Ready sign and the safe rev limit. It lists only the times the engine was revved past that limit while cold. The everyday start log is no longer shown, though starts are still saved.
+- **Warm Up**: oil and coolant temperatures, and an automatic's gearbox oil, with the time to ready, a Ready sign and the safe rev limit. It lists only the times the engine was revved past that limit while cold. The everyday start log is no longer shown, though starts are still saved.
 - **Fuel & Air**: its lines are kept from when M Power opens, on every tab but Timer and Health, and after you leave it, while the engine runs.
 - **Leaving M Power**: only trips and the Fuel & Air lines go on. Trips stop when the car is switched off. Peak marks, g-force highs and wheelspin are only taken, and cold starts and cold revs only counted, while M Power is on screen. The highs start again with the next drive. The app itself stays loaded.
 - **Details**: targets are read as often as the values beside them. The two particulate filter rows are gone.
@@ -25,7 +58,7 @@ From the drive with 1.5.0:
 - **Boost target** has a second, standard source, tried first.
 - **Speed** is the cluster's, or rounded up like it.
 - **Details** asks for several values at once, starts with what it has not shown yet, and keeps the last reading, gray once it is over a minute old.
-- **Wheelspin** goes by the car's own traction control status, like the light in the cluster. Only on a car that does not send it do the wheels alone decide.
+- **Wheelspin** goes by the car's own traction control status, like the light in the cluster. Until that is seen to work, the wheels must differ about twice as much as before.
 - **Gear test** on the Check page also shows what the display data holds.
 
 What only the car can prove: that the gear shows at a light with the clutch down, that it gives a boost target, and that the traction status changes with the light.
@@ -123,7 +156,7 @@ BMW doesn't publish most of these. This is what each one rests on, and why it is
 | MPG of right now | Speed divided by the engine computer's fuel use (OBD 5E, or BMW's own 5656). | The bar stays empty without an answer. |
 | Fuel & Air and Details | BMW's own identifiers and scales, not confirmed for this engine. | An impossible number shows "--", and so does a value the car refuses. |
 | Fuel and mpg of a trip | The engine computer's fuel use. The car's own fuel counter takes over once it has been seen to agree with it. | Compare a full trip with the car's own average. |
-| Wheelspin | The rear wheels' speed against the front ones'. | Shows only on real wheel speeds, with the engine pulling. |
+| Wheelspin | The car's own traction control status, whose numbers BMW hasn't published. The wheel speeds only on a car that doesn't send it. | Compare it with the cluster's light. The Check page keeps the last 12 changes. |
 
 The ends of the dials and bars (such as 30 psi and 8000 rpm) are only scales, not readings.
 

@@ -55,6 +55,7 @@ class FakeCar {
         if (!this.v[I.VEH] && !this.o.unitless) this.raw(I.VEH, 'statusNewCurrentUnitsStatusExt', { unitOfMeasurementAirPressure: this.o.bar ? 'BAR' : 'PSI', unitOfMeasurementTemperature: this.o.bar ? 'C' : 'F' });
         if (x.using !== undefined) { this._count(); this.using = x.using; this.countT = Date.now(); this._count(); }
         put(['batt'], I.CDS, 'statusBattery2', { conditionBatteryChargingCondition: s.batt });
+        put(['dip'], I.V2, 'statusOilDipstick2', { fluidLevelEngineOilRelative: s.dip });
         put(['outF'], I.ENV, 'ExteriorTemperature', { temperatureExterior: Math.round(((s.outF - 32) / 1.8 + 40) * 2) });
         put(['gLong'], I.CDS2, 'statusLongitudinalAccelerationMassCenter', { longitudinalAccelerationCentreOfGravity: Math.round((s.gLong * 9.80665 + (this.o.tilt || 0) + 65) / 0.002) });
         put(['gLat'], I.CDS2, 'statusLateralAccelerationMassCenter', { lateralAccelerationCentreOfGravity: Math.round((s.gLat * 9.80665 + 65) / 0.002) });
@@ -112,7 +113,7 @@ class FakeCar {
                 return res;
             },
             proxy: async (i) => { if (car.missing.includes(i)) throw new Error('no ' + i); return { i }; },
-            on: async (p, name, fn) => { car.reply = fn; },
+            on: async (p, name, fn) => { car.listeners = (car.listeners || []).concat(fn); car.reply = (m) => car.listeners.forEach((f) => f(m)); },      // (every listener gets every frame, as in the car)
             onAvailable: async (p, fn) => fn(true),
             call: async (p, method, q) => car._request(q),
             set: () => { throw new Error('M Power wrote to the car'); },

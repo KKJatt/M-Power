@@ -15,7 +15,8 @@
  *
  *   listSheet(settings)     the app's settings: a row per setting, a list of values to pick from; opts.extra: the
  *                           app's own rows at the very bottom ({ label, value, open() -> a sheet shown in its place,
- *                           its Back / 'close' back to the settings })
+ *                           its Back / 'close' back to the settings }). With a setting's key it is that setting's page
+ *                           instead of a row; with also: [keys] too, their one row, under its own label
  *   list(), pill()          the settings' scrolling rows and round buttons, for an app's own sheets
  */
 const { withAlpha } = require('./canvas');
@@ -140,12 +141,19 @@ function listSheet(settings, title, opts) {
     const pageOf = (s) => (s.key && rowsOf().find((x) => x.key === s.key)) || null;
     const first = () => { try { return (opts && opts.first && opts.first()) || []; } catch (e) { return []; } };
     const valueOf = (x) => (typeof x.value === 'function' ? x.value() : x.value);
+    // a page row with "also": [keys] is those settings' page too: one row under its label, with all their help
+    const taken = () => [].concat(...rowsOf().map((x) => x.also || []));
+    const joined = (s) => {
+        const p = pageOf(s);
+        return p && p.also ? Object.assign({}, s, { label: p.label, help: [].concat(...[s].concat(p.also.map((k) => settings.item(k))).map((x) => x.help || [])) }) : s;
+    };
     // the settings offered now (settings.shown: "hidden", "when"); those with one "group" are one row that
     // opens their own list ({ group, items })
     const offered = () => (settings.shown ? settings.schema.filter((s) => settings.shown(s)) : settings.schema.filter((s) => !s.hidden));
     const entries = (group) => {
         const out = group ? [] : first().map((x) => ({ extra: x }));
-        offered().forEach((s) => {
+        const gone = taken();
+        offered().filter((s) => gone.indexOf(s.key) < 0).map(joined).forEach((s) => {
             if (group) { if (s.group === group) out.push(s); return; }
             if (!s.group) { out.push(s); return; }
             if (!out.some((e) => e.group === s.group)) out.push({ group: s.group, items: [] });
@@ -279,6 +287,7 @@ function listSheet(settings, title, opts) {
 function helpSheet(s) {
     return {
         title: s.label,
+        top: () => true,            // (nothing above it: the controller goes on to tabs at the top)
         draw(r, t) {
             r.clear(t.bg);
             r.fillRect(44, TOP + 70, W - 88, 1.5, t.line || withAlpha(ink(t), 0.14));

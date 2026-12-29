@@ -1,5 +1,5 @@
 # Progress
 
-Done: 1.6.1, the new Warm Up page, the Timer colors, the Fuel & Air lines from the start and after leaving M Power, less going on once left, and the Details and Check page changes (REPORT.md).
+Done: 1.6.4, a steadier gear, tabs at the top in Full screen, the balanced Overview, blue on Warm Up and only real gearbox temperatures (not yet run in a car). 1.6.3, Stay in M Sport and the shorter Settings page (Stay in M Sport is not tried in a car yet). 1.6.2, the gear and wheelspin changes, Details fixes, swiping, Fuel & Air fresh each drive, hidden fault codes, the all-time average MPG, Trips colors and the cleanup (REPORT.md).
 Next: test it in detail in the car (REPORT.md, What to check first in the car). The gear at a light with the clutch down, the boost target, the traction status and which values Details fills in are what only a car can prove.
-Broken: in the car, 1.6.0 shows no gear while stopped with the clutch in.
+Open: with what is most likely 1.6.3 the gear changes along with the cluster, but blinked "--" for about half a second while cruising. 1.6.4 holds the last gear through that; it has not run in a car.

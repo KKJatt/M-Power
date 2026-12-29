@@ -261,6 +261,7 @@ class HealthSession {
         this.gate = null;               // scanError is only why it could not start: gone once that is
         this.lastScan = null;
         this.demoScan = null;
+        this.shows = 0;                 // counts forget(): a read begun before the last one shows nothing
         this.ver = 0;
     }
 
@@ -324,6 +325,14 @@ class HealthSession {
         this._bump();
     }
 
+    /** M Power left or the drive over: no code is shown until it is read again. (The history stays, for first and last seen.) */
+    forget() {
+        this.shows++;
+        this.lastScan = null; this.demoScan = null;
+        this.scanError = null; this.gate = null;
+        this._bump();
+    }
+
     onDemoChanged() {
         this._service();
         this.scanError = null; this.gate = null;
@@ -377,23 +386,24 @@ class HealthSession {
             return false;
         }
         this.gate = null;
+        const shows = this.shows;
         if (this.getDemo()) {
             this.scanning = true;
             this.scanError = null;
             this.scanReplies = 0;
             this._bump();
             await new Promise((r) => setTimeout(r, 120));
-            this.demoScan = demoScanData(Date.now(), this.getOdoMi());
+            if (shows === this.shows) this.demoScan = demoScanData(Date.now(), this.getOdoMi());
             this.scanning = false;
             this._bump();
-            return true;
+            return shows === this.shows;
         }
 
         this.scanning = true;
         this.scanError = null;
         this.scanReplies = 0;
         this._bump();
-        const gone = () => !this.pageOpen || this.getDemo();
+        const gone = () => !this.pageOpen || this.getDemo() || shows !== this.shows;
 
         try {
             await this.pauseEngine(true);
@@ -516,10 +526,10 @@ class HealthSession {
         }
     }
 
-    /** Every fault known, the pressing ones first. notRead(f): its control unit did not answer */
-    _rows(notRead) {
+    /** Every fault known, the pressing ones first */
+    _rows() {
         return Object.keys(this.hist.faults).map((key) => {
-            const f = this.hist.faults[key], missed = f.present && !!notRead(f);
+            const f = this.hist.faults[key], missed = f.present && !!f.notRead;    // (its control unit did not answer)
             return row(key, f, f.present ? faultState(f.statusByte).label + (missed ? ' · not read' : '') : 'Gone', missed, false);
         }).sort(byRank);
     }
@@ -529,7 +539,7 @@ class HealthSession {
         const notReadUnits = Array.from(refusedOrSilent).sort((a, b) => a - b);
         const complete = missingVital.length === 0 && notReadUnits.length === 0;
 
-        const rows = this._rows((f) => f.notRead);
+        const rows = this._rows();
         const presentRows = rows.filter((r) => r.present);
         const nAct = presentRows.filter((r) => r.state === 'active').length;
         const nPend = presentRows.filter((r) => r.state === 'pending').length;
@@ -559,18 +569,9 @@ class HealthSession {
         };
     }
 
+    /** What the last read found, until forget(); null before a read */
     faultView() {
-        if (this.getDemo()) return this.demoScan;
-        if (this.lastScan) return this.lastScan;
-        if (!Object.keys(this.hist.faults).length) return null;
-        const rows = this._rows((f) => f.present);
-
-        return {
-            at: this.hist.lastAt, demo: false, answered: 0,
-            missingVital: [], notReadUnits: [], complete: false, fromHistory: true,
-            summary: 'From the last read. Tap Read codes to check again.',
-            vitalWarn: '', faults: rows,
-        };
+        return this.getDemo() ? this.demoScan : this.lastScan;
     }
 }
 

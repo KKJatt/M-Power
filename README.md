@@ -10,9 +10,9 @@ For BMWs with **iDrive 7 or iDrive 8**, installed from the [MGU Store](https://g
 
 ## The pages
 
-**Overview**: your car, its transmission, speed, gear, oil temperature, range, and average MPG with a bar for the MPG of right now.
+**Overview**: your car, its transmission, speed, gear, oil temperature, range, and all-time average MPG (the same as All time on Trips) with a bar for the MPG of right now.
 
-**Power**: big horsepower and torque dials, a boost gauge and the gear, with a mark at the highest reading of the drive. A manual gets a small shifter that shows where the lever is. The two big dials glow red near their end, and a sign comes up when the rear wheels spin.
+**Power**: big horsepower and torque dials, a boost gauge and the gear, with a mark at the highest reading of the drive. A manual gets a small shifter that shows where the lever is. The two big dials glow red near their end, and a wheelspin sign comes up when the car's traction or stability control steps in (on a car that doesn't send that, when the rear wheels spin).
 
 ![The dials near their end, and wheelspin](docs/screens/hot.jpg)
 
@@ -38,11 +38,11 @@ For BMWs with **iDrive 7 or iDrive 8**, installed from the [MGU Store](https://g
 
 A reading that has not come for a while stays, in gray, until a new one arrives.
 
-**Warm Up**: how warm the oil, coolant and gearbox are and about when they will be ready, how high the engine may rev until then, and the times it was revved past that while cold.
+**Warm Up**: how warm the oil, the coolant and an automatic's gearbox are and about when they will be ready, how high the engine may rev until then, and the times it was revved past that while cold.
 
 ![Warm Up](docs/screens/warmup.jpg)
 
-**Health**: what service is due, and the fault codes of the car's computers when you press the button, parked or driving.
+**Health**: what service is due, and the fault codes of the car's computers when you press the button, parked or driving. They are hidden again when you leave M Power or the drive ends.
 
 ![Health](docs/screens/health.jpg)
 
@@ -50,17 +50,20 @@ A reading that has not come for a while stays, in gray, until a new one arrives.
 
 | Setting | Choices |
 |---|---|
+| Stay in M Sport | On or off (iDrive 8, see below) |
+| Units | US (mph, °F, gal, lb-ft, psi) or metric (km/h, °C, L, Nm, bar) |
+| Full screen | Covers the car's top and climate bars (iDrive 8). Tap the middle to bring them back. M Power's page bar is then at the top, and a swipe shows it for a moment |
 | Theme | Fiona, Kyalami, M Blue, Stealth |
 | Car color | 24 BMW paints, such as Isle of Man Green, Portimao Blue, Sao Paulo Yellow and Alpine White |
 | Seat color | Black, Silverstone, Ivory White, Fiona Red, Kyalami Orange, Tartufo, Yas Marina Blue, Fjord Blue |
 | Headlight color | 8 ready colors, or mix any color you like |
-| Horsepower and torque dials | Automatic for your car, or type the number where the circle should end (100 to 1500) |
+| Dials | Horsepower and torque on one page: automatic for your car, or type the number where each circle should end (100 to 1500) |
+| Car | Model and transmission on one page: found by itself, or pick your own |
 | Record trips | On or off |
-| One-foot rollout | Starts the 0-60 clock after the first foot, like a drag strip |
 | Gas price | Type yours to see what each trip costs |
-| Units | US (mph, °F, gal, lb-ft, psi) or metric (km/h, °C, L, Nm, bar) |
-| Full screen | Covers the car's top and climate bars (iDrive 8). Tap the middle to bring them back. A swipe shows the page names for a moment |
-| Car and transmission | Found by itself, or pick your own |
+| One-foot rollout | Starts the 0-60 clock after the first foot, like a drag strip |
+| Animations | On or off |
+| Demo | A made-up drive, to look around |
 
 ![Four of the 24 car colors](docs/screens/colors.jpg)
 
@@ -70,7 +73,7 @@ Works with touch and the iDrive controller. In Settings, tap a question mark, or
 
 It's built for any BMW with iDrive 7 or iDrive 8 that can run the MGU Store, not only M cars.
 
-- **It finds your car by itself** (BMWs sold in the US from 2019 on). If it only shows "BMW", pick yours in Settings, Car model. What you pick stays.
+- **It finds your car by itself** (BMWs sold in the US from 2019 on). If it only shows "BMW", pick yours in Settings, Car. What you pick stays.
 - **M cars** can also be picked by hand: M2, M3, M4, M5, M8, X3 M, X4 M, X5 M, X6 M and XM.
 - **Any other BMW** can use "Other BMW", with dials that suit a wide range of cars.
 - **Manual or automatic**: both are supported.
@@ -82,7 +85,7 @@ The car in the picture is an M3 for everyone, for now.
 
 | Car | Screen | Status |
 |---|---|---|
-| 2024 G80 M3, manual | iDrive 8 | Driven with 1.3.2 and 1.5.0. 1.6.0 had a short drive, not a detailed test |
+| 2024 G80 M3, manual | iDrive 8 | Driven with 1.3.2, 1.5.0, 1.6.0 (a short drive), 1.6.1 and most likely 1.6.3. 1.6.4 has not been in a car yet |
 | 2021 G82 M4, manual | iDrive 7 | Planned |
 
 Every version passes its tests on a computer first, with a simulated car on both screens.
@@ -101,9 +104,17 @@ Your car needs the [MGU Store](https://github.com/robertnisipeanu/mgu-store) fir
 
 Updates show up in the Store.
 
+## Stay in M Sport (iDrive 8)
+
+The car starts every drive with M Mode on ROAD. With **Settings > Stay in M Sport** on, it goes to SPORT by itself and stays there through M1 and M2. Pick ROAD with the M Mode button to leave it for that drive. SPORT turns off some driver assistance, such as lane departure steering. If Overlays or PP DATA has its own M Mode option on, turn theirs off.
+
+It needs a second entry from the Store, **Stay in M Sport**, installed once, then a restart of the head unit. It is a small background tool: no tile, no screen. It only ever presses the M Mode button for ROAD or SPORT, never M1, M2, TRACK or an engine or chassis setting.
+
+The Check page's **M Mode** part shows what the tool sees and has two buttons to try it. Not yet proven in a car.
+
 ## Good to know
 
-- **Read-only.** It only asks for readings. It never writes, codes or clears anything in the car, and it needs no internet once installed.
+- **Read-only, but for one thing.** It asks for readings, and never codes or clears anything. The one thing it can ask the car to do is Stay in M Sport, which is off until you turn it on; the two test buttons on the Check page are the only other use. It needs no internet once installed.
 - **No made-up numbers.** Readings come from the car. A missing or old one shows "--".
 - **Horsepower is worked out** from the car's own torque and engine speed, so it's an estimate, not a dyno number.
 - **Boost** is measured pressure from the engine computer, minus the outside air pressure.
@@ -126,4 +137,8 @@ Keep your eyes on the road. Leave the gauges to your passenger.
 - To use another car picture: replace `art/car-source.png` (a car on a plain green background) and run `python3 tools/make_car.py`.
 - What changed in each version is in [REPORT.md](REPORT.md), decisions in [DECISIONS.md](DECISIONS.md), and sources for the numbers in [docs/SOURCES.md](docs/SOURCES.md).
 
-Not a BMW product. GPL-3.0-or-later. See [LICENSE](LICENSE), [NOTICE](NOTICE) and [kit/LICENSE](kit/LICENSE).
+Not a BMW product.
+
+## License
+
+The code is under [PolyForm Strict 1.0.0](LICENSE). Other people's parts keep their own licenses: see [NOTICE](NOTICE) and [kit/LICENSE](kit/LICENSE).

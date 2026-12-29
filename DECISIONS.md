@@ -24,6 +24,7 @@ What was unclear, and the safe simple choice made.
 **Gear**
 - Reverse on a manual comes from DataPowerTrain2 before anything else, because the first manual source shows the same number for neutral and maybe for reverse.
 - A manual's three forward-gear signals (DisplayDataServer2, display data, cluster gear): whichever tells a new gear first is shown, and for 0.6 s another cannot contradict it, as it may only be late. One that sends an unknown number does not hide another's gear; "--" when none tells one.
+- A gear the car told stays for 2 s when nothing tells one (an unknown number, an empty answer, a pause in the signal), so the page does not blink "--" while cruising. A new gear, neutral or reverse shows at once. Not held: reverse from the gearbox struct, the engine computer's gear, or anything once the car is silent.
 - DisplayDataServer2's numbers were read on a 2024 G80 M3 manual with iDrive 8, parked, through the gears: 2 reverse, 3 neutral, 100 to 105 1st to 6th.
 - A gear stays while its struct keeps coming without it: that is no word of another gear. Silent for 1.5 s, it is dropped as before.
 
@@ -36,7 +37,7 @@ What was unclear, and the safe simple choice made.
 - A model code that vPIC gives to more than one car shows "BMW".
 
 **Look**
-- Overview shows the average MPG with a bar where the fuel in gallons was; the fuel is on the Data page. It is the car's own trip average, the number and its unit as the car sends them; nothing is worked out from fuel or miles, and the engine computer is not asked. In metric it says AVERAGE L/100 KM.
+- Overview shows the average MPG with a bar where the fuel in gallons was; the fuel is on the Data page. It is the all-time number, the same as All time on Trips (below), on Overview and on Data. In metric it says AVERAGE L/100 KM.
 - The MPG bar runs from 0 to 40 mpg (0 to 25 L/100 km in metric, where less is better). The ends are only a scale; a higher average fills it.
 - The car stands exactly in the middle on iDrive 8, in line with the bar below.
 - The odometer is under the car's name with the transmission, small and gray, and there is no page name beside "M POWER".
@@ -59,6 +60,9 @@ What was unclear, and the safe simple choice made.
 - Past the Data page a swipe opens Settings, as the bar's order suggests.
 
 **Settings**
+- One flat list, no groups. The two dials are one row and one page, and so are the car model and transmission. Each setting keeps its own saved key, default and help.
+- Car, seat and headlight colors stay three rows. One page for all of them, without scrolling or tabs, left no room for the color names and squeezed the headlight's three bars.
+- On the Dials page, Set keeps what was typed for either dial. On the Car page a pick stays on the page, so both can be set in one visit.
 - Settings has a history and a log page (a QR code, only shown when opened). There is no "Stop all apps" row, as M Power has no service, but M Power still obeys when another app of the kit uses it.
 - M Power is in English.
 
@@ -108,7 +112,7 @@ What was unclear, and the safe simple choice made.
 - Fuel in the oil is left out, because BMW's value counts ethanol with it.
 - Details is one page. What moves is asked for every few seconds, the rest about once a minute, the one most overdue first. A value this car refuses, or never answers, is asked for less and less often, so it does not hold up the others.
 - Fuel & Air: Boost target stands beside Boost, to compare the two. Mixture and Fuel use now are on Details.
-- All time comes from the car. The miles are the odometer. For the fuel, the engine computer is asked for the lifetime totals the law wants kept (09 17, or 22 F817), then for BMW's own (22 4102, 22 4095), only with Trips open. Nobody has published what a BMW answers, so an answer counts only with exactly the right length, miles that go with the odometer and an MPG between 4 and 80. It is kept in trips.json.
+- All time comes from the car. The miles are the odometer. For the fuel, the engine computer is asked for the lifetime totals the law wants kept (09 17, or 22 F817), then for BMW's own (22 4102, 22 4095), with Trips or Data open, or Overview. With the engine off, Overview asks only until it has had an answer or none. Nobody has published what a BMW answers, so an answer counts only with exactly the right length, miles that go with the odometer and an MPG between 4 and 80. It is kept in trips.json.
 - If none of them fits: the odometer divided by the car's own average, marked "fuel estimated". That average starts again whenever it is reset, so it can be off. All time's cost is all those gallons at today's gas price.
 - Days are dropped by their number (31), not by date: one drive with the clock years ahead would have cleared them all.
 - Seven tabs: on iDrive 7 the space between them is smaller, the words are the same size.
@@ -121,14 +125,15 @@ What was unclear, and the safe simple choice made.
 - The MPG of right now is the distance over the fuel of the last three seconds, with a new number every second, as cars do it. Standing it is 0, without fuel flowing it stops at 99.
 - Speed: the cluster's own number when the car sends it. Otherwise the measured speed, rounded up, because the cluster read one higher on the road.
 - Gear and the cluster's speed can come by themselves while the car's answers leave them out. Then what came by itself stays valid until it changes.
-- The wheelspin sign goes by the car's own stability and traction control status. What its numbers mean is not published: 32 / 32 is what a G80 M3 says at rest, and any other value counts, however the wheels turn (not while standing with them even). A value that stays for 5 seconds is the new resting value. A flash is held 0.3 seconds. The Check page keeps the last six changes with their time, so they can be held against the cluster's light.
+- The wheelspin sign goes by the car's own stability and traction control status. What its numbers mean is not published: 32 / 32 is what a G80 M3 says at rest, and any other value counts, however the wheels turn (not while standing with them even). A value that stays for 5 seconds is the new resting value. A flash is held 0.3 seconds. The Check page keeps the last 12 changes with their time, so they can be held against the cluster's light.
 - On a car that says nothing of that status, the wheels alone decide: the rear ones 15% and 4 mph faster, three readings in a row, with the engine pulling. The small difference that tires of different sizes always have is learned while cruising and taken off.
 - Boost target: the commanded pressure in PID 70 first, then BMW's own value (22 4AB0). One that stays at the outside pressure while the boost rises is no target and is dropped.
 - Details keeps each last reading for up to ten minutes, gray after one. A new drive clears it. Nothing on it is older than the drive.
 - What the car sends by itself (engine speed, torque, oil, coolant, outside, tank) is not asked of the engine computer on Details.
 - Up to six values go into one request. How many the car takes is learned: a refusal halves it, two missing answers make it one at a time, and after a few minutes it is tried again. A value that falls silent is asked for alone, so it does not hold up the others. There is still never more than one request waiting.
-- Warm Up shows the engine oil on a manual, as there is no gearbox computer to ask.
+- The gearbox temperature on Warm Up and Details is only what an automatic's own gearbox computer answers (22 6000, else 22 DA12). A manual shows none: the engine computer's number for it (22 4650) read 213 °F beside 214 °F coolant in the car, so it is not taken for a gearbox reading.
 - Fault codes are read when the button is pressed, parked or driving, with 19 02 0C. A read that was left in the middle is not kept.
+- The codes stay on screen until M Power is left, the drive ends or the car is shut off. Then they are hidden until read again. The history behind first and last seen stays on the head unit.
 - A best time stays when fifty newer runs push its run off the list. A speed that jumps from standing is a signal that came back, not a launch. A run whose speed is lost ends with what it had.
 - On the Timer page the engine computer is not asked for anything: the times come from the car's own speed signal.
 
@@ -139,3 +144,7 @@ What was unclear, and the safe simple choice made.
 - Oil life (411A): the car's bytes fit BMW's DME8 description (DME8FF_R, OELZUSTAND) once the step is 1/512 of a percent; the 0.1953125 used before was 100 times too big. The MIT-licensed idrive7-apps (cauliflowermossgrape) reads it the same way. 2024 G80 M3: 27 DC 00 00 00 1A 64 13 is 19.9 % by hours, 0 % by fuel, 480 h.
 - Battery charge comes from the car's own signal (CDS statusBattery2, conditionBatteryChargingCondition, %), as idrive7-apps' Redline HUD and Live Data read it; the engine computer is asked only where the car sends none. Not seen on a car with M Power yet.
 - The Engine values part also asks the engine computer F150, 402B, 5853 and 40AD and shows the bytes only. No layout is used from them until the car's answers are seen.
+- Oil above minimum: where the engine computer has no amount (a 2024 G80 M3 answers FF to 5811, parked, oil at 156 F), the car's own dipstick reading stands there in quarters (Vehicle2 statusOilDipstick2, as the MIT-licensed idrive7-apps reads it). Not seen on a car with M Power yet. An answer of 253 or more is taken for no amount.
+- That car's engine computer (F150: 0F 26 E8, BMW's DME8FF_R) refuses 5852, 5854, 56F0, 4604, 4404, 402B and 5853 with code 31. 40AD answers: its first byte, 4B, is the battery charge (75 %).
+- Battery current, battery temperature and alternator: every public app looked at asks for the identifiers that car refuses, or for a diesel's. BMW's description of its engine computer (DME8FF_R) has the same quantities a second time, so those are asked next, with its scales: 597F and 4606 (current, 0.08 A, -200), 589F (temperature, 0.75, -48) and 598A (alternator, 1/8 A). A raw 0 is no reading. Not seen on a car yet: being in the description does not mean a car answers.
+- The Engine values part shows the bytes only of 40C6 (battery sensor; alexp50/bmw-apps, MIT, reads it on a diesel G12 as volts, then amps where minus is charging), 562D (alternator current, no scale given), 5887 (alternator load), 5451 (odometer when the oil level was first found after the last oil change) and 5866 (oil fill), in place of F150, 402B, 5853 and 40AD, which are settled. No layout is used until the car's answers are seen.
