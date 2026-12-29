@@ -137,4 +137,8 @@ Keep your eyes on the road. Leave the gauges to your passenger.
 - To use another car picture: replace `art/car-source.png` (a car on a plain green background) and run `python3 tools/make_car.py`.
 - What changed in each version is in [REPORT.md](REPORT.md), decisions in [DECISIONS.md](DECISIONS.md), and sources for the numbers in [docs/SOURCES.md](docs/SOURCES.md).
 
-Not a BMW product. GPL-3.0-or-later. See [LICENSE](LICENSE), [NOTICE](NOTICE) and [kit/LICENSE](kit/LICENSE).
+Not a BMW product.
+
+## License
+
+The code is under [PolyForm Strict 1.0.0](LICENSE). Other people's parts keep their own licenses: see [NOTICE](NOTICE) and [kit/LICENSE](kit/LICENSE).
