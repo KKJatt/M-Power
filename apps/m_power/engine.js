@@ -95,12 +95,12 @@ const VALUES = {
 
     volts: v('Battery', 'V', 1, [did('5853', 'u16', 0.001), pid(0x42, 'u16', 0.001)], [4, 20]),
     // (the second ways of these three: the same quantity under another identifier in BMW's description of the DME8, for an
-    // M3 that refuses the first ones. bad 0: nothing filled in, which would read -200 A or a dead alternator)
+    // M3 that refuses the first ones. bad 0: nothing filled in, which would read -200 A)
     amps: v('Battery current', 'A', 0, [did('5852', 'u16', 0.02, -200), did('597F', 'u16', 0.08, -200, { bad: 0 }), did('4606', 'u16', 0.08, -200, { bad: 0 })], [-200, 400]),
     batT: v('Battery temperature', DEG, 0, [did('5854', 'u8', 0.75, -48), did('589F', 'u8', 0.75, -48)], [-50, 220], F),
     soc: v('Battery charge', '%', 0, [did('56F0', 's8', 1, 0, { bad: 0 })], [0, 100]),
     soh: v('Battery health', '%', 0, [did('59AA', 's8', 1, 0, { bad: 0 })], [0, 100]),
-    alt: v('Alternator', 'A', 0, [did('4604', 's16', 0.125), did('598A', 's16', 0.125, 0, { bad: 0 })], [-50, 400]),
+    alt: v('Alternator', 'A', 0, [did('4604', 's16', 0.125), did('598A', 's16', 0.125, 0, { bad: 65535 })], [-50, 400]),
     plugs: v('Spark plugs, left', 'mi', 0, [did('4163', 's16', 100, 0, { at: 4, bad: 0 }), did('5489', 's16', 100, 0, { bad: 0 })], [0, 100000], kmh),
     plugsM: v('Spark plugs, used', 'mi', 0, [did('4163', 'u32', 1, 0, { at: 6 })], [0, 200000], kmh),
 };

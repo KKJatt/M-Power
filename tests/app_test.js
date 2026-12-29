@@ -962,7 +962,7 @@ test('a value and its target are read equally often', async () => {
 
 test('details: the oil level from the car where the engine computer has none', async () => {
     const dids = Object.assign({}, ENGINE, { 0x5811: [255], 0x442F: [255] }), a = await app({ car: Object.assign({}, RUN, { dip: 'MOTOROELSTAND_3_4' }), ecu: { dids, flow: 11 } }), v = () => after(a, 'Oil above minimum');
-    await wait(150); await page(a, 6); await until(() => v() === '3/4', 5000, 'by name ' + v());
+    await wait(150); await page(a, 6); await until(() => v() === '3/4 dipstick', 5000, 'by name ' + v());
     a.car.set({ dip: 13 }); await until(() => v() === 'OK', 3000, 'by number ' + v());
     ok(a.hu.display && !a.car.requests.some((r) => r.sid !== 1 && r.sid !== 0x22 && r.sid !== 0x09), 'read only');
     const E = require(path.join(APP, 'engine')), L = (n) => E.read('oilL', E.VALUES.oilL.ways[0], [n]); ok(L(253) === null && L(255) === null && L(66) !== null, '253 and 255 are no amount'); a.close();
@@ -975,7 +975,7 @@ test('details: battery and alternator, where the engine computer refuses the usu
     await until(() => v('Battery current') === '4' && v('Battery temperature') === '81' && v('Alternator') === '55', 15000, 'the second ways ' + [v('Battery current'), v('Battery temperature'), v('Alternator')]);
     ok(!a.car.requests.some((r) => r.sid !== 1 && r.sid !== 0x22 && r.sid !== 0x09), 'read only'); a.close();
     const E = require(path.join(APP, 'engine')), R = (k, i, b) => E.read(k, E.VALUES[k].ways[i], b);
-    ok(R('amps', 1, [0, 0]) === null && R('amps', 1, [255, 255]) === null && R('amps', 2, [0, 0]) === null && R('batT', 1, [0]) === null && R('batT', 1, [255]) === null && R('alt', 1, [0, 0]) === null, 'empty answers are no reading');
+    ok(R('amps', 1, [0, 0]) === null && R('amps', 1, [255, 255]) === null && R('amps', 2, [0, 0]) === null && R('batT', 1, [0]) === null && R('batT', 1, [255]) === null && R('alt', 1, [255, 255]) === null && R('alt', 1, [0, 0]) === 0, 'empty answers are no reading');
 });
 
 test('check page: the engine computer\'s answers as they come', async () => {

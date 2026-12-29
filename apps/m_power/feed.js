@@ -71,7 +71,7 @@ const clusterSpeed = (r, v) => { const s = v.speed, k = num(s && typeof s === 'o
 
 /** The oil level as the car's own dipstick reading has it (idrive7-apps, MIT, reads it so): by name or by number, 15 is none. */
 const DIPSTICK = { MOTOROELSTAND_UNTER_MINIMUM: 0, MOTOROELSTAND_AM_MINIMUM: 1, MOTOROELSTAND_1_4: 2, MOTOROELSTAND_2_4: 3, MOTOROELSTAND_3_4: 4, MOTOROELSTAND_4_4: 5, MOTOROELSTAND_5_4: 6, MOTOROELSTAND_UEBERFUELLT: 7, MOTOROELSTAND_OK: 13, SERVICEFUNKTION_AKTIV: 14 };
-const OIL_LEVEL = { 0: 'Low', 1: 'Minimum', 2: '1/4', 3: '2/4', 4: '3/4', 5: 'Full', 6: 'Over', 7: 'Over', 13: 'OK', 14: 'Wait' };
+const OIL_LEVEL = { 0: 'Low', 1: 'Minimum', 2: '1/4 dipstick', 3: '1/2 dipstick', 4: '3/4 dipstick', 5: 'Full', 6: 'Over', 7: 'Over', 13: 'OK', 14: 'Wait' };
 const dipstick = (r, v) => { const x = v.fluidLevelEngineOilRelative, n = typeof x === 'string' && x in DIPSTICK ? DIPSTICK[x] : x === null || x === '' ? NaN : Number(x); return OIL_LEVEL[n] ? n : null; };
 
 /** key: interface, field, member read from it, conversion of its raw number, how often it is asked for, how old it may get */
@@ -746,7 +746,8 @@ class Feed {
         if (r !== null) return r;
         // (against the same outside air as Boost, and below it as well: off the gas there is less than none)
         if (k === 'target') { const a = b.aim(t), air = b.outside(t), v = b.aimed.v !== null && !b.aimed.out ? (a === null ? null : a * 0.1450377) : b.val(k, t); return v === null || air === null ? null : v - air; }
-        if (k === 'oilL' && b.val(k, t) === null) { const n = this._get('dipstick', t); return n === null ? null : OIL_LEVEL[n]; }
+        // (only once the engine computer has answered that it has no amount: not before, nor while a reading of its own is just old)
+        if (k === 'oilL' && b.vals.oilL && b.vals.oilL.v === null && b.vals.oilL.asked > 0) { const n = this._get('dipstick', t); return n === null ? null : OIL_LEVEL[n]; }
         const v = b.val(k, t), off = VALUES[k].minus;
         if (!off || v === null) return v;
         const o = b.val(off, t);
