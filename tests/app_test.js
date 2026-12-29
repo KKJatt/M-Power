@@ -960,12 +960,30 @@ test('a value and its target are read equally often', async () => {
     [['rail', 'railTo'], ['inIs', 'inTo'], ['exIs', 'exTo'], ['lift', 'liftTo'], ['lambda', 'lambdaTo'], ['gate', 'gateD']].forEach(([a, b]) => ok(VALUES[a].every === 2000 && VALUES[b].every === 2000, a + ' and ' + b + ' ' + VALUES[a].every + ' ' + VALUES[b].every));
 });
 
+test('details: the oil level from the car where the engine computer has none', async () => {
+    const dids = Object.assign({}, ENGINE, { 0x5811: [255], 0x442F: [255] }), a = await app({ car: Object.assign({}, RUN, { dip: 'MOTOROELSTAND_3_4' }), ecu: { dids, flow: 11 } }), v = () => after(a, 'Oil above minimum');
+    await wait(150); await page(a, 6); await until(() => v() === '3/4 dipstick', 5000, 'by name ' + v());
+    a.car.set({ dip: 13 }); await until(() => v() === 'OK', 3000, 'by number ' + v());
+    ok(a.hu.display && !a.car.requests.some((r) => r.sid !== 1 && r.sid !== 0x22 && r.sid !== 0x09), 'read only');
+    const E = require(path.join(APP, 'engine')), L = (n) => E.read('oilL', E.VALUES.oilL.ways[0], [n]); ok(L(253) === null && L(255) === null && L(66) !== null, '253 and 255 are no amount'); a.close();
+    const b = await app({ car: Object.assign({}, RUN, { dip: 15 }), ecu: { dids, flow: 11 } }); await wait(150); await page(b, 6); await wait(2500); ok(after(b, 'Oil above minimum') === NONE, 'none is none'); b.close();
+});
+
+test('details: battery and alternator, where the engine computer refuses the usual identifiers', async () => {
+    const dids = Object.assign({}, ENGINE, { 0x597F: [0x09, 0xF6], 0x589F: [100], 0x598A: [1, 184] }); [0x5852, 0x5854, 0x4604].forEach((x) => delete dids[x]);
+    const a = await app({ car: RUN, ecu: { dids, flow: 11 } }); await wait(150); await page(a, 6); const v = (k) => after(a, k);
+    await until(() => v('Battery current') === '4' && v('Battery temperature') === '81' && v('Alternator') === '55', 15000, 'the second ways ' + [v('Battery current'), v('Battery temperature'), v('Alternator')]);
+    ok(!a.car.requests.some((r) => r.sid !== 1 && r.sid !== 0x22 && r.sid !== 0x09), 'read only'); a.close();
+    const E = require(path.join(APP, 'engine')), R = (k, i, b) => E.read(k, E.VALUES[k].ways[i], b);
+    ok(R('amps', 1, [0, 0]) === null && R('amps', 1, [255, 255]) === null && R('amps', 2, [0, 0]) === null && R('batT', 1, [0]) === null && R('batT', 1, [255]) === null && R('alt', 1, [255, 255]) === null && R('alt', 1, [0, 0]) === 0, 'empty answers are no reading');
+});
+
 test('check page: the engine computer\'s answers as they come', async () => {
-    const dids = Object.assign({}, ENGINE, { 0x411A: [0x40, 0x00, 0xFF, 0x00, 0x00, 0x1A, 0x5E, 0x00], 0xF150: [0x0F, 0x26, 0xB4] }); delete dids[0x4604];
+    const dids = Object.assign({}, ENGINE, { 0x411A: [0x40, 0x00, 0xFF, 0x00, 0x00, 0x1A, 0x5E, 0x00], 0x5451: [0x00, 0x00, 0x26, 0xB4], 0x597F: [0x09, 0xF6] }); delete dids[0x4604];
     const a = await app({ car: RUN, ecu: { dids, flow: 11 } }); await wait(200); a.settings(); await wait(100); await a.pick('Check page'); await wait(300);
     const asked = () => ids(a).includes('4604'); ok(!asked(), 'not before its part is open');
     a.hu.display._paintSheet(); await a.hu.display.sheetTargets[4].act(); const now = () => a.said.now.concat(a.said.last);
-    await until(() => now().includes('refused, code 31') && now().includes('32 %') && now().includes('128 %, not possible') && now().includes('40 00 FF 00 00 1A 5E 00') && now().includes('0F 26 B4'), 9000, 'the answers ' + now());
+    await until(() => now().includes('refused, code 31') && now().includes('32 %') && now().includes('128 %, not possible') && now().includes('40 00 FF 00 00 1A 5E 00') && now().includes('00 00 26 B4') && now().includes('4 A'), 9000, 'the answers ' + now());
     ok(a.car.most === 1 && a.car.requests.every((r) => r.sid === 1 || r.sid === 0x22 || r.sid === 0x09), 'read only, one at a time');
     a.hu.display.closeSheet(); await wait(1500); a.car.requests = []; await wait(1500); ok(!asked(), 'and not after'); a.close();
 });
@@ -1165,7 +1183,8 @@ test('warm up: cold starts and gearbox oil', async () => {
         ok(s({ oilF: 212, coolantF: 201 }).word === 'Ready' && s({ oilF: 176, coolantF: 176 }).word === 'Ready', 'warm');
         ok(s({ oilF: 104, coolantF: 201, eta: { oil: 7 } }).value === 'about 7 min' && s({ oilF: 104, gearboxF: 86, eta: { oil: 7 } }).value === 'working it out', 'the slowest one counts');
         ok(s({ oilF: 212, coolantF: 201, gearboxF: 86 }).word === 'Warming up' && s({ oilF: 212, gearboxF: 290 }).word === 'Hot' && s({ oilF: 212, gearboxF: 150 }).word === 'Ready', 'an automatic\'s gearbox decides too');
-        ok(texts({ units: U, box: 'M', warmup: { oilF: 212, gearboxF: 86 } }).cards.length === 2 && texts({ units: U, box: 'A', warmup: {} }).cards.length === 3, 'a manual has no gearbox card');
+        ok(texts({ units: U, box: 'M', warmup: { oilF: 212, gearboxF: 86 } }).cards.map((q) => q.key).join() === 'oil,coolant,pan' && texts({ units: U, box: 'A', warmup: {} }).cards.map((q) => q.key).join() === 'oil,coolant,gearbox', 'a manual: the oil pan in place of the gearbox');
+        const man = (w) => texts({ units: U, box: 'M', warmup: w }).status.word; ok(man({ oilF: 212, coolantF: 201 }) === 'Ready' && man({ oilF: 212, panF: 120 }) === 'Warming up' && man({ oilF: 178, panF: 151 }) === 'Ready', 'the sign waits for the pan where the car tells it');
         const d = new Eta(); [150, 160, 170, 140, 142, 144, 146, 148, 150, 152].forEach((f, i) => d.add(f, i * 10000)); ok(d.minutes(176, 90000) === 2, 'after a dip: ' + d.minutes(176, 90000));
         ok(s({ coolantF: 201 }).word === 'No data' && s({ oilF: 284 }).word === 'Hot', 'no oil reading, and hot'); }
 
@@ -1196,12 +1215,14 @@ test('warm up: cold starts and gearbox oil', async () => {
     const auto = { carOpts: { manual: false }, sets: { gearbox: 'A' } };
     let m = await app({ car: { rpm: 900, oilF: 86 }, ecu: { egs: { 0x6000: [100] } } }); m.car.requests = []; await page(m, 7); await until(() => after(m, 'Engine oil') === '86', 3000, 'a manual: its engine oil ' + m.said.last); await wait(800);
     ok(m.said.last.includes('Coolant') && !m.said.last.includes('Gearbox oil') && !ids(m).some((x) => x.includes('4650')) && !m.car.requests.some((r) => r.target === 0x18), 'and no gearbox computer is asked'); m.hu.settings.set('units', 'metric'); await until(() => after(m, 'Engine oil') === '30', 500, 'in metric'); m.close();
+    m = await app({ car: { rpm: 900, oilF: 86 }, ecu: Object.assign({}, FULL, { dids: Object.assign({}, FULL.dids, { 0x4425: [0x01, 0xF4] }) }) }); await page(m, 7); await until(() => after(m, 'Oil pan') === '122', 5000, 'its oil pan: 50 C ' + m.said.last); m.close();
     const a = await app(Object.assign({ car: { rpm: 900, oilF: 86 }, ecu: { egs: { 0x6000: [100] } } }, auto));
     await page(a, 7);
     await until(() => after(a, 'Gearbox oil') === '140', 3000, 'EGS 6000: 60 C -> 140 F ' + a.said.last);
     ok(a.said.last.includes('Warming up') && a.said.last.includes('REVVED COLD') && a.said.last.includes('Safe rev limit') && a.said.last.includes('Ready at 176 °F'), 'Warm Up labels shown');
     a.hu.settings.set('units', 'metric'); await wait(250);
     ok(after(a, 'Gearbox oil') === '60', 'metric gearbox oil 60 C');
+    ok(!a.said.last.includes('Oil pan') && !ids(a).some((x) => x.includes('4425')), 'no oil pan on an automatic');
     await page(a, 6); await until(() => after(a, 'Transmission') === '60', 6000, 'and on Details ' + a.said.last); ok(!ids(a).some((x) => x.includes('4650')), 'never from the engine computer');
     a.car.requests = []; await page(a, 1); await wait(6500); ok(!a.car.requests.some((r) => r.target === 0x18), 'not asked on other pages');
     a.close();

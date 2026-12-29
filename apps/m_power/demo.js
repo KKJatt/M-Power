@@ -70,7 +70,7 @@ class DemoDrive {
         if (/^rough/.test(k)) return wave(1.6, 1 + n * 0.3);
         const V = {
             rpm: d.rpm, pedal: L * 100, throttle: 12 + L * 86, load: d.load, torque: d.torque, since: Math.floor(s / 60) + 24, hours: 412, lamp: 0, faults: 0,
-            coolant: d.coolant, radiator: d.coolant - 34, oil: d.oil, pan: d.oil + 9, intake: d.intake, charge: d.intake + 16 + 26 * L, outside: d.outside, gearbox: 176 + wave(3, 50), fuelT: 91, unit: 122, exhaust: 760 + 540 * L,
+            coolant: d.coolant, radiator: d.coolant - 34, oil: d.oil, pan: d.oil - 20, intake: d.intake, charge: d.intake + 16 + 26 * L, outside: d.outside, gearbox: 176 + wave(3, 50), fuelT: 91, unit: 122, exhaust: 760 + 540 * L,
             ambient: d.air, oilP: 24 + d.rpm / 130, oilL: 0.7, lifeH: 71, lifeF: 66, oilM: 3180, oilH: 96, pump: 38 + 30 * L,
             tank: d.fuel, tankL: d.fuel / 2 + 0.2, tankR: d.fuel / 2 - 0.2, rail: 1450 + 3500 * L + wave(30, 1), railTo: 1450 + 3500 * L, low: 72 + wave(2, 3), quality: 97, flow: d.rpm < 1000 ? 0.4 : 0.6 + d.hp * 0.09,
             boost: d.boost, target: Math.max(0, d.boost + 0.6), manifold: d.air + d.boost, mass: 0.6 + d.hp * 0.11, fill: 20 + 165 * L, gate: 70 - 55 * L, gateD: 32 + 40 * L,

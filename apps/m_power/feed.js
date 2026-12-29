@@ -69,6 +69,11 @@ const average = (r, v) => { const f = MPG[v.statusUnitOfMeasurementConsumptionBC
  */
 const clusterSpeed = (r, v) => { const s = v.speed, k = num(s && typeof s === 'object' ? s.kmH : null); return k === null || k < 0 || k > 450 ? null : k * KM; };
 
+/** The oil level as the car's own dipstick reading has it (idrive7-apps, MIT, reads it so): by name or by number, 15 is none. */
+const DIPSTICK = { MOTOROELSTAND_UNTER_MINIMUM: 0, MOTOROELSTAND_AM_MINIMUM: 1, MOTOROELSTAND_1_4: 2, MOTOROELSTAND_2_4: 3, MOTOROELSTAND_3_4: 4, MOTOROELSTAND_4_4: 5, MOTOROELSTAND_5_4: 6, MOTOROELSTAND_UEBERFUELLT: 7, MOTOROELSTAND_OK: 13, SERVICEFUNKTION_AKTIV: 14 };
+const OIL_LEVEL = { 0: 'Low', 1: 'Minimum', 2: '1/4 dipstick', 3: '1/2 dipstick', 4: '3/4 dipstick', 5: 'Full', 6: 'Over', 7: 'Over', 13: 'OK', 14: 'Wait' };
+const dipstick = (r, v) => { const x = v.fluidLevelEngineOilRelative, n = typeof x === 'string' && x in DIPSTICK ? DIPSTICK[x] : x === null || x === '' ? NaN : Number(x); return OIL_LEVEL[n] ? n : null; };
+
 /** key: interface, field, member read from it, conversion of its raw number, how often it is asked for, how old it may get */
 const NUMBERS = {
     speed: { i: I.V2, f: 'statusCarSpeed2', m: 'speedVehicleCentreOfGravity', k: (r) => (r >= 65535 || r < 0 ? null : r / 64 * KM), ms: FAST, old: 1500, name: 'Speed', u: 'mph', d: 1 },
@@ -85,6 +90,8 @@ const NUMBERS = {
     inject: { i: I.CDS2, f: 'statusInjectionVolume', m: 'injectionVolumeFuelEngine', k: () => null, ms: SLOW, old: 3500, name: 'Fuel counter', u: '', d: 0, raw: true },
     // what the car itself says of the 12 V battery (Details, where the engine computer does not give it)
     battery: { i: I.CDS, f: 'statusBattery2', m: 'conditionBatteryChargingCondition', k: (r) => (r > 100 || r <= 0 ? null : r), ms: RARE, old: 35000, name: 'Battery charge', u: '%', d: 0 },
+    // the oil level, in quarters of the dipstick (Details, where the engine computer has no amount)
+    dipstick: { i: I.V2, f: 'statusOilDipstick2', m: 'fluidLevelEngineOilRelative', whole: true, k: dipstick, words: OIL_LEVEL, ms: RARE, old: 35000, name: 'Oil level', u: '', d: 0 },
     // the Data page
     coolant: { i: I.CDS, f: 'statusEngineTemperature', m: 'temperatureEngineDrive', k: (r) => (r >= 255 || r < 0 ? null : F(r - 48)), ms: SLOW, old: 6000, name: 'Coolant', u: '\u00b0F', d: 0 },
     outside: { i: I.ENV, f: 'ExteriorTemperature', m: 'temperatureExterior', k: (r) => (r >= 255 || r < 0 ? null : F(r * 0.5 - 40)), ms: RARE, old: 35000, name: 'Outside temperature', u: '\u00b0F', d: 0 },
@@ -114,7 +121,7 @@ const OWN_UNITS = { i: I.VEH, f: 'statusNewCurrentUnitsStatusExt' };
 const PAGE = {
     overview: ['speed', 'shown', 'rpm', 'oil', 'range', 'odo', 'avg'], power: ['rpm', 'torque', 'speed'],
     data: ['speed', 'shown', 'rpm', 'torque', 'oil', 'coolant', 'outside', 'gLong', 'gLat', 'fuel', 'range', 'odo', 'avg', 'time'].concat(TIRE_KEYS),
-    fuelair: ['rpm'], trips: ['speed', 'rpm', 'odo', 'avg'], timer: ['speed', 'rpm', 'gLong', 'outside'], details: ['rpm', 'torque', 'oil', 'coolant', 'outside', 'fuel', 'battery'], warmup: ['rpm', 'oil', 'coolant'], health: ['odo'],
+    fuelair: ['rpm'], trips: ['speed', 'rpm', 'odo', 'avg'], timer: ['speed', 'rpm', 'gLong', 'outside'], details: ['rpm', 'torque', 'oil', 'coolant', 'outside', 'fuel', 'battery', 'dipstick'], warmup: ['rpm', 'oil', 'coolant'], health: ['odo'],
 };
 const GEARED = ['overview', 'power', 'data', 'timer'];       // the pages that show or log the gear
 const TRIP = ['speed', 'rpm', 'inject'];            // what a trip is recorded from
@@ -170,7 +177,7 @@ class Feed {
         this.boost = new Boost(this.link, ctx.log, (psi) => this._peak('boost', psi));
         this.coldStarts = new ColdStarts({ dataDir: ctx.dataDir, log: ctx.log });
         this.gearboxOil = new Gearbox(this.link, ctx.log);
-        this.eta = { oil: new Eta(), coolant: new Eta(), gearbox: new Eta() };       // Warm Up: how fast each temperature rises
+        this.eta = { oil: new Eta(), coolant: new Eta(), gearbox: new Eta(), pan: new Eta() };       // Warm Up: how fast each temperature rises
         this.diagPaused = false;
         this.onUiChange = () => {};
         this.timerSession = new TimerSession({
@@ -523,7 +530,9 @@ class Feed {
         const quietBus = m === 'timer' || m === 'health';
         const page = check || (!demo && !!PAGE[m]), asks = page && !quietBus && GEARED.indexOf(m) >= 0 && runs && !demo && this.gearbox() !== 'A' && t - this.gearT > NO_GEAR_MS;
         const behind = runs && ((page && BEHIND.indexOf(m) >= 0) || this._behindHidden(t) === 'running');
-        const list = page && m === 'details' ? this.shown(EVERYTHING).filter((k) => !SENT[k] || this._get(SENT[k], t) === null) : (page && m === 'fuelair') || behind ? LINES : null;
+        // (Warm Up on a manual: the oil pan, while the engine runs)
+        const pan = page && m === 'warmup' && runs && this.gearbox() === 'M';
+        const list = page && m === 'details' ? this.shown(EVERYTHING).filter((k) => !SENT[k] || this._get(SENT[k], t) === null) : (page && m === 'fuelair') || behind ? (pan ? LINES.concat('pan') : LINES) : pan ? ['pan'] : null;
         // (on Details they are some of many: asked for less often, so the others get their turn)
         const fuel = check || (page && runs && m === 'overview') ? 500 : runs && !quietBus && m === 'details' && page ? 2500 : runs && !quietBus && this.rec && m !== 'power' && !this.store.flow.k ? 1000 : false;
         // (All time: Trips; Overview and Data show its average, and while the engine is off ask only until something has come of it)
@@ -684,12 +693,12 @@ class Feed {
         if (page === 'warmup') {
             if (this.settings.get('demo')) {
                 const d = this.demo.at(t, this.dials(), this.gearbox());
-                return { warmup: { oilF: d.oil, coolantF: d.coolant, gearboxF: this.demo.value('gearbox', d, t), stats: demoColdStarts(Date.now()) } };
+                return { warmup: { oilF: d.oil, coolantF: d.coolant, gearboxF: this.demo.value('gearbox', d, t), panF: this.demo.value('pan', d, t), stats: demoColdStarts(Date.now()) } };
             }
-            const oilF = this._get('oil', t), coolantF = this._get('coolant', t), gearboxF = get('gearbox');
-            this.eta.gearbox.add(gearboxF, t);
+            const oilF = this._get('oil', t), coolantF = this._get('coolant', t), gearboxF = get('gearbox'), panF = this.gearbox() === 'M' ? get('pan') : null;
+            this.eta.gearbox.add(gearboxF, t); this.eta.pan.add(panF, t);
             const to = (k, c) => this.eta[k].minutes(c * 1.8 + 32, t);
-            return { warmup: { oilF, coolantF, gearboxF, eta: { oil: to('oil', 80), coolant: to('coolant', 80), gearbox: to('gearbox', 60) }, stats: this.coldStarts.stats() } };
+            return { warmup: { oilF, coolantF, gearboxF, panF, eta: { oil: to('oil', 80), coolant: to('coolant', 80), gearbox: to('gearbox', 60), pan: to('pan', 60) }, stats: this.coldStarts.stats() } };
         }
         if (page === 'trips') return { trips: trips(), records: !!this.settings.get('trips') };
         const list = page === 'fuelair' ? TILES.map((x) => x[0]) : page === 'details' ? this.shown(EVERYTHING) : null;
@@ -739,6 +748,8 @@ class Feed {
         if (r !== null) return r;
         // (against the same outside air as Boost, and below it as well: off the gas there is less than none)
         if (k === 'target') { const a = b.aim(t), air = b.outside(t), v = b.aimed.v !== null && !b.aimed.out ? (a === null ? null : a * 0.1450377) : b.val(k, t); return v === null || air === null ? null : v - air; }
+        // (only once the engine computer has answered that it has no amount: not before, nor while a reading of its own is just old)
+        if (k === 'oilL' && b.vals.oilL && b.vals.oilL.v === null && b.vals.oilL.asked > 0) { const n = this._get('dipstick', t); return n === null ? null : OIL_LEVEL[n]; }
         const v = b.val(k, t), off = VALUES[k].minus;
         if (!off || v === null) return v;
         const o = b.val(off, t);
@@ -766,7 +777,7 @@ class Feed {
         const list = Object.keys(NUMBERS).concat(RAW_KEYS).map((k) => {
             if (RAWS[k]) { const s = RAWS[k], r = this.raw[k]; return { key: k, name: s.name, answers: r && r.n ? 'yes' : has(s.i) === 'yes' ? 'no value yet' : has(s.i), raw: r && r.n ? r.v : '--', value: k === 'stab' && this.dsc.last ? 'changed to ' + this.dsc.last : k !== 'wheels' ? 'scale not known' : this.slip.v === null || t - this.slip.t > 2000 ? '--' : 'rear ' + (this.slip.v >= 0 ? '+' : '') + Math.round(this.slip.v * 100) + ' %', age: r && r.n ? t - r.t : null, rate: r ? rate(r) : 0 }; }
             const s = NUMBERS[k], r = this.raw[k], v = this._get(k, t);
-            return { key: k, name: s.name, answers: r && r.n ? 'yes' : has(s.i) === 'yes' ? 'no value yet' : has(s.i), raw: r && r.v !== null && r.v !== undefined ? String(r.v) : '--', value: k === 'inject' ? (this.store.flow.lph(t) === null ? 'step not learned' : U.text('gal/h', this.store.flow.lph(t) * GAL) + ' ' + U.name('gal/h')) : s.raw ? 'scale not known' : v === null ? '--' : (KIND[k] || /^[pt][FR][LR]$/.test(k) ? U.text(s.u, v, U.metric ? undefined : s.d) : v.toFixed(s.d)) + ' ' + U.name(s.u), age: r && r.n ? t - r.t : null, rate: r ? rate(r) : 0 };
+            return { key: k, name: s.name, answers: r && r.n ? 'yes' : has(s.i) === 'yes' ? 'no value yet' : has(s.i), raw: r && r.v !== null && r.v !== undefined ? String(r.v) : '--', value: k === 'inject' ? (this.store.flow.lph(t) === null ? 'step not learned' : U.text('gal/h', this.store.flow.lph(t) * GAL) + ' ' + U.name('gal/h')) : s.raw ? 'scale not known' : v === null ? '--' : s.words ? s.words[v] : (KIND[k] || /^[pt][FR][LR]$/.test(k) ? U.text(s.u, v, U.metric ? undefined : s.d) : v.toFixed(s.d)) + ' ' + U.name(s.u), age: r && r.n ? t - r.t : null, rate: r ? rate(r) : 0 };
         });
         list.splice(list.findIndex((s) => s.key === 'stab') + 1, 0, ...this._changes(t));
         return list;
