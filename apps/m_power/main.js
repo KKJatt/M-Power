@@ -58,8 +58,8 @@ mgu.run({
             const a = display.pageArea();
             if (a) {
                 // the page's 0,0 is the surface's own: x from the left edge (iDrive 7: the back arrow's column is L.left wide)
-                L = { w: a.x + a.w, h: a.y + a.h, left: a.x, id8: a.id8, whole: a.whole, statusX: a.status };
-                pen = new Pen(cv, -a.ox / a.scale, -a.oy / a.scale, 1 / a.scale);
+                L = { w: a.x + a.w, h: a.y - a.top + a.h, left: a.x, id8: a.id8, whole: a.whole, statusX: a.status };
+                pen = new Pen(cv, -a.ox / a.scale, (a.top - a.oy) / a.scale, 1 / a.scale);      // (y from under a tab bar at the top)
             } else {
                 // no renderer: the same page, smaller, under the kit's plain tabs
                 const eight = id8();
@@ -180,6 +180,7 @@ mgu.run({
 
         const loop = ctx.loop('MAIN', 5, async () => {
             const now = steady();
+            display.tabsOnTop(knowScreen() && !!settings.get('fullscreen'));
             display.fullscreen(wantFull(), true);
             if (display.sheet && display.active('MAIN')) { last = ''; return undefined; }        // (the page is drawn anew after it)
             const t = ctx.theme(), U = units(settings.get('units') === 'metric'), d = U.all(feed.now()), peaks = U.peaks(feed.peaks()), gpu = display.active('MAIN');

@@ -358,6 +358,20 @@ if (HMI === 8) test('full screen: a swipe shows the pages for a moment', async (
     await wait(1200); ok(!names() && box() === ALL, 'gone again'); a.close();
 });
 
+if (HMI === 8) test('full screen: the pages are at the top', async () => {
+    const a = await app({ sets: { fullscreen: true }, car: { mph: 54 } }), d = a.hu.display; await wait(3200);
+    const bar = () => d.chromeRec.tabRects[0], tap = async () => { a.touch(1, 1440, 600); a.touch(3, 1440, 600); await wait(300); };
+    await tap(); ok(bar().y === 0 && d.pageArea().top === bar().h, 'the bars are back, the pages over the page');
+    await a.tab(8); await wait(200); ok(a.said.last.includes('FAULT CODES'), 'a tab at the top works');
+    const q = d.pageTargets[0], pl = d.place; let ran = 0; const run = q.run; q.run = () => { ran++; };
+    ok(q.y * pl.scale + pl.oy >= bar().h, 'the page is under the bar'); a.touch(1, (q.x + q.w / 2) * pl.scale + pl.ox, (q.y + q.h / 2) * pl.scale + pl.oy); a.touch(3, (q.x + q.w / 2) * pl.scale + pl.ox, (q.y + q.h / 2) * pl.scale + pl.oy); await wait(100); ok(ran === 1, 'a button on it is where it is drawn'); q.run = run;
+    // the controller: up from a help page to the tabs, down again to it; the knob goes through the tabs first
+    const push = async (df) => { const k = d.ccuLast ? d.ccuLast.k : 100; [0, df, 0].forEach((x) => d._ccu({ frontRotaryEncoderOperation: k, frontRotaryEncoderPushButton: 0, frontRotaryEncoderDeflection: x })); await wait(60); };
+    ok(d._ring()[0].tab === 0, 'the tabs come first'); a.settings(); await wait(200); await d.sheetTargets.find((x) => x.help).act(); await wait(60); ok(d.sheet.child, 'a help page');
+    await push(1); ok(d.sheetHead, 'up: the tabs'); await push(7); ok(!d.sheetHead && d.sheet.child, 'down: the help page'); d.closeSheet(); await wait(100);
+    a.hu.settings.set('fullscreen', false); await wait(300); ok(bar().y === d.place.h - bar().h && d.pageArea().top === 0, 'full screen off: at the bottom'); a.close();
+});
+
 if (HMI === 8) test('full screen', async () => {
     const a = await app({ sets: { fullscreen: true }, car: { mph: 54 } }), box = () => { const p = a.hu.display.place || {}; return [p.x, p.y, p.w, p.h].join(); }, BARS = '0,76,2880,764', ALL = '0,0,2880,960';
     await until(() => box() === ALL, 1500, 'all of the screen ' + box()); ok(!a.said.last.includes('Settings'), 'no bar of our own');
@@ -963,7 +977,7 @@ test('the boost target', async () => {
 
 test('details: a V8, nothing, refused', async () => {
     let a = await app({ car: RUN, carOpts: { manual: false }, sets: { model: 'f90', gearbox: 'A' }, ecu: FULL }); const cyl = (k) => { const w = a.said.last, at = w.indexOf(k, w.indexOf('Cylinders')); return w.slice(at + 1, at + 7); };
-    await page(a, 6); await until(() => cyl('Timing')[3] !== NONE && cyl('Misfires')[0] !== NONE, 7000, 'its table'); ok(cyl('Timing').slice(0, 4).every((x) => /\u00b0$/.test(x)) && cyl('Timing')[4] === 'Misfires', 'four cylinders in each of a V8\'s two ' + cyl('Timing')); a.close();
+    await page(a, 6); await until(() => /\u00b0$/.test(cyl('Timing')[3]) && ![undefined, NONE].includes(cyl('Misfires')[0]), 7000, 'its table'); ok(cyl('Timing').slice(0, 4).every((x) => /\u00b0$/.test(x)) && cyl('Timing')[4] === 'Misfires', 'four cylinders in each of a V8\'s two ' + cyl('Timing')); a.close();
     a = await app({ nocar: true, ecu: { mode: 'refuse' } }); await page(a, 6); await wait(1500); ok(!a.said.last.slice(a.said.last.indexOf('Engine')).some((x) => /^-?\d/.test(x) && !/^[1-6]$/.test(x)), 'nothing made up ' + a.said.last);
     await wait(6500); a.car.requests = []; await wait(1200); ok(a.car.requests.length < 14, 'and a car that refuses is left alone ' + a.car.requests.length); a.close();
     // no answer at all: fewer and fewer requests

@@ -52,7 +52,7 @@ A reading that has not come for a while stays, in gray, until a new one arrives.
 |---|---|
 | Stay in M Sport | On or off (iDrive 8, see below) |
 | Units | US (mph, °F, gal, lb-ft, psi) or metric (km/h, °C, L, Nm, bar) |
-| Full screen | Covers the car's top and climate bars (iDrive 8). Tap the middle to bring them back. A swipe shows the page names for a moment |
+| Full screen | Covers the car's top and climate bars (iDrive 8). Tap the middle to bring them back. M Power's page bar is then at the top, and a swipe shows it for a moment |
 | Theme | Fiona, Kyalami, M Blue, Stealth |
 | Car color | 24 BMW paints, such as Isle of Man Green, Portimao Blue, Sao Paulo Yellow and Alpine White |
 | Seat color | Black, Silverstone, Ivory White, Fiona Red, Kyalami Orange, Tartufo, Yas Marina Blue, Fjord Blue |
