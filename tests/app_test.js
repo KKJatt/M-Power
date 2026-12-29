@@ -358,6 +358,16 @@ if (HMI === 8) test('full screen: a swipe shows the pages for a moment', async (
     await wait(1200); ok(!names() && box() === ALL, 'gone again'); a.close();
 });
 
+if (HMI === 8) test('full screen: the pages are at the top', async () => {
+    const a = await app({ sets: { fullscreen: true }, car: { mph: 54 } }), d = a.hu.display; await wait(3200);
+    const bar = () => d.chromeRec.tabRects[0], tap = async () => { a.touch(1, 1440, 600); a.touch(3, 1440, 600); await wait(300); };
+    await tap(); ok(bar().y === 0 && d.pageArea().top === bar().h, 'the bars are back, the pages over the page');
+    await a.tab(8); await wait(200); ok(a.said.last.includes('FAULT CODES'), 'a tab at the top works');
+    const q = d.pageTargets[0], pl = d.place; let ran = 0; const run = q.run; q.run = () => { ran++; };
+    ok(q.y * pl.scale + pl.oy >= bar().h, 'the page is under the bar'); a.touch(1, (q.x + q.w / 2) * pl.scale + pl.ox, (q.y + q.h / 2) * pl.scale + pl.oy); a.touch(3, (q.x + q.w / 2) * pl.scale + pl.ox, (q.y + q.h / 2) * pl.scale + pl.oy); await wait(100); ok(ran === 1, 'a button on it is where it is drawn'); q.run = run;
+    a.hu.settings.set('fullscreen', false); await wait(300); ok(bar().y === d.place.h - bar().h && d.pageArea().top === 0, 'full screen off: at the bottom'); a.close();
+});
+
 if (HMI === 8) test('full screen', async () => {
     const a = await app({ sets: { fullscreen: true }, car: { mph: 54 } }), box = () => { const p = a.hu.display.place || {}; return [p.x, p.y, p.w, p.h].join(); }, BARS = '0,76,2880,764', ALL = '0,0,2880,960';
     await until(() => box() === ALL, 1500, 'all of the screen ' + box()); ok(!a.said.last.includes('Settings'), 'no bar of our own');

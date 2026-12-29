@@ -324,7 +324,8 @@ class Display {
         const tgts = (this.pageTargets || []).map((q) => ({ k: 'tgt:' + q.key, tgt: q }));
         const top = this.pageScroll && this.pageScroll.y != null ? this.pageScroll.y : -Infinity;
         const over = tgts.filter((p) => p.tgt.y + p.tgt.h <= top);
-        return over.concat(scroll, tgts.filter((p) => over.indexOf(p) < 0), tabs, this.buttons().map((b) => ({ k: 'bar:' + b.id, bar: b.id })));
+        const page = over.concat(scroll, tgts.filter((p) => over.indexOf(p) < 0)), bar = this.buttons().map((b) => ({ k: 'bar:' + b.id, bar: b.id }));
+        return this._barTop() ? tabs.concat(page, bar) : page.concat(tabs, bar);          // (the tabs where they are drawn)
     }
     /** HMI back (the controller pushed left): the app's screen closes as with the HMI's back arrow. */
     _back() {
@@ -410,10 +411,11 @@ class Display {
         if (this.sheet) {
             // pushed down at the end of the sheet (or up at its start): the tabs (the knob along them, press opens
             // one); pushed up: back to the sheet
-            if (!this.sheetHead && tl.tabs.length && ((tilt === 'S' && this.sheet.end && this.sheet.end()) || (tilt === 'N' && this.sheet.top && this.sheet.top()))) { this.sheetHead = true; this._focus({ k: 'tab:' + here, tab: here }); this._paintSheet(); return; }
+            const up = this._barTop() > 0, back = up ? 'S' : 'N';
+            if (!this.sheetHead && tl.tabs.length && ((!up && tilt === 'S' && this.sheet.end && this.sheet.end()) || (tilt === 'N' && this.sheet.top && this.sheet.top()))) { this.sheetHead = true; this._focus({ k: 'tab:' + here, tab: here }); this._paintSheet(); return; }
             if (!this.sheetHead && (tilt === 'N' || tilt === 'S')) { this.sheet.move(tilt === 'N' ? -1 : 1); this._paintSheet(); return; }
             if (this.sheetHead) {
-                if (tilt === 'N') { this.sheetHead = false; this._focus(null); this._paintSheet(); return; }
+                if (tilt === back) { this.sheetHead = false; this._focus(null); this._paintSheet(); return; }
                 if (tilt === 'E' || tilt === 'W') d = tilt === 'E' ? 1 : -1;
                 if (d) { const i = Math.max(0, Math.min(tl.tabs.length - 1, (this.focusTab != null ? this.focusTab : here) + d)); this._focus({ k: 'tab:' + i, tab: i }); this._paintSheet(); }
                 if (press && this.focusTab != null) { this.sheetHead = false; this._openTab(this.focusTab); }
@@ -461,8 +463,8 @@ class Display {
         const pl = this.place, k = pl.scale;
         if (p.tab != null) return ((this.chromeRec && this.chromeRec.tabRects) || []).find((q) => q.i === p.tab) || null;
         if (p.tgt) return { x: p.tgt.x * k + pl.ox, y: p.tgt.y * k + pl.oy, w: p.tgt.w * k, h: p.tgt.h * k };
-        if (p.bar) { const b = this.buttons().find((q) => q.id === p.bar); return b ? { x: b.x - this.barOff - pl.x, y: pl.h - this.barH(), w: b.w, h: this.barH() } : null; }
-        if (p.scroll) { const hx = HMI.left - pl.x; return { x: hx, y: this.headH(), w: pl.w - hx, h: pl.h - this.barH() - this.headH() }; }
+        if (p.bar) { const b = this.buttons().find((q) => q.id === p.bar); return b ? { x: b.x - this.barOff - pl.x, y: this._barTop() ? 0 : pl.h - this.barH(), w: b.w, h: this.barH() } : null; }
+        if (p.scroll) { const hx = HMI.left - pl.x; return { x: hx, y: this.headH() + this._barTop(), w: pl.w - hx, h: pl.h - this.barH() - this.headH() }; }
         return null;
     }
     /**
@@ -519,7 +521,7 @@ class Display {
         }
         if (this.own()) {
             const pl = this.place, sx = x * pl.scale + pl.ox, sy = y * pl.scale + pl.oy;
-            const bar = sy >= pl.h - this.barH() ? this.buttons().find((b) => sx >= b.x - this.barOff - pl.x && sx < b.x - this.barOff - pl.x + b.w) : null;
+            const bar = (this._barTop() ? sy < this.barH() : sy >= pl.h - this.barH()) ? this.buttons().find((b) => sx >= b.x - this.barOff - pl.x && sx < b.x - this.barOff - pl.x + b.w) : null;
             // the header's tabs (Settings among them) work over a sheet too
             const tab = !bar && (this.tabs || []).find(inside);
             const tgt = !bar && !tab && !this.sheet ? (this.pageTargets || []).find(inside) : null;
@@ -681,7 +683,7 @@ class Display {
                 x: a.x, y: a.y, w: a.w, h, full: true,
                 scale: s,
                 ox: HMI.left + Math.round((w - src.w * s) / 2 - src.x * s),
-                oy: Math.round(this.headH() + (ah - src.h * s) / 2 - src.y * s),
+                oy: Math.round(this.headH() + this._barTop() + (ah - src.h * s) / 2 - src.y * s),
             };
             // no bar under the page (the kit's, emptied): a page that reaches down (its panels, a sheet: it reads
             // extra, logical px below the app's 520) starts where it does over the slim bar, and its
@@ -778,6 +780,15 @@ class Display {
         this._place();
         this.lastWords = null;
     }
+
+    /** Where the kit runs iDrive 8's screen: the tab bar at the top of the page instead of under it (a hand that swipes covers the bottom). */
+    tabsOnTop(on) {
+        if (!!this.topTabs === !!on) return;
+        this.topTabs = !!on;
+        if (this.place) this._place();
+    }
+    /** The height the tab bar takes over the page: barH() while it is at the top, else 0. */
+    _barTop() { return this.topTabs && this.ownable() && this._geo() === HMI8 ? this.barH() : 0; }
 
     /** The surface to draw a frame on (reused). */
     canvas(w, h) {
@@ -1020,12 +1031,12 @@ class Display {
     }
 
     /**
-     * Where the kit runs the screen: the app's tab bar along the bottom, the marks of the controller and of a press,
+     * Where the kit runs the screen: the app's tab bar along the bottom (or the top: tabsOnTop), the marks of the controller and of a press,
      * and on iDrive 7 the see-through parts for the HMI's back arrow and status icons. The page (or sheet) above
      * reaches over the whole surface.
      */
     _drawTabs(r, c, t, W, H) {
-        const pl = this.place, hx = HMI.left - pl.x, bh = this.barH(), by = H - bh, tb = this._tabList();
+        const pl = this.place, hx = HMI.left - pl.x, bh = this.barH(), top = this._barTop() > 0, by = top ? 0 : H - bh, tb = this._tabList();
         const S = t.sel || t.accent, ink = t.ink || '#ffffff', k = bh / 88;
         this.headEnd = HMI.status.x - pl.x;
         if (this.sheet && this.headH()) {
@@ -1033,7 +1044,7 @@ class Display {
             c.fillRect(hx, 0, this.headEnd - hx, this.headH(), t.bg);
             c.text(this.sheet.title || this.screen.title, hx + 40, this.headH() / 2 + 13, 36, t.text, { font: 'bold' });
         }
-        this._tabRow(c, t, W, by, bh, tb.tabs, tb.sel, this.focusTab != null && (!this.sheet || this.sheetHead) ? this.focusTab : null);
+        this._tabRow(c, t, W, by, bh, tb.tabs, tb.sel, this.focusTab != null && (!this.sheet || this.sheetHead) ? this.focusTab : null, top);
         const tag = this.sheet && this.tag ? this.tag() : null;
         if (tag) c.text(tag, W - 60 * k, by + bh / 2 + 34 * k * 0.34 - 1, 34 * k, t.warn, { align: 'right', font: 'bold', spacing: 3 });
         // the page target the controller is on, and one just pressed
@@ -1046,17 +1057,17 @@ class Display {
         }
         if (HMI.status.h) c.clip(this.headEnd, 0, W - this.headEnd, HMI.status.h).clear(0).noclip();
         // the app fading in (0 .. 1: how much is still dark)
-        if (this.veil > 0 && !this.sheet) { c.fillRect(0, by - 1, W, bh + 1, G.withAlpha(t.bg1 || t.bg, this.veil)); }
+        if (this.veil > 0 && !this.sheet) { c.fillRect(0, top ? 0 : by - 1, W, bh + 1, G.withAlpha(t.bg1 || t.bg, this.veil)); }
         if (hx > 0) c.clip(0, 0, hx, HMI.colEnd - pl.y).clear(0).noclip();
         r.xf(1, 0, 0).append(c).xf();
     }
 
-    /** The bar of tabs, at y = by and bh high, into c (the surface's pixels); tab sel is the page shown, focus the controller's. */
-    _tabRow(c, t, W, by, bh, tabs, sel, focus) {
+    /** The bar of tabs, at y = by and bh high (top: over the page, so its lines are on its lower edge), into c (the surface's pixels); tab sel is the page shown, focus the controller's. */
+    _tabRow(c, t, W, by, bh, tabs, sel, focus, top) {
         const hx = HMI.left - this.place.x, S = t.sel || t.accent, ink = t.ink || '#ffffff', k = bh / 88;
         // flat: the page's own black, a hairline, and a thin line in the theme's colour over the page shown
         c.fillRect(0, by, W, bh, t.bg1 || t.bg);
-        c.fillRect(0, by, W, 2, t.line || G.withAlpha(ink, 0.16));
+        c.fillRect(0, top ? by + bh - 2 : by, W, 2, t.line || G.withAlpha(ink, 0.16));
         c.tabRects = [];
         const names = tabs.map((n) => String(n)), size = 34 * k, pad = 96 * k;
         const tw = names.map((n) => c.textWidth(n, size, { font: 'bold', spacing: 1 })), gap = 16 * k, room = W - hx - 24 * k - gap * (names.length - 1);
@@ -1068,7 +1079,7 @@ class Display {
         names.forEach((n, i) => {
             const w = ws[i], on = i === sel, tw = c.textWidth(n, size, { font: 'bold', spacing: 1 }) + 24 * k;
             c.tabRects.push({ i, x: x - gap / 2, y: by, w: w + gap, h: bh });
-            if (on) c.fillRect(x + (w - tw) / 2, by, tw, 4 * k, S);
+            if (on) c.fillRect(x + (w - tw) / 2, top ? by + bh - 4 * k : by, tw, 4 * k, S);
             if (focus === i) {
                 c.strokeRoundRect(x + 2, by + 9 * k, w - 4, bh - 22 * k, 10 * k, 6 * k, G.withAlpha(S, 0.45));
                 c.strokeRoundRect(x + 5, by + 12 * k, w - 10, bh - 28 * k, 8 * k, 2.5 * k, ink);
@@ -1079,7 +1090,7 @@ class Display {
     }
 
     /**
-     * Full screen has no bar: it shows for a moment over the bottom of the frame r, without moving the page (the names of
+     * Full screen has no bar: it shows for a moment over the top of the frame r, without moving the page (the names of
      * the app's pages, then Settings; sel: the page shown; alpha: for fading out). Only to be read: it takes no taps.
      */
     peekTabs(r, names, sel, alpha) {
@@ -1088,7 +1099,7 @@ class Display {
         const c = this.peekRec || (this.peekRec = new Recorder(pl.w, pl.h));
         c.reset();
         c.alpha(Math.min(1, alpha));
-        this._tabRow(c, t, pl.w, pl.h - bh, bh, names.concat(this.hasSettings() ? ['Settings'] : []), sel, null);
+        this._tabRow(c, t, pl.w, 0, bh, names.concat(this.hasSettings() ? ['Settings'] : []), sel, null, true);
         c.alpha(1);
         r.xf(1, 0, 0).noclip().append(c).xf();
     }
@@ -1153,7 +1164,8 @@ class Display {
     pageArea() {
         if (!this.active() || !this.place.full) return null;
         const pl = this.place, own = this.own(), x = HMI.left - pl.x, y = own ? 0 : this.headH();
-        return { x, y, w: pl.w - x, h: pl.h - y - this.barH(), id8: HMI === HMI8, whole: !!this.whole, status: own && HMI.status.h ? HMI.status.x - pl.x : 0, scale: pl.scale, ox: pl.ox, oy: pl.oy };
+        const top = this._barTop();          // (the page's own 0: under a tab bar at the top)
+        return { x, y: y + top, top, w: pl.w - x, h: pl.h - y - this.barH(), id8: HMI === HMI8, whole: !!this.whole, status: own && HMI.status.h ? HMI.status.x - pl.x : 0, scale: pl.scale, ox: pl.ox, oy: pl.oy };
     }
 
     /**
