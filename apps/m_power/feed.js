@@ -69,9 +69,9 @@ const average = (r, v) => { const f = MPG[v.statusUnitOfMeasurementConsumptionBC
  */
 const clusterSpeed = (r, v) => { const s = v.speed, k = num(s && typeof s === 'object' ? s.kmH : null); return k === null || k < 0 || k > 450 ? null : k * KM; };
 
-/** The oil level as the car's own dipstick reading has it (idrive7-apps, MIT, reads it so): by name or by number, 15 is none. */
+/** The oil level as the car's own signal has it, in quarters from minimum to full, so a percentage is an estimate (idrive7-apps, MIT, reads it so): by name or by number, 15 is none. */
 const DIPSTICK = { MOTOROELSTAND_UNTER_MINIMUM: 0, MOTOROELSTAND_AM_MINIMUM: 1, MOTOROELSTAND_1_4: 2, MOTOROELSTAND_2_4: 3, MOTOROELSTAND_3_4: 4, MOTOROELSTAND_4_4: 5, MOTOROELSTAND_5_4: 6, MOTOROELSTAND_UEBERFUELLT: 7, MOTOROELSTAND_OK: 13, SERVICEFUNKTION_AKTIV: 14 };
-const OIL_LEVEL = { 0: 'Low', 1: 'Minimum', 2: '1/4 dipstick', 3: '1/2 dipstick', 4: '3/4 dipstick', 5: 'Full', 6: 'Over', 7: 'Over', 13: 'OK', 14: 'Wait' };
+const OIL_LEVEL = { 0: 'Low', 1: 'Minimum', 2: '25% est.', 3: '50% est.', 4: '75% est.', 5: '100% est.', 6: 'Over', 7: 'Over', 13: 'OK', 14: 'Wait' };
 const dipstick = (r, v) => { const x = v.fluidLevelEngineOilRelative, n = typeof x === 'string' && x in DIPSTICK ? DIPSTICK[x] : x === null || x === '' ? NaN : Number(x); return OIL_LEVEL[n] ? n : null; };
 
 /** key: interface, field, member read from it, conversion of its raw number, how often it is asked for, how old it may get */
@@ -90,7 +90,7 @@ const NUMBERS = {
     inject: { i: I.CDS2, f: 'statusInjectionVolume', m: 'injectionVolumeFuelEngine', k: () => null, ms: SLOW, old: 3500, name: 'Fuel counter', u: '', d: 0, raw: true },
     // what the car itself says of the 12 V battery (Details, where the engine computer does not give it)
     battery: { i: I.CDS, f: 'statusBattery2', m: 'conditionBatteryChargingCondition', k: (r) => (r > 100 || r <= 0 ? null : r), ms: RARE, old: 35000, name: 'Battery charge', u: '%', d: 0 },
-    // the oil level, in quarters of the dipstick (Details, where the engine computer has no amount)
+    // the oil level, in quarters (Details, where the engine computer has no amount)
     dipstick: { i: I.V2, f: 'statusOilDipstick2', m: 'fluidLevelEngineOilRelative', whole: true, k: dipstick, words: OIL_LEVEL, ms: RARE, old: 35000, name: 'Oil level', u: '', d: 0 },
     // the Data page
     coolant: { i: I.CDS, f: 'statusEngineTemperature', m: 'temperatureEngineDrive', k: (r) => (r >= 255 || r < 0 ? null : F(r - 48)), ms: SLOW, old: 6000, name: 'Coolant', u: '\u00b0F', d: 0 },
