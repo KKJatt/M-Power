@@ -188,12 +188,12 @@ test('manual gears', async () => {
         for (const g of ['N', '1', '2', '3', '4', '5', '6', '5', 'N', 'R', 'N', '1']) { a.car.set({ gear: g, mph: 10 + 0.01 * g.charCodeAt(0) }); await until(() => shown() === g, 600, 'gear ' + g + ', shown ' + shown()); }
         // a number no table has: the cluster's gear, and "--" when that tells none either
         a.car.raw(I.DDS2, 'functionalLibraryData', { gear: 77 }); a.car.raw(I.DDS, 'functionalLibraryData', { currentGear: 77 }); await wait(700); ok(shown() === '1', 'an unknown number: the cluster\'s gear ' + shown());
-        a.car.raw(I.PT, 'dataDisplayGearboxSecure', { dummy1: 15, dummy4: 7 }); await until(() => shown() === NONE, 600, 'neither knows');
+        a.car.raw(I.PT, 'dataDisplayGearboxSecure', { dummy1: 15, dummy4: 7 }); await until(() => shown() === NONE, 2600, 'neither knows');
         a.car.set({ gear: '2' }); await until(() => shown() === '2', 600, 'and back');
     }
     // the first two sources gone: the cluster's
     a.car.silent = [I.DDS2 + '.functionalLibraryData', I.DDS + '.functionalLibraryData']; a.car.set({ gear: 'N' }); await wait(1800); a.car.set({ gear: '3' }); await until(() => power(a).gear === '3', 800, 'the next source');
-    a.car.silent.push(I.PT + '.dataDisplayGearboxSecure'); await until(() => power(a).gear === NONE, 2500, 'none left');
+    a.car.silent.push(I.PT + '.dataDisplayGearboxSecure'); await until(() => power(a).gear === NONE, 4000, 'none left');
     a.close();
 });
 
@@ -567,7 +567,7 @@ test('a gear the car stops repeating stays while its display data still comes', 
     a.car.raw(I.INFO, 'DataPowerTrain2', { statusGearSelectionDrive: 'R' }); await until(() => after(a, 'GEAR') === 'R', 2500, 'reverse');
     a.car.raw(I.INFO, 'DataPowerTrain2', { statusGearSelectionDrive: 'INITIALISIERUNG' }); a.car.o.part = false; await until(() => after(a, 'GEAR') === '3', 1500, 'third again');
     // nothing at all from it any more: not held, and a part that comes later does not bring the old gear back
-    a.car.silent.push(I.DDS + '.functionalLibraryData'); await until(() => after(a, 'GEAR') === NONE, 2500, 'gone');
+    a.car.silent.push(I.DDS + '.functionalLibraryData'); await until(() => after(a, 'GEAR') === NONE, 4000, 'gone');
     a.car.silent.pop(); a.car.o.part = true; await wait(800); ok(after(a, 'GEAR') === NONE, 'not back: ' + after(a, 'GEAR')); a.close();
 });
 
@@ -580,6 +580,20 @@ test('the 2024 G80 M3 as its Check page showed it: only DisplayDataServer2 tells
         a.car.set({ gear: '4', mph: 40, rpm: 3000 }); await wait(2500); ok(shown() === '4', 'it stays: ' + shown());
     }
     ok(!ids(a).includes('5881'), 'the engine computer is not asked for the gear'); a.close();
+});
+
+test('cruising: a moment without a gear from the signal does not blink the gear to dashes', async () => {
+    const a = await app({ car: { mph: 44, rpm: 1900, gear: 5 }, missing: [I.DDS], silent: [I.PT + '.dataDisplayGearboxSecure', I.INFO + '.DataPowerTrain2'], ecu: { delay: 300 } });
+    const f = I.DDS2 + '.functionalLibraryData', send = (v) => a.car.raw(I.DDS2, 'functionalLibraryData', v);
+    const held = async (ms, what) => { const t = Date.now(); while (Date.now() - t < ms) { ok(after(a, 'GEAR') === '5', what + ': ' + after(a, 'GEAR')); await wait(40); } };
+    await until(() => after(a, 'GEAR') === '5', 1500, 'fifth');
+    send({ gear: 0 }); await held(600, 'a number no table has'); send({ gear: 104 }); await wait(150);
+    send(null); await held(600, 'an empty answer'); send({ gear: 104 }); await wait(150);
+    a.car.silent.push(f); await held(2400, 'the signal pauses'); a.car.silent.splice(a.car.silent.indexOf(f), 1); await wait(300);
+    // neutral is said outright and shows at once; dashes come when the signal stays unreadable
+    send({ gear: 3 }); await until(() => after(a, 'GEAR') === 'N', 300, 'neutral'); send({ gear: 104 }); await until(() => after(a, 'GEAR') === '5', 300, 'fifth again');
+    send({ gear: 0 }); await until(() => after(a, 'GEAR') === NONE, 2600, 'still unknown');
+    a.close();
 });
 
 test('two gear signals: whichever tells a shift first is shown, and the slower one does not take it back', async () => {

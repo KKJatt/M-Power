@@ -129,6 +129,7 @@ const NO_PEAKS = () => ({ hp: null, torque: null, boost: null }), NO_G = () => (
 const SENT = { rpm: 'rpm', torque: 'torque', oil: 'oil', coolant: 'coolant', outside: 'outside', tank: 'fuel', soc: 'battery' };
 const SNAP_MS = 10 * 60000, SNAP_DIM = 60000;       // Details keeps a reading until the next one, so long at most; older than a minute it is dimmed
 const ECO_MS = 3000, ECO_NEW = 1000;               // the mileage now: over the last three seconds, a new number each second
+const GEAR_HOLD = 2000;      // a gear the car told stays this long while nothing tells one, a pause in the signal included; a new gear shows at once
 const GEAR_OLD = 1500, PAIR_MS = 250, NO_GEAR_MS = 1000, RUN_MS = 3000, RUN_RPM = 400;
 const STILL_MS = 15 * 60000;                // the engine off this long: nothing more is asked for trips, whatever the car's state says
 const TREND_MS = 500, TREND_N = 240;        // the lines on Fuel & Air: two minutes
@@ -148,6 +149,7 @@ class Feed {
         this.heard = {};                             // a gear source -> when its struct last came without the gear
         this.display = { asked: '--', sent: '--' };  // the display data as they came, for the Gear test
         this.snap = {}; this.eco = []; this.ecoV = null; this.ecoT = -1e9; this.even = 0;
+        this.gearSeen = null;
         this.gearT = steady(); this.runT = -RUN_MS; this.slip = { v: null, t: 0, hits: 0, on: false, since: 0, last: 0 };
         this.dsc = { key: null, rest: null, before: null, t: 0, on: false, since: -1e9, last: '', changes: [] };
         this.found = null; this.getVin = getVin; this.vinTries = 0; this.vinState = 'not asked yet';
@@ -549,7 +551,10 @@ class Feed {
     _gear(t, box) {
         const g = this.gear.now((k) => this._gearValue(k, t), box);
         if (g.text !== null && g.from !== 'engine') this.gearT = t;
-        return g;
+        if (g.text !== null) { this.gearSeen = { g, t }; return g; }
+        // Not once the car itself has gone silent. Not reverse from the gearbox struct or the engine computer's gear: neither says when it has ended.
+        const s = this.gearSeen;
+        return s && t - s.t <= GEAR_HOLD && s.g.from !== 'select' && s.g.from !== 'engine' && (this._get('rpm', t) !== null || this._get('speed', t) !== null) ? s.g : g;
     }
     /** The speed the cluster shows, where the car sends it and it goes with the measured one; else null. (One from a while ago, only sent when it changes, has to be close.) */
     _cluster(t) {
