@@ -9,6 +9,7 @@ const { open, wait } = require('./shot');
 const { I, ENGINE } = require('./fakecar');
 const APP = path.join(__dirname, '..', 'dist', 'm_power', 'source', 'javascript');
 const HMI = process.env.MP_SCREEN === '7' ? 7 : 8;
+const NOW = HMI === 8 ? 'MPG' : 'CURRENT MPG';      // the MPG bar's own label
 let n = 0;
 const ok = (c, m) => { n++; assert(c, m); };
 const near = (a, b, d, m) => ok(Math.abs(a - b) <= d, m + ': ' + a + ' is not ' + b);
@@ -73,7 +74,7 @@ test('overview', async () => {
     await until(() => after(a, 'AVERAGE MPG') === '19.4', 3000, 'average');
     await wait(200);
     ok(after(a, 'ENGINE OIL') === '198' && after(a, 'AVERAGE MPG') === '19.4' && a.said.last.includes('40') && after(a, 'GEAR') === '4' && after(a, 'ESTIMATED RANGE') === '236' && !a.said.last.includes('FUEL REMAINING'), 'the readings ' + a.said.last);
-    ok(!a.said.last.some((x) => /15,447/.test(x)) && /^(\d+|--)$/.test(after(a, 'CURRENT MPG')) && a.said.last.includes('G80 M3') && a.said.last.includes('MANUAL'), 'the car, and no total miles');
+    ok(!a.said.last.some((x) => /15,447/.test(x)) && /^(\d+|--)$/.test(after(a, NOW)) && a.said.last.includes('G80 M3') && a.said.last.includes('MANUAL'), 'the car, and no total miles');
     ok(!/ethanol|balkan|bishal/i.test(a.said.last.join()), 'nothing that does not belong');
     ok(!a.said.last.includes('DEMO'), 'no DEMO on real values');
     // asked for: only what this page shows, about as often as told; nothing of the engine computer
@@ -165,6 +166,14 @@ test('the MPG bar', async () => {
     const { texts } = require(path.join(APP, 'overview')), { units } = require(path.join(APP, 'units')), dials = { shown: () => ({}) };
     const part = (avg, metric) => texts(units(metric).all({ name: '', box: '', speed: 0, oil: 0, range: 0, odo: 0, gear: null, avg: 19.4, instant: avg, dials })).part;
     ok(part(20) === 0.5 && part(0) === 0 && part(99.9) === 1 && part(null) === null && Math.abs(part(18.8, true) - 0.5) < 0.002, 'a share of 40 mpg, or of 25 L/100 km');
+});
+
+test('Overview gives the car the same room on both sides', async () => {
+    if (HMI !== 8) return;
+    const a = await app({ car: CAR }); await wait(500);
+    const box = (w) => a.said.boxes.find((b) => b[0] === w), name = box('G80 M3');
+    // the MPG side is as wide as its bar: from its label's left edge to the right end of the bar
+    near((name[2] - name[1]) / (box('40')[2] - box('AVERAGE MPG')[1]), 1, 0.03, 'the name is as wide as the MPG side'); a.close();
 });
 
 test('metric', async () => {
@@ -457,7 +466,7 @@ test('the seat colour page', async () => {
 });
 
 test('the headlight colour page', async () => {
-    const a = await app({}), set = a.hu.settings, D = a.hu.display; let saves = 0; await until(() => a.said.last.length > 5, 2500, 'drawn'); set.onChange((k) => { if (k === 'lights') saves++; });
+    const a = await app({}), set = a.hu.settings, D = a.hu.display; let saves = 0; await until(() => a.said.last.includes(NOW), 2500, 'drawn, on its own screen'); set.onChange((k) => { if (k === 'lights') saves++; });
     a.settings(); await wait(100); await a.pick('Headlight color'); await wait(150);
     const sh = D.sheet; let q = D.sheetTargets[2]; await poke(a, q.x + q.w / 2, q.y + 40); await wait(80); ok(set.get('lights') === '#ffffff', 'white in one tap');
     q = D.sheetTargets[5]; await poke(a, q.x + q.w / 2, q.y + 40); await wait(80); ok(set.get('lights') === '#ff1e1e' && saves === 2, 'red');
@@ -668,7 +677,7 @@ test('the MPG of right now', async () => {
     let a = await run({ flow: 11.3562 }); await until(() => Math.abs(a.bar - 0.5) < 0.02, 3000, '3 gallons an hour at 60: 20 mpg, half the bar ' + a.bar); a.car.ecu.flow = 0; await until(() => a.bar > 0.98, 3500, 'coasting: full ' + a.bar);
     a.car.ecu.flow = 3; a.car.set({ mph: 0 }); await until(() => a.bar < 0.01, 3500, 'standing: empty ' + a.bar); a.car.set({ mph: 60 }); a.car.ecu.flow = 11.3562; await until(() => a.bar > 0.3, 3500, 'on'); a.car.ecu.mode = 'none'; await until(() => a.bar < 0.01, 5500, 'old: empty'); ok(after(a, 'AVERAGE MPG') === '19.4', 'the average stays the number'); a.close();
     // the number: over the last three seconds, a new one each second
-    const said = (x) => after(x, 'CURRENT MPG'); a = await run({ flow: 11.3562 }); await until(() => said(a) === '20', 3000, '20 mpg ' + said(a)); ok(!a.said.last.join().match(/instant/i), 'and not the word instant');
+    const said = (x) => after(x, NOW); a = await run({ flow: 11.3562 }); await until(() => said(a) === '20', 3000, '20 mpg ' + said(a)); ok(!a.said.last.join().match(/instant/i), 'and not the word instant');
     { const seen = [], t = Date.now(); a.car.ecu.flow = 3.7854; while (Date.now() - t < 5000) { const s = said(a); if (s !== seen[seen.length - 1]) seen.push(s); await wait(20); } ok(seen[seen.length - 1] === '60' && seen.length >= 3 && seen.length <= 6, 'glides to 60 in steps ' + seen); }
     a.car.ecu.flow = 0; await until(() => said(a) === '99', 5000, 'no fuel: 99'); a.car.set({ mph: 0 }); a.car.ecu.flow = 3; await until(() => said(a) === '0', 1500, 'standing: 0'); a.car.ecu.mode = 'none'; await until(() => said(a) === '0' || said(a) === NONE, 6000, 'old'); a.close();
     a = await run({ dids: { 0x5656: [Math.round(11.3562 / 3.6 / 0.00119209) >> 8, Math.round(11.3562 / 3.6 / 0.00119209) & 255] } }); await until(() => Math.abs(a.bar - 0.5) < 0.02, 5000, 'BMW\'s own reading where there is no PID 5E ' + a.bar); a.close();
