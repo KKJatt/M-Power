@@ -139,6 +139,8 @@ const RAW_LIST = ['amps', 'batT', 'soc', 'alt', 'lifeH', 'lifeF', 'oilH', 'oilM'
 // (a value and its target, or what it is read against, are asked for equally often: side by side they have to be of the same moment)
 const FAST = ['rpm', 'pedal', 'throttle', 'load', 'torque', 'oilP', 'rail', 'low', 'target', 'manifold', 'mass', 'fill', 'gate', 'timing', 'retard', 'knock', 'lambda', 'lambdaTo', 'inIs', 'inTo', 'exIs', 'exTo', 'lift', 'liftTo', 'railTo', 'gateD', 'intake', 'charge', 'exhaust'];
 Object.keys(VALUES).forEach((k) => { VALUES[k].every = FAST.indexOf(k) >= 0 ? 2000 : 15000; });
+// (Warm Up shows this one beside Fuel & Air's lines: often enough to stay when a car takes one at a time and an answer is lost)
+VALUES.pan.every = 6000;
 const EVERYTHING = [].concat.apply([], GROUPS.map((g) => g.list).concat(CYLINDERS.map((c) => c[1])));
 
 const about = (k) => VALUES[k] || OWN[k];
