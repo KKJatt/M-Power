@@ -85,7 +85,7 @@ The car in the picture is an M3 for everyone, for now.
 
 | Car | Screen | Status |
 |---|---|---|
-| 2024 G80 M3, manual | iDrive 8 | Driven with 1.3.2, 1.5.0, 1.6.0 (a short drive) and 1.6.1. 1.6.2 and 1.6.3 have not been in a car yet |
+| 2024 G80 M3, manual | iDrive 8 | Driven with 1.3.2, 1.5.0, 1.6.0 (a short drive), 1.6.1 and most likely 1.6.3. 1.6.4 has not been in a car yet |
 | 2021 G82 M4, manual | iDrive 7 | Planned |
 
 Every version passes its tests on a computer first, with a simulated car on both screens.
