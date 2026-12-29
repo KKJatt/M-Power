@@ -27,7 +27,6 @@
     "de.bmw.infotainment.displaydataserver.DisplayDataServer": { "_optional": "a manual's gear, and the speed the cluster shows", "functionalLibraryData": "rs" },
     "de.bmw.infotainment.displaydata.DisplayDataServer2": { "_optional": "a manual's gear, the fastest of its sources", "functionalLibraryData": "rs" },
     "de.bmw.infrastructure.VehicleCondition": { "_optional": "knowing when a new drive starts, and letting the car sleep", "VehicleCondition": "rs", "vehicleConditionNoCrc": "rs" },
-    "de.bmw.infrastructure.analytics.BasicDataSet": { "_optional": "gearbox oil temperature on the Warm Up page", "basicDataSet": "s" },
     "de.bmw.infotainment.KombiInterface_2": { "_optional": "service requirements on the Health page", "cbsDataServiceList": "rs" },
     "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": { "_optional": "boost, a manual's gear and fuel use from the engine computer", "_instances": "SystemFunctionsInternalTasuInst1", "_methods": ["sendTasuRequest"], "_broadcasts": ["sendTasuResponse"] }
   },
