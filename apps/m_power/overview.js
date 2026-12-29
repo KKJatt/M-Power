@@ -81,28 +81,33 @@ function car(p, t, x, y, w, pic, lights, on) {
 
 /** Sizes and places: the page's normal height, or the whole screen (more height: all of it larger, nothing stretched). */
 function layout(L) {
-    // k: the two sides' scale; car: the picture's width; bar: the right side's width, its right edge as far in as the left's
-    return L.h > 800 ? { k: 1.22, car: 1060, carY: 128, mid: L.w / 2, bar: 574 } : { k: 1, car: 864, carY: 62, mid: L.w / 2, bar: 640 };
+    // k: the two sides' scale; car: the picture's width
+    return L.h > 800 ? { k: 1.22, car: 1060, carY: 128, mid: L.w / 2 } : { k: 1, car: 864, carY: 62, mid: L.w / 2 };
 }
-const SIDE = 66;
+// BAR: the width of each side, so the car has the same room on both; NAME: the largest the car's name gets
+const SIDE = 66, BAR = 320, NAME = 99;
 
 function wide(p, t, d, L, pics, fx) {
     const s = Object.assign(texts(d), { part: fx.part }), M = layout(L), k = M.k, oy = Math.max(0, Math.round((L.h - 676 * k) / 2));
     backdrop(p, t, L);
-    const l = p.at(0, oy, k), r = p.at(L.w, oy, k), x = SIDE, q = -SIDE - M.bar;
+    const l = p.at(0, oy, k), r = p.at(L.w, oy, k), x = SIDE, q = -SIDE - BAR;
     const pic = (k > 1 && pics.has.full8) || pics.has.car8;
     if (pic) car(p, t, M.mid - M.car / 2, M.carY, M.car, pic, pics.has.lights8, fx.lights);
 
-    flush(l, 'M POWER', x, 72, 38, t.text, { font: 'bold', spacing: 3 });
-    title(l, t, x, 166, 64, s, 76);
-    reading(l, t, x, 330, 'VEHICLE SPEED', s.speed, s.u.speed, 118, 104);
-    reading(l, t, x, 530, 'ENGINE OIL', s.oil, s.u.oil, 84, 80);
+    // the name fills the side's width; a short one stops at NAME, and the whole left side then stands a little further in
+    const named = l.width(s.name, NAME, { font: 'bold', spacing: 1 }), size = Math.floor(NAME * Math.min(1, BAR / named));
+    const xl = x + Math.max(0, Math.round(BAR - Math.max(named, l.width('VEHICLE SPEED', 30, LABEL))));
+    const mark = flush(l, 'M POWER', xl, 72, 38, t.text, { font: 'bold', spacing: 3 });
+    title(l, t, xl, 169, 61, s, size);
+    reading(l, t, xl, 330, 'VEHICLE SPEED', s.speed, s.u.speed, 118, 104);
+    reading(l, t, xl, 530, 'ENGINE OIL', s.oil, s.u.oil, 84, 80);
 
     reading(r, t, q, 72, s.u.avg, s.avg, '', 84, 94);
-    mpgBar(r, t, q, 192, M.bar, 10, s);
+    // (the average is named above it, so the bar's own label is the unit alone)
+    mpgBar(r, t, q, 192, BAR, 10, Object.assign({}, s, { u: Object.assign({}, s.u, { now: d.units.name('mpg').toUpperCase() }) }));
     reading(r, t, q, 330, 'GEAR', s.gear, '', 118, 104);
     reading(r, t, q, 530, 'ESTIMATED RANGE', s.range, s.u.way, 84, 80);
-    if (d.demo) demoTag(r, t, -SIDE, 72, 36, 'right');
+    if (d.demo) demoTag(l, t, xl + mark + 24, 72, 36, 'left');         // (over the MPG side it would touch the label)
 }
 
 /** The headlights alone, where they are on the page: while the rest is still dark. */

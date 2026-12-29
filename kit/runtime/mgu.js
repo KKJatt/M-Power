@@ -848,7 +848,7 @@ async function runInner(impl) {
          * settingsRow({ label, value, open }): a row of the app's own at the very bottom of Settings, where the kit
          * draws them (the GPU renderer); value: text or () => text; open(): a sheet (sheet.js) shown in the settings'
          * place, its Back ('close') back to them. The HMI's own settings screen has no such row. With key: no row, but the
-         * page the setting of that key opens.
+         * page the setting of that key opens (also: [keys], label: one row for those settings too, sheet.js).
          */
         settingsRow(row) { if (row && row.label) settingsRows.push(row); },
         /** Show a sheet (sheet.js) over the page; false where it can't be (software path, other renderers). */

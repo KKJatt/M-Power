@@ -1,0 +1,21 @@
+{
+  "id": "m-power-mmode",
+  "kind": "tool",
+  "version": "1.0.0",
+  "title": "Stay in M Sport",
+  "description": "For M Power's Stay in M Sport setting on iDrive 8: presses the car's M Mode button for SPORT. Off until you turn it on in M Power.",
+  "mguHmi": ["ID8"],
+  "optional": true,
+  "uninstallable": true,
+  "files": [
+    { "path": "main.js", "from": "main.js", "mode": "0644" },
+    { "path": "service.js", "from": "service.js", "mode": "0644" },
+    { "path": "logic.js", "from": "logic.js", "mode": "0644" },
+    { "path": "car.js", "from": "car.js", "mode": "0644" },
+    { "path": "wire.js", "from": "wire.js", "mode": "0644" },
+    { "path": "firmware.js", "from": "firmware.js", "mode": "0644" }
+  ],
+  "units": [{ "name": "m-power-mmode.service", "from": "m-power-mmode.service" }],
+  "enable": [{ "unit": "m-power-mmode.service", "target": "multi-user.target" }],
+  "restart": ["m-power-mmode.service"]
+}

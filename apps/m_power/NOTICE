@@ -1,25 +1,23 @@
 M Power
-Copyright (C) 2026 jsktut
-Licensed under the GNU General Public License, version 3 or (at your option) any later version. See LICENSE.
+Copyright (c) 2026 jsktut and KKJatt
+Licensed under the PolyForm Strict License 1.0.0 (https://polyformproject.org/licenses/strict/1.0.0).
+Other people's parts, listed below, keep their own licenses.
 
 This is not a BMW product. BMW, M and the model names are trademarks of BMW AG and are used only to say which cars
 the app is for. The dials, the icon and the pages are original drawings. The badge on the car's left seat
 (art/seat-badge.png) is cut from a photo of an M3 seat.
 
-1. JattTube by KKJatt (https://github.com/KKJatt/JattTube), GPL-3.0-or-later.
-   M Power is built on it: the app kit in kit/, the build tools and the way the tests work come from it, changed in 2026.
-
-2. The app kit in kit/ is based on idrive7-apps by cauliflowermossgrape
+1. The app kit in kit/ is based on idrive7-apps by cauliflowermossgrape
    (https://github.com/cauliflowermossgrape/idrive7-apps), used under the MIT License below. The trip computer
    (apps/m_power/trips.js) and the engine computer's values (apps/m_power/engine.js) are adapted from its Live Data app.
 
-3. The car picture (art/car-source.png and the pictures made from it in apps/m_power) was made in Google Gemini,
+2. The car picture (art/car-source.png and the pictures made from it in apps/m_power) was made in Google Gemini,
    using the car picture of bdangal/g80-apps (https://github.com/bdangal/g80-apps) for the pose.
 
-4. The letters are baked from the Barlow font family, Copyright 2017 The Barlow Project Authors
+3. The letters are baked from the Barlow font family, Copyright 2017 The Barlow Project Authors
    (https://github.com/jpt/barlow), under the SIL Open Font License 1.1 (https://openfontlicense.org).
 
-5. The model table comes from the public vehicle data of the US National Highway Traffic Safety Administration
+4. The model table comes from the public vehicle data of the US National Highway Traffic Safety Administration
    (vPIC, https://vpic.nhtsa.dot.gov).
 
 MIT License

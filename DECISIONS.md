@@ -24,6 +24,7 @@ What was unclear, and the safe simple choice made.
 **Gear**
 - Reverse on a manual comes from DataPowerTrain2 before anything else, because the first manual source shows the same number for neutral and maybe for reverse.
 - A manual's three forward-gear signals (DisplayDataServer2, display data, cluster gear): whichever tells a new gear first is shown, and for 0.6 s another cannot contradict it, as it may only be late. One that sends an unknown number does not hide another's gear; "--" when none tells one.
+- A gear the car told stays for 2 s when nothing tells one (an unknown number, an empty answer, a pause in the signal), so the page does not blink "--" while cruising. A new gear, neutral or reverse shows at once. Not held: reverse from the gearbox struct, the engine computer's gear, or anything once the car is silent.
 - DisplayDataServer2's numbers were read on a 2024 G80 M3 manual with iDrive 8, parked, through the gears: 2 reverse, 3 neutral, 100 to 105 1st to 6th.
 - A gear stays while its struct keeps coming without it: that is no word of another gear. Silent for 1.5 s, it is dropped as before.
 
@@ -59,6 +60,9 @@ What was unclear, and the safe simple choice made.
 - Past the Data page a swipe opens Settings, as the bar's order suggests.
 
 **Settings**
+- One flat list, no groups. The two dials are one row and one page, and so are the car model and transmission. Each setting keeps its own saved key, default and help.
+- Car, seat and headlight colors stay three rows. One page for all of them, without scrolling or tabs, left no room for the color names and squeezed the headlight's three bars.
+- On the Dials page, Set keeps what was typed for either dial. On the Car page a pick stays on the page, so both can be set in one visit.
 - Settings has a history and a log page (a QR code, only shown when opened). There is no "Stop all apps" row, as M Power has no service, but M Power still obeys when another app of the kit uses it.
 - M Power is in English.
 
@@ -127,7 +131,7 @@ What was unclear, and the safe simple choice made.
 - Details keeps each last reading for up to ten minutes, gray after one. A new drive clears it. Nothing on it is older than the drive.
 - What the car sends by itself (engine speed, torque, oil, coolant, outside, tank) is not asked of the engine computer on Details.
 - Up to six values go into one request. How many the car takes is learned: a refusal halves it, two missing answers make it one at a time, and after a few minutes it is tried again. A value that falls silent is asked for alone, so it does not hold up the others. There is still never more than one request waiting.
-- Warm Up shows the engine oil on a manual, as there is no gearbox computer to ask.
+- The gearbox temperature on Warm Up and Details is only what an automatic's own gearbox computer answers (22 6000, else 22 DA12). A manual shows none: the engine computer's number for it (22 4650) read 213 °F beside 214 °F coolant in the car, so it is not taken for a gearbox reading.
 - Fault codes are read when the button is pressed, parked or driving, with 19 02 0C. A read that was left in the middle is not kept.
 - The codes stay on screen until M Power is left, the drive ends or the car is shut off. Then they are hidden until read again. The history behind first and last seen stays on the head unit.
 - A best time stays when fifty newer runs push its run off the list. A speed that jumps from standing is a signal that came back, not a launch. A run whose speed is lost ends with what it had.

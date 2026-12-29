@@ -9,6 +9,7 @@ const { open, wait } = require('./shot');
 const { I, ENGINE } = require('./fakecar');
 const APP = path.join(__dirname, '..', 'dist', 'm_power', 'source', 'javascript');
 const HMI = process.env.MP_SCREEN === '7' ? 7 : 8;
+const NOW = HMI === 8 ? 'MPG' : 'CURRENT MPG';      // the MPG bar's own label
 let n = 0;
 const ok = (c, m) => { n++; assert(c, m); };
 const near = (a, b, d, m) => ok(Math.abs(a - b) <= d, m + ': ' + a + ' is not ' + b);
@@ -73,7 +74,7 @@ test('overview', async () => {
     await until(() => after(a, 'AVERAGE MPG') === '19.4', 3000, 'average');
     await wait(200);
     ok(after(a, 'ENGINE OIL') === '198' && after(a, 'AVERAGE MPG') === '19.4' && a.said.last.includes('40') && after(a, 'GEAR') === '4' && after(a, 'ESTIMATED RANGE') === '236' && !a.said.last.includes('FUEL REMAINING'), 'the readings ' + a.said.last);
-    ok(!a.said.last.some((x) => /15,447/.test(x)) && /^(\d+|--)$/.test(after(a, 'CURRENT MPG')) && a.said.last.includes('G80 M3') && a.said.last.includes('MANUAL'), 'the car, and no total miles');
+    ok(!a.said.last.some((x) => /15,447/.test(x)) && /^(\d+|--)$/.test(after(a, NOW)) && a.said.last.includes('G80 M3') && a.said.last.includes('MANUAL'), 'the car, and no total miles');
     ok(!/ethanol|balkan|bishal/i.test(a.said.last.join()), 'nothing that does not belong');
     ok(!a.said.last.includes('DEMO'), 'no DEMO on real values');
     // asked for: only what this page shows, about as often as told; nothing of the engine computer
@@ -167,6 +168,14 @@ test('the MPG bar', async () => {
     ok(part(20) === 0.5 && part(0) === 0 && part(99.9) === 1 && part(null) === null && Math.abs(part(18.8, true) - 0.5) < 0.002, 'a share of 40 mpg, or of 25 L/100 km');
 });
 
+test('Overview gives the car the same room on both sides', async () => {
+    if (HMI !== 8) return;
+    const a = await app({ car: CAR }); await wait(500);
+    const box = (w) => a.said.boxes.find((b) => b[0] === w), name = box('G80 M3');
+    // the MPG side is as wide as its bar: from its label's left edge to the right end of the bar
+    near((name[2] - name[1]) / (box('40')[2] - box('AVERAGE MPG')[1]), 1, 0.03, 'the name is as wide as the MPG side'); a.close();
+});
+
 test('metric', async () => {
     const a = await app({ car: Object.assign({}, CAR, { mph: 62.1371 }), sets: { units: 'metric' } }); await wait(300);
     await until(() => after(a, 'AVERAGE L/100 KM') === '12.1', 3000, 'average');
@@ -188,12 +197,12 @@ test('manual gears', async () => {
         for (const g of ['N', '1', '2', '3', '4', '5', '6', '5', 'N', 'R', 'N', '1']) { a.car.set({ gear: g, mph: 10 + 0.01 * g.charCodeAt(0) }); await until(() => shown() === g, 600, 'gear ' + g + ', shown ' + shown()); }
         // a number no table has: the cluster's gear, and "--" when that tells none either
         a.car.raw(I.DDS2, 'functionalLibraryData', { gear: 77 }); a.car.raw(I.DDS, 'functionalLibraryData', { currentGear: 77 }); await wait(700); ok(shown() === '1', 'an unknown number: the cluster\'s gear ' + shown());
-        a.car.raw(I.PT, 'dataDisplayGearboxSecure', { dummy1: 15, dummy4: 7 }); await until(() => shown() === NONE, 600, 'neither knows');
+        a.car.raw(I.PT, 'dataDisplayGearboxSecure', { dummy1: 15, dummy4: 7 }); await until(() => shown() === NONE, 2600, 'neither knows');
         a.car.set({ gear: '2' }); await until(() => shown() === '2', 600, 'and back');
     }
     // the first two sources gone: the cluster's
     a.car.silent = [I.DDS2 + '.functionalLibraryData', I.DDS + '.functionalLibraryData']; a.car.set({ gear: 'N' }); await wait(1800); a.car.set({ gear: '3' }); await until(() => power(a).gear === '3', 800, 'the next source');
-    a.car.silent.push(I.PT + '.dataDisplayGearboxSecure'); await until(() => power(a).gear === NONE, 2500, 'none left');
+    a.car.silent.push(I.PT + '.dataDisplayGearboxSecure'); await until(() => power(a).gear === NONE, 4000, 'none left');
     a.close();
 });
 
@@ -324,8 +333,9 @@ test('swiping out of Settings', async () => {
 test('settings', async () => {
     const a = await app({ car: { mph: 54 } }); await wait(200); a.settings(); await wait(200);
     const sh = a.hu.display.sheet, labels = sh.rows().map((r) => r.label);
-    ok(['Theme', 'Units', 'Car model', 'Transmission', 'Animations', 'Demo', 'Check page'].every((l) => labels.some((x) => x.indexOf(l) === 0)), 'the rows ' + labels);
-    ok(labels.includes('Full screen') === (HMI === 8), 'Full screen on iDrive 8 only');
+    ok(labels.join() === LIST.join(), 'the rows, in their order ' + labels);
+    const value = (l) => sh.rows().find((r) => r.label === l).value;
+    ok(value('Dials') === 'Automatic (600 hp, 600 lb-ft)' && value('Car') === 'G80 M3, Manual', 'the merged rows say what is set: ' + value('Dials') + ' / ' + value('Car'));
     // a question mark explains, and changes nothing
     const q = a.hu.display.sheetTargets.filter((t) => t.help); ok(q.length >= 3, 'question marks'); const before = JSON.stringify(a.hu.settings.values);
     a.hu.display._touch(1, q[1].x + 20, q[1].y + 20); a.hu.display._touch(3, q[1].x + 20, q[1].y + 20); await wait(80); ok(sh.child && JSON.stringify(a.hu.settings.values) === before, 'help');
@@ -355,6 +365,20 @@ if (HMI === 8) test('full screen: a swipe shows the pages for a moment', async (
     const swipe = async (from, to) => { for (let i = 0; i <= 8; i++) { a.touch(i ? 2 : 1, from + (to - from) * i / 8, 300); await wait(8); } a.touch(3, to, 300); await wait(250); };
     ok(box() === ALL && !names(), 'no bar'); await swipe(2000, 800); ok(a.said.last.includes('HP') && names() && box() === ALL, 'swiped: the names, the page where it was');
     await wait(1200); ok(!names() && box() === ALL, 'gone again'); a.close();
+});
+
+if (HMI === 8) test('full screen: the pages are at the top', async () => {
+    const a = await app({ sets: { fullscreen: true }, car: { mph: 54 } }), d = a.hu.display; await wait(3200);
+    const bar = () => d.chromeRec.tabRects[0], tap = async () => { a.touch(1, 1440, 600); a.touch(3, 1440, 600); await wait(300); };
+    await tap(); ok(bar().y === 0 && d.pageArea().top === bar().h, 'the bars are back, the pages over the page');
+    await a.tab(8); await wait(200); ok(a.said.last.includes('FAULT CODES'), 'a tab at the top works');
+    const q = d.pageTargets[0], pl = d.place; let ran = 0; const run = q.run; q.run = () => { ran++; };
+    ok(q.y * pl.scale + pl.oy >= bar().h, 'the page is under the bar'); a.touch(1, (q.x + q.w / 2) * pl.scale + pl.ox, (q.y + q.h / 2) * pl.scale + pl.oy); a.touch(3, (q.x + q.w / 2) * pl.scale + pl.ox, (q.y + q.h / 2) * pl.scale + pl.oy); await wait(100); ok(ran === 1, 'a button on it is where it is drawn'); q.run = run;
+    // the controller: up from a help page to the tabs, down again to it; the knob goes through the tabs first
+    const push = async (df) => { const k = d.ccuLast ? d.ccuLast.k : 100; [0, df, 0].forEach((x) => d._ccu({ frontRotaryEncoderOperation: k, frontRotaryEncoderPushButton: 0, frontRotaryEncoderDeflection: x })); await wait(60); };
+    ok(d._ring()[0].tab === 0, 'the tabs come first'); a.settings(); await wait(200); await d.sheetTargets.find((x) => x.help).act(); await wait(60); ok(d.sheet.child, 'a help page');
+    await push(1); ok(d.sheetHead, 'up: the tabs'); await push(7); ok(!d.sheetHead && d.sheet.child, 'down: the help page'); d.closeSheet(); await wait(100);
+    a.hu.settings.set('fullscreen', false); await wait(300); ok(bar().y === d.place.h - bar().h && d.pageArea().top === 0, 'full screen off: at the bottom'); a.close();
 });
 
 if (HMI === 8) test('full screen', async () => {
@@ -424,7 +448,7 @@ test('a car that still has Night saved', async () => {
     ok(Object.keys(THEMES).join() === 'fiona,kyalami,m_blue,stealth', 'four themes ' + Object.keys(THEMES));
     const a = await app({ saved: { theme: 'night', animations: false, model: 'g80', gearbox: 'M' }, car: { mph: 54 } }); await until(() => after(a, 'VEHICLE SPEED') === '54', 2500, 'it starts, with its readings');
     ok(a.hu.ctx.theme().name === 'Fiona' && a.hu.settings.get('theme') === 'fiona', 'in Fiona: ' + a.hu.settings.get('theme'));
-    a.settings(); await wait(100); ok(a.hu.display.sheet.rows()[0].value === 'Fiona', 'and Settings say so'); ok(a.hu.settings.get('model') === 'g80' && a.hu.settings.get('gearbox') === 'M', 'the rest as it was saved');
+    a.settings(); await wait(100); ok(a.hu.display.sheet.rows().find((r) => r.label === 'Theme').value === 'Fiona', 'and Settings say so'); ok(a.hu.settings.get('model') === 'g80' && a.hu.settings.get('gearbox') === 'M', 'the rest as it was saved');
     await a.pick('Theme'); const rows = a.hu.display.sheet.rows(); ok(rows.map((r) => r.label).join() === 'Fiona,Kyalami,M Blue,Stealth' && rows[0].on, 'no Night to pick'); a.close();
 });
 
@@ -442,7 +466,7 @@ test('the seat colour page', async () => {
 });
 
 test('the headlight colour page', async () => {
-    const a = await app({}), set = a.hu.settings, D = a.hu.display; let saves = 0; await until(() => a.said.last.length > 5, 2500, 'drawn'); set.onChange((k) => { if (k === 'lights') saves++; });
+    const a = await app({}), set = a.hu.settings, D = a.hu.display; let saves = 0; await until(() => a.said.last.includes(NOW), 2500, 'drawn, on its own screen'); set.onChange((k) => { if (k === 'lights') saves++; });
     a.settings(); await wait(100); await a.pick('Headlight color'); await wait(150);
     const sh = D.sheet; let q = D.sheetTargets[2]; await poke(a, q.x + q.w / 2, q.y + 40); await wait(80); ok(set.get('lights') === '#ffffff', 'white in one tap');
     q = D.sheetTargets[5]; await poke(a, q.x + q.w / 2, q.y + 40); await wait(80); ok(set.get('lights') === '#ff1e1e' && saves === 2, 'red');
@@ -552,7 +576,7 @@ test('a gear the car stops repeating stays while its display data still comes', 
     a.car.raw(I.INFO, 'DataPowerTrain2', { statusGearSelectionDrive: 'R' }); await until(() => after(a, 'GEAR') === 'R', 2500, 'reverse');
     a.car.raw(I.INFO, 'DataPowerTrain2', { statusGearSelectionDrive: 'INITIALISIERUNG' }); a.car.o.part = false; await until(() => after(a, 'GEAR') === '3', 1500, 'third again');
     // nothing at all from it any more: not held, and a part that comes later does not bring the old gear back
-    a.car.silent.push(I.DDS + '.functionalLibraryData'); await until(() => after(a, 'GEAR') === NONE, 2500, 'gone');
+    a.car.silent.push(I.DDS + '.functionalLibraryData'); await until(() => after(a, 'GEAR') === NONE, 4000, 'gone');
     a.car.silent.pop(); a.car.o.part = true; await wait(800); ok(after(a, 'GEAR') === NONE, 'not back: ' + after(a, 'GEAR')); a.close();
 });
 
@@ -565,6 +589,20 @@ test('the 2024 G80 M3 as its Check page showed it: only DisplayDataServer2 tells
         a.car.set({ gear: '4', mph: 40, rpm: 3000 }); await wait(2500); ok(shown() === '4', 'it stays: ' + shown());
     }
     ok(!ids(a).includes('5881'), 'the engine computer is not asked for the gear'); a.close();
+});
+
+test('cruising: a moment without a gear from the signal does not blink the gear to dashes', async () => {
+    const a = await app({ car: { mph: 44, rpm: 1900, gear: 5 }, missing: [I.DDS], silent: [I.PT + '.dataDisplayGearboxSecure', I.INFO + '.DataPowerTrain2'], ecu: { delay: 300 } });
+    const f = I.DDS2 + '.functionalLibraryData', send = (v) => a.car.raw(I.DDS2, 'functionalLibraryData', v);
+    const held = async (ms, what) => { const t = Date.now(); while (Date.now() - t < ms) { ok(after(a, 'GEAR') === '5', what + ': ' + after(a, 'GEAR')); await wait(40); } };
+    await until(() => after(a, 'GEAR') === '5', 1500, 'fifth');
+    send({ gear: 0 }); await held(600, 'a number no table has'); send({ gear: 104 }); await wait(150);
+    send(null); await held(600, 'an empty answer'); send({ gear: 104 }); await wait(150);
+    a.car.silent.push(f); await held(2400, 'the signal pauses'); a.car.silent.splice(a.car.silent.indexOf(f), 1); await wait(300);
+    // neutral is said outright and shows at once; dashes come when the signal stays unreadable
+    send({ gear: 3 }); await until(() => after(a, 'GEAR') === 'N', 300, 'neutral'); send({ gear: 104 }); await until(() => after(a, 'GEAR') === '5', 300, 'fifth again');
+    send({ gear: 0 }); await until(() => after(a, 'GEAR') === NONE, 2600, 'still unknown');
+    a.close();
 });
 
 test('two gear signals: whichever tells a shift first is shown, and the slower one does not take it back', async () => {
@@ -639,7 +677,7 @@ test('the MPG of right now', async () => {
     let a = await run({ flow: 11.3562 }); await until(() => Math.abs(a.bar - 0.5) < 0.02, 3000, '3 gallons an hour at 60: 20 mpg, half the bar ' + a.bar); a.car.ecu.flow = 0; await until(() => a.bar > 0.98, 3500, 'coasting: full ' + a.bar);
     a.car.ecu.flow = 3; a.car.set({ mph: 0 }); await until(() => a.bar < 0.01, 3500, 'standing: empty ' + a.bar); a.car.set({ mph: 60 }); a.car.ecu.flow = 11.3562; await until(() => a.bar > 0.3, 3500, 'on'); a.car.ecu.mode = 'none'; await until(() => a.bar < 0.01, 5500, 'old: empty'); ok(after(a, 'AVERAGE MPG') === '19.4', 'the average stays the number'); a.close();
     // the number: over the last three seconds, a new one each second
-    const said = (x) => after(x, 'CURRENT MPG'); a = await run({ flow: 11.3562 }); await until(() => said(a) === '20', 3000, '20 mpg ' + said(a)); ok(!a.said.last.join().match(/instant/i), 'and not the word instant');
+    const said = (x) => after(x, NOW); a = await run({ flow: 11.3562 }); await until(() => said(a) === '20', 3000, '20 mpg ' + said(a)); ok(!a.said.last.join().match(/instant/i), 'and not the word instant');
     { const seen = [], t = Date.now(); a.car.ecu.flow = 3.7854; while (Date.now() - t < 5000) { const s = said(a); if (s !== seen[seen.length - 1]) seen.push(s); await wait(20); } ok(seen[seen.length - 1] === '60' && seen.length >= 3 && seen.length <= 6, 'glides to 60 in steps ' + seen); }
     a.car.ecu.flow = 0; await until(() => said(a) === '99', 5000, 'no fuel: 99'); a.car.set({ mph: 0 }); a.car.ecu.flow = 3; await until(() => said(a) === '0', 1500, 'standing: 0'); a.car.ecu.mode = 'none'; await until(() => said(a) === '0' || said(a) === NONE, 6000, 'old'); a.close();
     a = await run({ dids: { 0x5656: [Math.round(11.3562 / 3.6 / 0.00119209) >> 8, Math.round(11.3562 / 3.6 / 0.00119209) & 255] } }); await until(() => Math.abs(a.bar - 0.5) < 0.02, 5000, 'BMW\'s own reading where there is no PID 5E ' + a.bar); a.close();
@@ -708,15 +746,19 @@ test('all time: the car\'s own miles and fuel', async () => {
 test('dials with an end of one\'s own', async () => {
     const a = await app({ car: { rpm: 5252, nm: 400 } }), D = a.hu.display, set = a.hu.settings, dial = require(path.join(APP, 'dial')), hands = dial.hands, face = dial.face, ends = []; let seen = {}; dial.hands = (p, t, o) => { seen[o.unit] = o; return hands(p, t, o); }; dial.face = (p, t, o) => { ends.push(o.max); return face(p, t, o); };
     await page(a, 1); await until(() => power(a).hp === '295', 1500, 'there'); ok(seen.HP.max === 600 && seen['LB-FT'].max === 600, 'automatic');
-    a.settings(); await wait(100); await a.pick('Horsepower dial'); const sh = D.sheet, key = async (k) => { D._paintSheet(); const q = D.sheetTargets[2 + ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Delete', '0', 'Set'].indexOf(k)]; await poke(a, q.x + q.w / 2, q.y + q.h / 2); };
-    for (const k of ['3', '0', '7', 'Delete', '0', 'Set']) await key(k); ok(set.get('hpmax') === '300' && !sh.child, 'typed 300 ' + set.get('hpmax')); ok(sh.rows().find((r) => r.label === 'Horsepower dial').value === '300 hp', 'the row says it');
-    await a.pick('Torque dial'); for (const k of ['0', '9', '9', 'Set']) await key(k); ok(sh.child && set.get('tqmax') === 'auto' && a.said.now.includes('From 100 to 1500'), 'too small: says so'); for (const k of ['0', 'Set']) await key(k); ok(set.get('tqmax') === '990', '990');
-    await a.pick('Torque dial'); for (const k of ['1', '5', '0', '1', 'Set']) await key(k); ok(sh.child && set.get('tqmax') === '990' && a.said.now.includes('From 100 to 1500'), 'over 1500: says so'); for (const k of ['Delete', '0', 'Set']) await key(k); ok(!sh.child && set.get('tqmax') === '1500', '1500 is the most'); set.set('tqmax', '990', 'user');
-    D.closeSheet(); await wait(300); ok(seen.HP.max === 300 && seen['LB-FT'].max === 990 && seen.HP.value > 290, 'the dials ' + seen.HP.max); ok(ends.slice(-3).join() === '300,990,30', 'their scales too ' + ends);
+    // one page for both: Back, Automatic and the card of horsepower, the same of torque, then the keys
+    a.settings(); await wait(100); await a.pick('Dials'); const sh = D.sheet, tap = async (i) => { D._paintSheet(); const q = D.sheetTargets[i]; await poke(a, q.x + q.w / 2, q.y + q.h / 2); }, key = (k) => tap(5 + ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Delete', '0', 'Set'].indexOf(k)), TORQUE_CARD = async () => { D._paintSheet(); const q = D.sheetTargets[4]; await poke(a, q.x + 40, q.y + q.h - 30); };
+    const value = () => sh.rows().find((r) => r.label === 'Dials').value;
+    for (const k of ['3', '0', '7', 'Delete', '0', 'Set']) await key(k); ok(set.get('hpmax') === '300' && !sh.child, 'typed 300 ' + set.get('hpmax')); ok(value() === '300 hp, Automatic (600 lb-ft)', 'the row says it: ' + value());
+    await a.pick('Dials'); await TORQUE_CARD(); for (const k of ['0', '9', '9', 'Set']) await key(k); ok(sh.child && set.get('tqmax') === 'auto' && a.said.now.includes('From 100 to 1500'), 'too small: says so'); for (const k of ['0', 'Set']) await key(k); ok(set.get('tqmax') === '990' && set.get('hpmax') === '300', '990');
+    await a.pick('Dials'); await TORQUE_CARD(); for (const k of ['1', '5', '0', '1', 'Set']) await key(k); ok(sh.child && set.get('tqmax') === '990' && a.said.now.includes('From 100 to 1500'), 'over 1500: says so'); for (const k of ['Delete', '0', 'Set']) await key(k); ok(!sh.child && set.get('tqmax') === '1500', '1500 is the most'); set.set('tqmax', '990', 'user');
+    D.closeSheet(); await until(() => seen.HP.max === 300 && seen['LB-FT'].max === 990 && seen.HP.value > 290, 1500, 'the dials ' + seen.HP.max); await wait(100); ok(ends.slice(-3).join() === '300,990,30', 'their scales too ' + ends);
     set.set('units', 'metric'); await wait(300); ok(seen.PS.max === 300 && seen.Nm.max === 1340, 'in PS and Nm ' + seen.PS.max + ' ' + seen.Nm.max); set.set('units', 'us');
-    // the controller: 4, 5, 0, Set, and back to automatic
-    a.settings(); await wait(100); await a.pick('Horsepower dial'); const s2 = D.sheet, c = s2.child; for (const i of [4, 5, 11, 12]) { while (c.focus < i) c.move(1); while (c.focus > i) c.move(-1); await s2.press(); } ok(set.get('hpmax') === '450' && !s2.child, 'by the controller ' + set.get('hpmax'));
-    await a.pick('Horsepower dial'); D._paintSheet(); const q = D.sheetTargets[1]; await poke(a, q.x + 40, q.y + 40); ok(set.get('hpmax') === 'auto', 'automatic again'); D.closeSheet(); a.close();
+    // the controller: the card pressed goes on to the keys; 4, 5, 0, then torque's card, and Set keeps both
+    a.settings(); await wait(100); await a.pick('Dials'); const s2 = D.sheet, c = s2.child, at = async (i) => { while (c.focus < i) c.move(1); while (c.focus > i) c.move(-1); await s2.press(); };
+    ok(c.focus === 0, 'starts on horsepower'); await at(0); ok(c.focus === 4, 'then on the keys'); for (const i of [7, 8, 14]) await at(i); await at(2); for (const i of [9, 14, 14, 15]) await at(i);
+    ok(set.get('hpmax') === '450' && set.get('tqmax') === '600' && !s2.child, 'by the controller ' + set.get('hpmax') + ' ' + set.get('tqmax'));
+    await a.pick('Dials'); await tap(1); ok(set.get('hpmax') === 'auto' && set.get('tqmax') === '600' && s2.child, 'horsepower automatic again'); await tap(3); ok(set.get('tqmax') === 'auto', 'and torque'); D.closeSheet(); a.close();
     dial.hands = hands; dial.face = face; const { dialEnd } = require(path.join(APP, 'numpad')); ['', 'x', '99', '1501', '3000', '0300', null, '-300'].forEach((v) => ok(dialEnd(v, 'hpmax', false) === null || v === '0300', 'junk is automatic: ' + v)); ok(dialEnd('m480', 'hpmax', true) === 480 && dialEnd('m480', 'hpmax', false) === 470, 'typed in PS');
     // no scale writes two numbers into one another
     for (const max of [100, 130, 251, 300, 399, 401, 475, 505, 1001, 1950, 2999]) { const at = []; dial.face({ arc() {}, line() {}, text: (s, x, y) => at.push([x, y, s]) }, { tick: '#ffffff' }, { max }); let least = 99; at.forEach((p, i) => { if (i) least = Math.min(least, Math.hypot(p[0] - at[i - 1][0], p[1] - at[i - 1][1])); }); ok(least > 12 && at[at.length - 1][2] === String(max) && at.length >= 4 && at.length <= 11, max + ': ' + at.map((p) => p[2]) + ' ' + least.toFixed(1)); }
@@ -896,10 +938,10 @@ test('details: everything on one page', async () => {
     ok(E.EVERYTHING.length === 83 && new Set(E.EVERYTHING).size === 83 && Object.keys(E.VALUES).concat(['boost', 'flow']).every((k) => E.EVERYTHING.includes(k)), 'all of them, none twice');
     const v = (k) => { const at = a.said.last.lastIndexOf(k); return at < 0 ? undefined : a.said.last[at + 1]; }, cyl = (k, n) => a.said.last[a.said.last.indexOf(k, a.said.last.indexOf('Cylinders')) + n], t0 = Date.now();
     await page(a, 6); ok(a.hu.display.pageTargets.length === 0, 'no more pages in it');
-    const want = { 'Engine speed': '2,700', 'Gas pedal': '42', Torque: '310', 'Time since start': '24', 'Engine hours': '412', 'Check engine light': 'Off', 'Stored faults': '0', 'Engine oil': '203', Coolant: '201', 'Exhaust after cat': '1,004', Transmission: NONE, 'Oil pressure': '60', 'Oil above minimum': '0.7', 'Oil life by hours': '71', 'Distance on this oil': '3,181',
+    const want = { 'Engine speed': '2,700', 'Gas pedal': '42', Torque: '310', 'Time since start': '24', 'Engine hours': '412', 'Check engine light': 'Off', 'Stored faults': '0', 'Engine oil': '203', Coolant: '201', 'Exhaust after cat': '1,004', 'Oil pressure': '60', 'Oil above minimum': '0.7', 'Oil life by hours': '71', 'Distance on this oil': '3,181',
         Tank: '10.8', 'High pressure target': '2,920', 'Fuel use now': '2.9', 'Fuel quality': '97', 'Boost target': '20.0', 'Air flow': '22.8', 'Wastegate open': '25', 'Ignition timing': '12.0\u00b0', 'Knock pull-back': '-0.8\u00b0', 'Knock right now': 'No', 'Intake cam': '118.3\u00b0', 'Intake valve lift': '6.12', Mixture: '0.92', 'Fuel trim, short': '1.6', 'Battery charge': '83', 'Spark plugs, left': '21,375' };
     await until(() => Object.keys(want).every((k) => v(k) === want[k]) && cyl('Timing', 6) === '-1.5\u00b0' && cyl('Misfires', 3) === '3' && cyl('Roughness', 2) === '-0.9', 9000, 'all of it ' + Object.keys(want).filter((k) => v(k) !== want[k]).map((k) => k + ' ' + v(k)));
-    ok(Date.now() - t0 < 8000, 'the whole page within eight seconds ' + (Date.now() - t0));
+    ok(!a.said.last.includes('Transmission') && !ids(a).some((x) => x.includes('4650')) && !a.car.requests.some((r) => r.target === 0x18), 'a manual: no gearbox temperature, and none asked for'); ok(Date.now() - t0 < 8000, 'the whole page within eight seconds ' + (Date.now() - t0));
     ok(!ids(a).some((x) => ['5891', '4402', '4300', '5817', '583B', '56F0'].includes(x)), 'what the car sends by itself is not asked for');
     // from then on: what moves every few seconds, the rest now and then, and nothing goes back to --
     const full = a.said.last.filter((x) => x === NONE).length; let gone = 0; a.car.requests = [];
@@ -958,7 +1000,7 @@ test('the boost target', async () => {
 
 test('details: a V8, nothing, refused', async () => {
     let a = await app({ car: RUN, carOpts: { manual: false }, sets: { model: 'f90', gearbox: 'A' }, ecu: FULL }); const cyl = (k) => { const w = a.said.last, at = w.indexOf(k, w.indexOf('Cylinders')); return w.slice(at + 1, at + 7); };
-    await page(a, 6); await until(() => cyl('Timing')[3] !== NONE && cyl('Misfires')[0] !== NONE, 7000, 'its table'); ok(cyl('Timing').slice(0, 4).every((x) => /\u00b0$/.test(x)) && cyl('Timing')[4] === 'Misfires', 'four cylinders in each of a V8\'s two ' + cyl('Timing')); a.close();
+    await page(a, 6); await until(() => /\u00b0$/.test(cyl('Timing')[3]) && ![undefined, NONE].includes(cyl('Misfires')[0]), 7000, 'its table'); ok(cyl('Timing').slice(0, 4).every((x) => /\u00b0$/.test(x)) && cyl('Timing')[4] === 'Misfires', 'four cylinders in each of a V8\'s two ' + cyl('Timing')); a.close();
     a = await app({ nocar: true, ecu: { mode: 'refuse' } }); await page(a, 6); await wait(1500); ok(!a.said.last.slice(a.said.last.indexOf('Engine')).some((x) => /^-?\d/.test(x) && !/^[1-6]$/.test(x)), 'nothing made up ' + a.said.last);
     await wait(6500); a.car.requests = []; await wait(1200); ok(a.car.requests.length < 14, 'and a car that refuses is left alone ' + a.car.requests.length); a.close();
     // no answer at all: fewer and fewer requests
@@ -1121,11 +1163,16 @@ test('warm up: cold starts and gearbox oil', async () => {
         ok(e.minutes(176, 200000) === null, 'old readings say nothing'); e.add(140, 400000); ok(e.a.length === 1, 'a gap starts over');
         const U = require(path.join(APP, 'units')).units(false), s = (w) => texts({ units: U, warmup: w }).status;
         ok(s({ oilF: 212, coolantF: 201 }).word === 'Ready' && s({ oilF: 176, coolantF: 176 }).word === 'Ready', 'warm');
-        ok(s({ oilF: 104, coolantF: 201, eta: { oil: 7 } }).value === 'about 7 min' && s({ oilF: 104, gearboxF: 86, gearboxCounts: true, eta: { oil: 7 } }).value === 'working it out', 'the slowest one counts');
-        ok(s({ oilF: 212, coolantF: 201, gearboxF: 86 }).word === 'Ready' && s({ oilF: 212, gearboxF: 290 }).word === 'Ready', 'the engine computer\'s gearbox reading does not decide');
-        ok(s({ oilF: 212, gearboxF: 86 }).label === 'Engine ready' && s({ oilF: 212, gearboxF: 150 }).label === 'Everything ready', 'and the sign says it speaks for the engine');
+        ok(s({ oilF: 104, coolantF: 201, eta: { oil: 7 } }).value === 'about 7 min' && s({ oilF: 104, gearboxF: 86, eta: { oil: 7 } }).value === 'working it out', 'the slowest one counts');
+        ok(s({ oilF: 212, coolantF: 201, gearboxF: 86 }).word === 'Warming up' && s({ oilF: 212, gearboxF: 290 }).word === 'Hot' && s({ oilF: 212, gearboxF: 150 }).word === 'Ready', 'an automatic\'s gearbox decides too');
+        ok(texts({ units: U, box: 'M', warmup: { oilF: 212, gearboxF: 86 } }).cards.length === 2 && texts({ units: U, box: 'A', warmup: {} }).cards.length === 3, 'a manual has no gearbox card');
         const d = new Eta(); [150, 160, 170, 140, 142, 144, 146, 148, 150, 152].forEach((f, i) => d.add(f, i * 10000)); ok(d.minutes(176, 90000) === 2, 'after a dip: ' + d.minutes(176, 90000));
         ok(s({ coolantF: 201 }).word === 'No data' && s({ oilF: 284 }).word === 'Hot', 'no oil reading, and hot'); }
+
+    // the bar: blue below the warm point also once warm, green from there, red only past the hot one
+    { const { zones } = require(path.join(APP, 'warmup')), th = { cold: 'blue', ok: 'green', crit: 'red', text: 'white' };
+        const full = (frac) => { const got = []; zones({ rect: (x, y, w, h, c) => { if (c === 'blue' || c === 'green' || c === 'red') got.push([c, Math.round(x), Math.round(w)]); } }, th, 0, 0, 100, 10, { frac, warm: 0.5, hot: 0.8 }); return JSON.stringify(got); };
+        ok(full(0.3) === '[["blue",0,30]]', 'cold ' + full(0.3)); ok(full(0.7) === '[["blue",0,47],["green",50,20]]', 'warm ' + full(0.7)); ok(full(0.9) === '[["blue",0,47],["green",50,27],["red",80,10]]', 'hot ' + full(0.9)); ok(full(null) === '[]', 'no reading'); }
 
     const mv = new Moving(false);
     mv.put(50, 1000); ok(mv.get(1500) === null, 'unsure source waits until it moves');
@@ -1148,13 +1195,15 @@ test('warm up: cold starts and gearbox oil', async () => {
     { clock = 1000; const c = make(null); c.driving(true, clock); c.oil(20, clock); c.rpm(900, clock, true); c.oil(20, clock += 1000); c.rpm(5000, clock, true); ok(c.stats().revved === 0 && !c.stats().hits.length, 'revs while left are not counted'); c.rpm(5000, clock += 1000); ok(c.stats().revved === 1 && c.stats().starts === 0, 'back in M Power, a cold rev counts, though the start was not'); }
     const auto = { carOpts: { manual: false }, sets: { gearbox: 'A' } };
     let m = await app({ car: { rpm: 900, oilF: 86 }, ecu: { egs: { 0x6000: [100] } } }); m.car.requests = []; await page(m, 7); await until(() => after(m, 'Engine oil') === '86', 3000, 'a manual: its engine oil ' + m.said.last); await wait(800);
-    ok(m.said.last.includes('Coolant') && m.said.last.includes('Gearbox oil') && !m.car.requests.some((r) => r.target === 0x18), 'and no gearbox computer is asked'); m.hu.settings.set('units', 'metric'); await until(() => after(m, 'Engine oil') === '30', 500, 'in metric'); m.close();
+    ok(m.said.last.includes('Coolant') && !m.said.last.includes('Gearbox oil') && !ids(m).some((x) => x.includes('4650')) && !m.car.requests.some((r) => r.target === 0x18), 'and no gearbox computer is asked'); m.hu.settings.set('units', 'metric'); await until(() => after(m, 'Engine oil') === '30', 500, 'in metric'); m.close();
     const a = await app(Object.assign({ car: { rpm: 900, oilF: 86 }, ecu: { egs: { 0x6000: [100] } } }, auto));
     await page(a, 7);
     await until(() => after(a, 'Gearbox oil') === '140', 3000, 'EGS 6000: 60 C -> 140 F ' + a.said.last);
     ok(a.said.last.includes('Warming up') && a.said.last.includes('REVVED COLD') && a.said.last.includes('Safe rev limit') && a.said.last.includes('Ready at 176 °F'), 'Warm Up labels shown');
     a.hu.settings.set('units', 'metric'); await wait(250);
     ok(after(a, 'Gearbox oil') === '60', 'metric gearbox oil 60 C');
+    await page(a, 6); await until(() => after(a, 'Transmission') === '60', 6000, 'and on Details ' + a.said.last); ok(!ids(a).some((x) => x.includes('4650')), 'never from the engine computer');
+    a.car.requests = []; await page(a, 1); await wait(6500); ok(!a.car.requests.some((r) => r.target === 0x18), 'not asked on other pages');
     a.close();
 });
 
@@ -1255,6 +1304,69 @@ test('health: reading the codes', async () => {
     const item = (id, name, color, way) => ({ cBSDataServiceListEntry: { cBSIdentifier: id, cBSColor: color, cBSServcieName: name, cBSServiceWay: way, cBSServiceDate: '09/2027' } });
     a = await open8(null, { raws: [[I.KOMBI2, 'cbsDataServiceList', [item(1, 'Engine oil', 'GREEN', '8,000 mi'), item(3, 'Brake fluid', 'RED', '')]]], files: { 'health_history.json': '{"v":1,"faults":{"12:120308":5,"x":{}},"units":7}' } }); await until(() => has(a, /Brake fluid/) && has(a, /Engine oil/), 2000, 'the list'); ok(a.said.last.indexOf('Brake fluid') < a.said.last.indexOf('Engine oil'), 'what is due first'); a.close();
     a = await open8(); await until(() => has(a, /sends no service list/), 17000, 'says that none comes ' + a.said.last); a.close();
+});
+
+test('Stay in M Sport: the setting reaches its tool, and the Check page shows what it sees', async () => {
+    const fs = require('fs'), os = require('os'), service = require('../native/m-power-mmode/service'), { FakeHeadUnit } = require('./fakemdrive');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mpsport-')), hu = new FakeHeadUnit();
+    fs.writeFileSync(path.join(dir, 'db.json'), JSON.stringify(hu.database())); fs.writeFileSync(path.join(dir, 'm_power.json'), '{"appId":"m_power","userId":12300}'); fs.writeFileSync(path.join(dir, 'uptime'), '1 0');
+    process.env.M_POWER_MMODE_SOCKET = path.join(dir, 'run', 'ctl.sock');
+    const words = (a) => a.said.last.concat(a.said.now);
+    // not installed: the help says so (iDrive 8); iDrive 7 has no such row
+    let a = await app({}); await wait(500); a.settings(); await wait(150);
+    const row = () => a.hu.display.sheet.rows().find((r) => r.label === 'Stay in M Sport');
+    if (HMI === 7) {
+        ok(!row(), 'no row on iDrive 7'); await a.pick('Check page'); await wait(400); ok(!words(a).includes('M Mode'), 'no M Mode part'); a.close(); return;
+    }
+    ok(row() && !a.hu.settings.get('msport'), 'the row, off by default');
+    const help = () => [].concat(a.hu.settings.item('msport').help).join(' ');
+    ok(/Its tool is not installed/.test(help()) && /lane departure/.test(help()), help()); a.close();
+    const tool = await service.run({ database: path.join(dir, 'db.json'), native: hu.native(), generate: hu.generate, registry: path.join(dir, 'm_power.json'), data: path.join(dir, 'data'), runtime: path.join(dir, 'run'), state: path.join(dir, 'state.json'), uptime: path.join(dir, 'uptime'), tickMs: 50 });
+    a = await app({}); await wait(500); a.settings(); await wait(150); ok(!/not installed/.test(help()), 'installed');
+    hu.presses.length = 0; await a.pick('Stay in M Sport'); await until(() => hu.presses.length === 2, 5000, 'switched once it is on'); ok(hu.presses[0] === 2 && hu.presses[1] === 0, 'SPORT, released ' + hu.presses);
+    await a.pick('Check page'); await wait(300); const sh = a.hu.display.sheet.child;
+    const part = a.hu.display.sheetTargets[5]; await part.act(); await wait(1500); a.hu.display._paintSheet(); await wait(100);
+    ok(words(a).includes('keeping SPORT') && words(a).includes('mDriveThree') === false && words(a).some((x) => /mDriveThree/.test(x)), 'the M Mode part ' + words(a).join(' | '));
+    // ROAD by the button on the page: the tool sends it, and leaves it
+    for (let i = 0; i < 6; i++) sh.move(1); sh.press(); await until(() => hu.presses.length === 4, 3000, 'ROAD pressed ' + hu.presses); ok(hu.presses[2] === 1, 'ROAD'); sh.scroll(-9999);
+    await until(() => words(a).some((x) => /ROAD: sent, car switched/.test(x)), 5000, 'says so ' + words(a).join(' | ')); await until(() => words(a).includes('ROAD, your choice'), 2000, 'your choice ' + words(a).join(' | '));
+    await wait(3000); ok(hu.presses.length === 4, 'left in ROAD'); a.close();
+    await new Promise((r) => tool.close(r)); delete process.env.M_POWER_MMODE_SOCKET;
+});
+
+/** the Settings list, in its order (iDrive 7 has neither of the two that are iDrive 8's) */
+const LIST = ['Stay in M Sport', 'Units', 'Full screen', 'Theme', 'Car color', 'Seat color', 'Headlight color', 'Dials', 'Car', 'Record trips', 'Gas price', 'One-foot rollout', 'Animations', 'Demo', 'Check page']
+    .filter((l) => HMI === 8 || (l !== 'Stay in M Sport' && l !== 'Full screen'));
+
+test('every setting from its place in the list is saved', async () => {
+    const fs = require('fs'), a = await app({}), D = a.hu.display, set = a.hu.settings;
+    await until(() => a.said.last.length > 5, 2500, 'started');
+    const saved = (k) => JSON.parse(fs.readFileSync(path.join(a.tmp, 'settings.json'), 'utf8'))[k];
+    const sheet = () => { a.settings(); return D.sheet; };
+    let sh = sheet(); await wait(100);
+    ok(sh.rows().map((r) => r.label).join() === LIST.join(), 'the list ' + sh.rows().map((r) => r.label));
+    const done = {}, keep = (k, v) => { done[k] = v; ok(set.get(k) === v && saved(k) === v, k + ' is saved as ' + v + ': ' + saved(k)); };
+    const tap = async (i, dy) => { D._paintSheet(); const q = D.sheetTargets[i]; await poke(a, q.x + q.w / 2, q.y + (dy === undefined ? q.h / 2 : dy)); };
+    const back = async () => { D._paintSheet(); await tap(0); ok(D.sheet === sh && !sh.child && !sh.open, 'Back to the list'); };
+    // a switch: its row flips it
+    const flip = async (label, k) => { const was = set.get(k); await a.pick(label); keep(k, !was); };
+    // a list of values: its row, then the value
+    const choose = async (label, k, v) => { await a.pick(label); const i = set.item(k).options.findIndex((o) => o[0] === v); sh.sub = i; await sh.choose(); keep(k, v); };
+    if (HMI === 8) { await flip('Stay in M Sport', 'msport'); await flip('Full screen', 'fullscreen'); }
+    await choose('Units', 'units', 'metric'); await choose('Theme', 'theme', 'stealth');
+    for (const [label, k, v] of [['Car color', 'paint', 'isle'], ['Seat color', 'seats', 'ivory']]) { await a.pick(label); await tap(1 + set.item(k).options.findIndex((o) => o[0] === v)); keep(k, v); await back(); }
+    await a.pick('Headlight color'); await tap(1 + set.item('lights').options.findIndex((o) => o[0] === '#ffd800'), 40); keep('lights', '#ffd800'); await back();
+    // the dials' page: keys from target 5 on (1-9, Delete, 0, Set); torque's card is target 4
+    await a.pick('Dials'); for (const i of [5 + 3, 5 + 10, 5 + 10]) await tap(i); await tap(4, 150); for (const i of [5 + 4, 5 + 10, 5 + 10, 5 + 11]) await tap(i); keep('hpmax', 'm400'); keep('tqmax', 'm500');
+    // the car's page: the three transmissions, then the cars
+    await a.pick('Car'); await tap(1 + set.item('gearbox').options.findIndex((o) => o[0] === 'A')); keep('gearbox', 'A'); await tap(4 + set.item('model').options.findIndex((o) => o[0] === 'g09')); keep('model', 'g09'); ok(sh.child, 'both on the one page'); await back();
+    ok(sh.rows().find((r) => r.label === 'Car').value === 'XM, Automatic', 'the row says both');
+    await flip('Record trips', 'trips');
+    await a.pick('Gas price'); for (const k of [0, 8, 10, 11]) await tap(2 + k); keep('price', 'm190');
+    await flip('One-foot rollout', 'rollout'); await flip('Animations', 'animations'); await flip('Demo', 'demo');
+    const offered = a.hu.ctx.spec.settings.filter((x) => HMI === 8 || (x.key !== 'msport' && x.key !== 'fullscreen')).map((x) => x.key);
+    ok(offered.every((k) => k in done) && Object.keys(done).length === offered.length, 'every one of them: ' + offered.filter((k) => !(k in done)));
+    D.closeSheet(); a.close();
 });
 
 (async () => {

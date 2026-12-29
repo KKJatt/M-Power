@@ -1,7 +1,7 @@
 'use strict';
 /**
  * M Power - horsepower, torque, boost and gear for BMW M cars, and the car at a glance.
- * Copyright (C) 2026 jsktut. GPL-3.0-or-later. See NOTICE.
+ * Copyright (c) 2026 jsktut and KKJatt. PolyForm Strict 1.0.0. See NOTICE.
  */
 const mgu = require('./kit/mgu');
 const G = require('./kit/gauges');
@@ -23,8 +23,10 @@ const warm = require('./warmup');
 const healthPage = require('./health');
 const fx = require('./effects');
 const { travel } = require('./shifter');
-const { dialSheet, dialName, priceSheet, priceName } = require('./numpad');
+const { dialsSheet, dialsName, priceSheet, priceName } = require('./numpad');
+const { carSheet, carName } = require('./carpick');
 const { units } = require('./units');
+const { mmode } = require('./mmode');
 const { steady } = require('./kit/steady');
 
 const TABS = ['Overview', 'Power', 'Data', 'Fuel & Air', 'Trips', 'Timer', 'Details', 'Warm Up', 'Health'], OVERVIEW = 0, POWER = 1, DATA = 2, FUELAIR = 3, TRIPS = 4, TIMER = 5, DETAILS = 6, WARMUP = 7, HEALTH = 8, LAST_PAGE = HEALTH;
@@ -56,8 +58,8 @@ mgu.run({
             const a = display.pageArea();
             if (a) {
                 // the page's 0,0 is the surface's own: x from the left edge (iDrive 7: the back arrow's column is L.left wide)
-                L = { w: a.x + a.w, h: a.y + a.h, left: a.x, id8: a.id8, whole: a.whole, statusX: a.status };
-                pen = new Pen(cv, -a.ox / a.scale, -a.oy / a.scale, 1 / a.scale);
+                L = { w: a.x + a.w, h: a.y - a.top + a.h, left: a.x, id8: a.id8, whole: a.whole, statusX: a.status };
+                pen = new Pen(cv, -a.ox / a.scale, (a.top - a.oy) / a.scale, 1 / a.scale);      // (y from under a tab bar at the top)
             } else {
                 // no renderer: the same page, smaller, under the kit's plain tabs
                 const eight = id8();
@@ -114,7 +116,9 @@ mgu.run({
         display.tag = () => (settings.get('demo') ? 'DEMO' : null);
 
         /* ---------------- what is asked of the car: only for the page shown ---------------- */
+        let tool = null, told = false;
         const asks = () => {
+            if (tool && !told && knowScreen()) { told = true; tool.sync(); }
             const open = !!display.sheet && !!display.active('MAIN');         // (without the renderer the page itself is shown)
             feed.mode(!visible ? 'off' : checking() ? 'check' : open ? 'off' : MODE[page]);
         };
@@ -176,6 +180,7 @@ mgu.run({
 
         const loop = ctx.loop('MAIN', 5, async () => {
             const now = steady();
+            display.tabsOnTop(knowScreen() && !!settings.get('fullscreen'));
             display.fullscreen(wantFull(), true);
             if (display.sheet && display.active('MAIN')) { last = ''; return undefined; }        // (the page is drawn anew after it)
             const t = ctx.theme(), U = units(settings.get('units') === 'metric'), d = U.all(feed.now()), peaks = U.peaks(feed.peaks()), gpu = display.active('MAIN');
@@ -256,19 +261,25 @@ mgu.run({
             return ui.image('MAIN_GFX', cv);
         });
 
+        // Stay in M Sport: the tool is told the setting (iDrive 8), and Settings' help says when it is missing
+        const msport = settings.item('msport'), said = msport && msport.help;
+        tool = mmode(() => !!settings.get('msport'), () => {
+            if (said) msport.help = tool.tool === 'none' ? said.concat('Its tool is not installed: add "Stay in M Sport" in the Store.') : said;
+        });
+        settings.onChange((k) => { if (k === 'msport' && knowScreen()) tool.sync(); });
+
         // the car's own colours: a page each, with the car beside the choices
         const paint = { settings, pics, id8: () => knowScreen() };
         ctx.settingsRow({ key: 'paint', label: 'Car color', open: () => paintSheet(paint) });
         ctx.settingsRow({ key: 'seats', label: 'Seat color', open: () => seatSheet(paint) });
         ctx.settingsRow({ key: 'lights', label: 'Headlight color', value: () => lightName(settings), open: () => lightSheet(paint) });
-        // the ends of the two large dials, on a number pad
-        [['hpmax', 'hp', 'hp'], ['tqmax', 'torque', 'lb-ft']].forEach(([key, dial, u]) => {
-            const metric = () => settings.get('units') === 'metric', unit = () => units(metric()).name(u), own = () => feed.dials().shown(metric()).auto[dial];
-            ctx.settingsRow({ key, label: key, value: () => dialName(settings, key, own(), unit()), open: () => dialSheet({ settings, key, unit, auto: own }) });
-        });
+        // the ends of the two large dials on one number pad, and the car with its transmission: one row for each pair
+        const metric = () => settings.get('units') === 'metric';
+        const dials = { settings, unit: (u) => units(metric()).name(u), auto: (dial) => feed.dials().shown(metric()).auto[dial] };
+        ctx.settingsRow({ key: 'hpmax', also: ['tqmax'], label: 'Dials', value: () => dialsName(dials), open: () => dialsSheet(dials) });
+        ctx.settingsRow({ key: 'model', also: ['gearbox'], label: 'Car', value: () => carName(settings), open: () => carSheet({ settings }) });
         ctx.settingsRow({ key: 'price', label: 'Gas price', value: () => priceName(settings), open: () => priceSheet({ settings }) });
-        ctx.settingsRow({ label: 'Check page', value: 'Every signal, boost, gear and engine values', open: () => checkSheet(feed, { version: ctx.spec.version, id8: () => knowScreen() }) });
-        knowScreen();
+        ctx.settingsRow({ label: 'Check page', value: 'Every signal, boost, gear and engine values', open: () => checkSheet(feed, { version: ctx.spec.version, id8: () => knowScreen(), mmode: tool }) });
         asks();
     },
 });

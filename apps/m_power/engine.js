@@ -46,7 +46,6 @@ const VALUES = {
     intake: v('Intake air', DEG, 0, [did('580F', 'u8', 0.75, -48), pid(0x0F, 'u8', 1, -40)], [-50, 300], F),
     charge: v('Charge air', DEG, 0, [did('59D4', 'u16', 0.0234375, -273.15)], [-50, 450], F),
     outside: v('Outside', DEG, 0, [did('5817', 's16', 0.1, -273.14), did('5512', 'u8', 0.5, -40), pid(0x46, 'u8', 1, -40)], [-60, 150], F),
-    gearbox: v('Transmission', DEG, 0, [did('4650', 'u8', 0.75, -48, { bad: 255 })], [-50, 350], F),
     fuelT: v('Fuel', DEG, 0, [did('4AD5', 'u8', 0.75, -48)], [-50, 250], F),
     unit: v('Engine computer', DEG, 0, [did('5821', 'u8', 0.75, -48)], [-50, 280], F),
     exhaust: v('Exhaust after cat', DEG, 0, [did('5896', 's16', 0.1, -273.14), did('582F', 's16', 0.1, -273.14)], HOT, F),
@@ -109,7 +108,8 @@ const MISS = CYL('miss', 'Misfires, cylinder', '', 0, ['4B23', '4B24', '4B25', '
 const ROUGH = CYL('rough', 'Roughness, cylinder', '', 1, ['4A30', '4A31', '4A32', '4A33', '4A34', '4A35'], 's16', 0.0625, [-2048, 2048]);
 
 // 'boost' is the pressure boost.js works out, 'flow' the fuel use it asks for: both have ways of their own
-const OWN = { boost: { name: 'Boost', u: 'psi', d: 1 }, flow: { name: 'Fuel use now', u: 'gal/h', d: 1 } };
+// (gearbox: only from an automatic's own computer, warmup.js. The engine computer's 22 4650 went along with the coolant on a manual.)
+const OWN = { gearbox: { name: 'Transmission', u: DEG, d: 0 }, boost: { name: 'Boost', u: 'psi', d: 1 }, flow: { name: 'Fuel use now', u: 'gal/h', d: 1 } };
 
 /** The Details page: its groups, and one table for what each cylinder has of its own. No value stands there twice. */
 const GROUPS = [

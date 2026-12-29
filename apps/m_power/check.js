@@ -11,10 +11,10 @@ const { MORE } = require('./boost');
 const { steady } = require('./kit/steady');
 const { RAW_LIST, about, decode, read } = require('./engine');
 const { written } = require('./fuelair');
+const { when } = require('./common');
 
 const W = 1600, LEFT = 40, RIGHT = 1560;
-const PARTS = ['Signals', 'Boost test', 'Gear test', 'Engine values'];
-const BELOW = PARTS.length;            // the knob's place under the parts: the list, or Start over
+const ALL_PARTS = ['Signals', 'Boost test', 'Gear test', 'Engine values', 'M Mode'];   // (M Mode: iDrive 8 only)
 const PROBE_OLD = 10000;               // an answer of the engine computer from longer ago is marked as old: each comes round in two or three seconds
 let drawnT = 0;
 /** The check page is open now. */
@@ -34,6 +34,28 @@ function tile(r, t, x, y, w, h, label, value, o) {
     r.text(label, x, y + 33, 21, t.dim, BOLD);
     const size = fit(r, value, o.size || 38, w - 12, BOLD);
     r.text(value, x, y + h - 20, size, value === '--' ? t.dim : t.text, BOLD);
+}
+
+const STATE = { 1: 'parked', 2: 'parked', 3: 'parked', 5: 'ignition off', 7: 'ignition on', 8: 'starting', 10: 'ready to drive', 12: 'switching off' };
+const TOOL = { none: 'not installed: add "Stay in M Sport" in the Store', silent: 'installed, not answering' };
+
+/** The M Mode part's lines, [name, text]. m: mmode.js. Unknown shows "--" or the reason. */
+function mmodeRows(m, metric) {
+    const s = m.state, car = s && s.car, at = (t) => when(t, metric);
+    const rows = [['Tool', s ? 'running, version ' + s.version : TOOL[m.tool] || '--'],
+        ['Now', s ? s.now : '--'],
+        ['Car', car ? (car.answering ? 'answering' : 'not answering') + '  \u00b7  M Mode ' + (s.mode || '--') + '  \u00b7  M1 / M2 ' + s.setup + '  \u00b7  ' + (STATE[s.cond] || '--') : '--'],
+        ['Raw bytes', car && car.raw ? car.raw : '--'],
+        ['Command', car ? (car.found ? 'found' : 'not found') + '  \u00b7  ' + (car.command || '--') + '  \u00b7  layout: ' + car.layout : '--'],
+        ['Last start', s && s.start ? at(s.start.at) + '  \u00b7  ' + s.start.tries + (s.start.tries === 1 ? ' try' : ' tries') + '  \u00b7  ' + s.start.result : '--']];
+    const changes = s ? s.changes.slice().reverse() : [];
+    rows.push(['Changes', changes.length ? 'the last ' + changes.length + ', newest first' : 'none yet']);
+    changes.forEach((c) => {
+        rows.push([at(c.t), c.from + ' to ' + c.to + '  \u00b7  M1 / M2 ' + c.m + '  \u00b7  ' + c.did]);
+        rows.push(['', 'before  ' + (c.before || '--')]);
+        rows.push(['', 'after   ' + (c.after || '--')]);
+    });
+    return rows;
 }
 
 const hex = (b) => b.map((x) => ('0' + x.toString(16).toUpperCase()).slice(-2)).join(' ');
@@ -56,6 +78,8 @@ function answer(x, got, U) {
 /** feed: feed.js; info: { version, id8() } */
 function checkSheet(feed, info) {
     let part = 0, y0 = 0, most = 0, focus = 0, hand = false;
+    const PARTS = ALL_PARTS.slice(0, info.id8() && info.mmode ? 5 : 4);
+    const BELOW = PARTS.length;          // the knob's place under the parts: the list, Start over, or ROAD's button
     feed.probeOn = false;
     const U = () => units(feed.settings.get('units') === 'metric'), psi = (v) => (v === null ? '--' : U().text('psi', v) + ' ' + U().name('psi'));
     const choose = (i) => { part = i; y0 = 0; feed.probeOn = i === 3; };
@@ -135,6 +159,30 @@ function checkSheet(feed, info) {
         most = 0;
     };
 
+    const drawMMode = (r, t, top, bottom, targets) => {
+        const m = info.mmode;
+        m.poll();
+        const rows = mmodeRows(m, U().metric);
+        const H = 33, foot = 70, y1 = top, height = bottom - foot - y1;
+        most = Math.max(0, rows.length - Math.floor(height / H)) * H;
+        y0 = Math.max(0, Math.min(most, y0));
+        const from = Math.round(y0 / H);
+        rows.slice(from, from + Math.floor(height / H)).forEach((c, i) => {
+            const y = y1 + i * H;
+            r.fillRect(LEFT, y, RIGHT - LEFT, 1.5, t.line);
+            if (c[0]) r.text(c[0], LEFT + 8, y + 25, 21, t.dim, BOLD);
+            r.text(c[1], c[0] ? 260 : LEFT + 8, y + 25, fit(r, c[1], 22, RIGHT - (c[0] ? 260 : LEFT) - 16), t.text);
+        });
+        const by = bottom - 58, button = (label, x, w, mode, at) => {
+            pill(r, t, x, by, w, 56, label, hand && focus === at);
+            targets.push({ x, y: by - 6, w, h: 68, act: () => { m.press(mode); return null; } });
+        };
+        button('Switch to SPORT now', LEFT, 380, 'sport', BELOW);
+        button('Switch to ROAD now', LEFT + 400, 380, 'road', BELOW + 1);
+        const said = m.state && m.state.button ? m.state.button.to + ': ' + m.state.button.text : '';
+        r.text(said, LEFT + 810, by + 36, fit(r, said, 24, RIGHT - LEFT - 820), t.text, BOLD);
+    };
+
     const drawValues = (r, t, top, bottom) => {
         const n = Math.ceil(RAW_LIST.length / 2), W2 = (RIGHT - LEFT - 40) / 2, H = Math.min(40, Math.floor((bottom - top - 32) / n));
         RAW_LIST.forEach((x, i) => {
@@ -170,27 +218,30 @@ function checkSheet(feed, info) {
             const line = ['iDrive ' + (eight ? '8' : '7'), n.name + ' (' + feed.carFrom + ')', 'Transmission: ' + box[feed.gearbox()] + ' (' + feed.gearboxFrom() + ')', 'M Power ' + info.version].join('   \u00b7   ');
             r.text(line, LEFT + 4, TOP + 92, fit(r, line, 25, W - 100, BOLD), t.text, BOLD);
             const top = TOP + 112;
-            if (part === 0) drawSignals(r, t, top, bottom); else if (part === 1) drawBoost(r, t, top, bottom, targets); else if (part === 2) drawGears(r, t, top, bottom); else drawValues(r, t, top, bottom);
+            if (part === 0) drawSignals(r, t, top, bottom); else if (part === 1) drawBoost(r, t, top, bottom, targets); else if (part === 2) drawGears(r, t, top, bottom); else if (part === 3) drawValues(r, t, top, bottom); else drawMMode(r, t, top, bottom, targets);
             return targets;
         },
         scroll(dy) { y0 = Math.max(0, Math.min(most, y0 + dy)); },
         release() {},
-        /** the knob: Back, the four parts, then what is below them (the list, or Start over) */
+        /** the knob: Back, the parts, then what is below them (the list, Start over, or M Mode's two buttons and its list) */
         move(d) {
             hand = true;
-            if (focus === BELOW && part === 0 && !(d < 0 && y0 <= 0)) { this.scroll(d * 60); return; }
-            focus = Math.max(-1, Math.min(part >= 2 ? BELOW - 1 : BELOW, focus + (d > 0 ? 1 : -1)));
+            if (part === 0 && focus === BELOW && !(d < 0 && y0 <= 0)) { this.scroll(d * 60); return; }
+            // M Mode: past ROAD's button the knob scrolls the list
+            if (part === 4 && focus === BELOW + 1 && (d > 0 || y0 > 0)) { this.scroll(d * 66); return; }
+            const last = part === 4 ? BELOW + 1 : part >= 2 ? BELOW - 1 : BELOW;
+            focus = Math.max(-1, Math.min(last, focus + (d > 0 ? 1 : -1)));
         },
         press() {
             hand = true;
             if (focus === -1) return 'close';
-            if (focus < BELOW) choose(focus); else if (part === 1) feed.boost.reset();
+            if (focus < BELOW) choose(focus); else if (part === 1) feed.boost.reset(); else if (part === 4) info.mmode.press(focus === BELOW ? 'sport' : 'road');
             return null;
         },
         back() { return 'close'; },
         top() { return focus === -1; },
-        end() { return part === 0 ? focus === BELOW && y0 >= most : focus === (part === 1 ? BELOW : BELOW - 1); },
+        end() { return part === 0 ? focus === BELOW && y0 >= most : part === 4 ? focus === BELOW + 1 && y0 >= most : focus === (part === 1 ? BELOW : BELOW - 1); },
     };
 }
 
-module.exports = { checkSheet, checking };
+module.exports = { checkSheet, checking, mmodeRows };
