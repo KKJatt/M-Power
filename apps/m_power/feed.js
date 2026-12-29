@@ -170,7 +170,7 @@ class Feed {
         this.boost = new Boost(this.link, ctx.log, (psi) => this._peak('boost', psi));
         this.coldStarts = new ColdStarts({ dataDir: ctx.dataDir, log: ctx.log });
         this.gearboxOil = new Gearbox(this.link, ctx.log);
-        this.eta = { oil: new Eta(), coolant: new Eta(), gearbox: new Eta() };       // Warm Up: how fast each temperature rises
+        this.eta = { oil: new Eta(), coolant: new Eta(), gearbox: new Eta(), pan: new Eta() };       // Warm Up: how fast each temperature rises
         this.diagPaused = false;
         this.onUiChange = () => {};
         this.timerSession = new TimerSession({
@@ -523,7 +523,9 @@ class Feed {
         const quietBus = m === 'timer' || m === 'health';
         const page = check || (!demo && !!PAGE[m]), asks = page && !quietBus && GEARED.indexOf(m) >= 0 && runs && !demo && this.gearbox() !== 'A' && t - this.gearT > NO_GEAR_MS;
         const behind = runs && ((page && BEHIND.indexOf(m) >= 0) || this._behindHidden(t) === 'running');
-        const list = page && m === 'details' ? this.shown(EVERYTHING).filter((k) => !SENT[k] || this._get(SENT[k], t) === null) : (page && m === 'fuelair') || behind ? LINES : null;
+        // (Warm Up on a manual: the oil pan, while the engine runs)
+        const pan = page && m === 'warmup' && runs && this.gearbox() === 'M';
+        const list = page && m === 'details' ? this.shown(EVERYTHING).filter((k) => !SENT[k] || this._get(SENT[k], t) === null) : (page && m === 'fuelair') || behind ? (pan ? LINES.concat('pan') : LINES) : pan ? ['pan'] : null;
         // (on Details they are some of many: asked for less often, so the others get their turn)
         const fuel = check || (page && runs && m === 'overview') ? 500 : runs && !quietBus && m === 'details' && page ? 2500 : runs && !quietBus && this.rec && m !== 'power' && !this.store.flow.k ? 1000 : false;
         // (All time: Trips; Overview and Data show its average, and while the engine is off ask only until something has come of it)
@@ -684,12 +686,12 @@ class Feed {
         if (page === 'warmup') {
             if (this.settings.get('demo')) {
                 const d = this.demo.at(t, this.dials(), this.gearbox());
-                return { warmup: { oilF: d.oil, coolantF: d.coolant, gearboxF: this.demo.value('gearbox', d, t), stats: demoColdStarts(Date.now()) } };
+                return { warmup: { oilF: d.oil, coolantF: d.coolant, gearboxF: this.demo.value('gearbox', d, t), panF: this.demo.value('pan', d, t), stats: demoColdStarts(Date.now()) } };
             }
-            const oilF = this._get('oil', t), coolantF = this._get('coolant', t), gearboxF = get('gearbox');
-            this.eta.gearbox.add(gearboxF, t);
+            const oilF = this._get('oil', t), coolantF = this._get('coolant', t), gearboxF = get('gearbox'), panF = this.gearbox() === 'M' ? get('pan') : null;
+            this.eta.gearbox.add(gearboxF, t); this.eta.pan.add(panF, t);
             const to = (k, c) => this.eta[k].minutes(c * 1.8 + 32, t);
-            return { warmup: { oilF, coolantF, gearboxF, eta: { oil: to('oil', 80), coolant: to('coolant', 80), gearbox: to('gearbox', 60) }, stats: this.coldStarts.stats() } };
+            return { warmup: { oilF, coolantF, gearboxF, panF, eta: { oil: to('oil', 80), coolant: to('coolant', 80), gearbox: to('gearbox', 60), pan: to('pan', 60) }, stats: this.coldStarts.stats() } };
         }
         if (page === 'trips') return { trips: trips(), records: !!this.settings.get('trips') };
         const list = page === 'fuelair' ? TILES.map((x) => x[0]) : page === 'details' ? this.shown(EVERYTHING) : null;

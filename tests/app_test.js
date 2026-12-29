@@ -1165,7 +1165,8 @@ test('warm up: cold starts and gearbox oil', async () => {
         ok(s({ oilF: 212, coolantF: 201 }).word === 'Ready' && s({ oilF: 176, coolantF: 176 }).word === 'Ready', 'warm');
         ok(s({ oilF: 104, coolantF: 201, eta: { oil: 7 } }).value === 'about 7 min' && s({ oilF: 104, gearboxF: 86, eta: { oil: 7 } }).value === 'working it out', 'the slowest one counts');
         ok(s({ oilF: 212, coolantF: 201, gearboxF: 86 }).word === 'Warming up' && s({ oilF: 212, gearboxF: 290 }).word === 'Hot' && s({ oilF: 212, gearboxF: 150 }).word === 'Ready', 'an automatic\'s gearbox decides too');
-        ok(texts({ units: U, box: 'M', warmup: { oilF: 212, gearboxF: 86 } }).cards.length === 2 && texts({ units: U, box: 'A', warmup: {} }).cards.length === 3, 'a manual has no gearbox card');
+        ok(texts({ units: U, box: 'M', warmup: { oilF: 212, gearboxF: 86 } }).cards.map((q) => q.key).join() === 'oil,coolant,pan' && texts({ units: U, box: 'A', warmup: {} }).cards.map((q) => q.key).join() === 'oil,coolant,gearbox', 'a manual: the oil pan in place of the gearbox');
+        const man = (w) => texts({ units: U, box: 'M', warmup: w }).status.word; ok(man({ oilF: 212, coolantF: 201 }) === 'Ready' && man({ oilF: 212, panF: 120 }) === 'Warming up' && man({ oilF: 178, panF: 151 }) === 'Ready', 'the sign waits for the pan where the car tells it');
         const d = new Eta(); [150, 160, 170, 140, 142, 144, 146, 148, 150, 152].forEach((f, i) => d.add(f, i * 10000)); ok(d.minutes(176, 90000) === 2, 'after a dip: ' + d.minutes(176, 90000));
         ok(s({ coolantF: 201 }).word === 'No data' && s({ oilF: 284 }).word === 'Hot', 'no oil reading, and hot'); }
 
@@ -1196,12 +1197,14 @@ test('warm up: cold starts and gearbox oil', async () => {
     const auto = { carOpts: { manual: false }, sets: { gearbox: 'A' } };
     let m = await app({ car: { rpm: 900, oilF: 86 }, ecu: { egs: { 0x6000: [100] } } }); m.car.requests = []; await page(m, 7); await until(() => after(m, 'Engine oil') === '86', 3000, 'a manual: its engine oil ' + m.said.last); await wait(800);
     ok(m.said.last.includes('Coolant') && !m.said.last.includes('Gearbox oil') && !ids(m).some((x) => x.includes('4650')) && !m.car.requests.some((r) => r.target === 0x18), 'and no gearbox computer is asked'); m.hu.settings.set('units', 'metric'); await until(() => after(m, 'Engine oil') === '30', 500, 'in metric'); m.close();
+    m = await app({ car: { rpm: 900, oilF: 86 }, ecu: Object.assign({}, FULL, { dids: Object.assign({}, FULL.dids, { 0x4425: [0x01, 0xF4] }) }) }); await page(m, 7); await until(() => after(m, 'Oil pan') === '122', 5000, 'its oil pan: 50 C ' + m.said.last); m.close();
     const a = await app(Object.assign({ car: { rpm: 900, oilF: 86 }, ecu: { egs: { 0x6000: [100] } } }, auto));
     await page(a, 7);
     await until(() => after(a, 'Gearbox oil') === '140', 3000, 'EGS 6000: 60 C -> 140 F ' + a.said.last);
     ok(a.said.last.includes('Warming up') && a.said.last.includes('REVVED COLD') && a.said.last.includes('Safe rev limit') && a.said.last.includes('Ready at 176 °F'), 'Warm Up labels shown');
     a.hu.settings.set('units', 'metric'); await wait(250);
     ok(after(a, 'Gearbox oil') === '60', 'metric gearbox oil 60 C');
+    ok(!a.said.last.includes('Oil pan') && !ids(a).some((x) => x.includes('4425')), 'no oil pan on an automatic');
     await page(a, 6); await until(() => after(a, 'Transmission') === '60', 6000, 'and on Details ' + a.said.last); ok(!ids(a).some((x) => x.includes('4650')), 'never from the engine computer');
     a.car.requests = []; await page(a, 1); await wait(6500); ok(!a.car.requests.some((r) => r.target === 0x18), 'not asked on other pages');
     a.close();

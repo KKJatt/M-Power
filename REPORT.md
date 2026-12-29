@@ -24,7 +24,7 @@ What only the car can prove: how close the gear and the wheelspin sign come to t
 
 ## Version 1.6.1: a new Warm Up page, Fuel & Air from the start, less going on after you leave
 
-- **Warm Up**: oil and coolant temperatures, and an automatic's gearbox oil, with the time to ready, a Ready sign and the safe rev limit. It lists only the times the engine was revved past that limit while cold. The everyday start log is no longer shown, though starts are still saved.
+- **Warm Up**: oil and coolant temperatures, and an automatic's gearbox oil or a manual's oil pan, with the time to ready, a Ready sign and the safe rev limit. It lists only the times the engine was revved past that limit while cold. The everyday start log is no longer shown, though starts are still saved.
 - **Fuel & Air**: its lines are kept from when M Power opens, on every tab but Timer and Health, and after you leave it, while the engine runs.
 - **Leaving M Power**: only trips and the Fuel & Air lines go on. Trips stop when the car is switched off. Peak marks, g-force highs and wheelspin are only taken, and cold starts and cold revs only counted, while M Power is on screen. The highs start again with the next drive. The app itself stays loaded.
 - **Details**: targets are read as often as the values beside them. The two particulate filter rows are gone.
