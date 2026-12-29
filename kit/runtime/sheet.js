@@ -287,6 +287,7 @@ function listSheet(settings, title, opts) {
 function helpSheet(s) {
     return {
         title: s.label,
+        top: () => true,            // (nothing above it: the controller goes on to tabs at the top)
         draw(r, t) {
             r.clear(t.bg);
             r.fillRect(44, TOP + 70, W - 88, 1.5, t.line || withAlpha(ink(t), 0.14));
