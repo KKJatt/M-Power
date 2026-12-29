@@ -97,7 +97,7 @@ function wide(p, t, d, L, pics, fx) {
     // the name fills the side's width; a short one stops at NAME, and the whole left side then stands a little further in
     const named = l.width(s.name, NAME, { font: 'bold', spacing: 1 }), size = Math.floor(NAME * Math.min(1, BAR / named));
     const xl = x + Math.max(0, Math.round(BAR - Math.max(named, l.width('VEHICLE SPEED', 30, LABEL))));
-    flush(l, 'M POWER', xl, 72, 38, t.text, { font: 'bold', spacing: 3 });
+    const mark = flush(l, 'M POWER', xl, 72, 38, t.text, { font: 'bold', spacing: 3 });
     title(l, t, xl, 169, 61, s, size);
     reading(l, t, xl, 330, 'VEHICLE SPEED', s.speed, s.u.speed, 118, 104);
     reading(l, t, xl, 530, 'ENGINE OIL', s.oil, s.u.oil, 84, 80);
@@ -107,7 +107,7 @@ function wide(p, t, d, L, pics, fx) {
     mpgBar(r, t, q, 192, BAR, 10, Object.assign({}, s, { u: Object.assign({}, s.u, { now: d.units.name('mpg').toUpperCase() }) }));
     reading(r, t, q, 330, 'GEAR', s.gear, '', 118, 104);
     reading(r, t, q, 530, 'ESTIMATED RANGE', s.range, s.u.way, 84, 80);
-    if (d.demo) demoTag(r, t, -SIDE, 72, 36, 'right');
+    if (d.demo) demoTag(l, t, xl + mark + 24, 72, 36, 'left');         // (over the MPG side it would touch the label)
 }
 
 /** The headlights alone, where they are on the page: while the rest is still dark. */
