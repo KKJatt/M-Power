@@ -38,7 +38,7 @@ For BMWs with **iDrive 7 or iDrive 8**, installed from the [MGU Store](https://g
 
 A reading that has not come for a while stays, in gray, until a new one arrives.
 
-**Warm Up**: how warm the oil, coolant and gearbox are and about when they will be ready, how high the engine may rev until then, and the times it was revved past that while cold.
+**Warm Up**: how warm the oil, the coolant and an automatic's gearbox are and about when they will be ready, how high the engine may rev until then, and the times it was revved past that while cold.
 
 ![Warm Up](docs/screens/warmup.jpg)
 
