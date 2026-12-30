@@ -8,7 +8,7 @@
 const F = (c) => c * 1.8 + 32, PSI = 14.50377, NM = 0.737562, KM = 0.621371, GAL = 0.264172;
 const SIZE = { u8: 1, s8: 1, u16: 2, s16: 2, u32: 4 };
 
-/** A way to ask: did('4300', 's16', 0.1, -273.14, { at: byte it starts at, bad: the raw number that says "none" }) */
+/** A way to ask: did('4300', 's16', 0.1, -273.14, { at: byte it starts at, bad: the raw number that says "none", valid: the byte that is 1 when the rest counts }) */
 const did = (id, t, k, o, x) => Object.assign({ sid: 0x22, data: [parseInt(id.slice(0, 2), 16), parseInt(id.slice(2), 16)], t, k: k === undefined ? 1 : k, o: o || 0, at: 0 }, x);
 const pid = (id, t, k, o, x) => Object.assign({ sid: 0x01, data: [id], t, k: k === undefined ? 1 : k, o: o || 0, at: 0 }, x);
 
@@ -16,6 +16,7 @@ const pid = (id, t, k, o, x) => Object.assign({ sid: 0x01, data: [id], t, k: k =
 function decode(way, d) {
     const n = SIZE[way.t];
     if (!d || d.length < way.at + n) return null;
+    if (way.valid !== undefined && d[way.valid] !== 1) return null;
     let r = 0;
     for (let i = 0; i < n; i++) r = r * 256 + d[way.at + i];
     if (way.bad === r || (way.has && !(d[0] & way.has))) return null;
@@ -94,10 +95,11 @@ const VALUES = {
     trimL: v('Fuel trim, long', '%', 1, [pid(0x07, 'u8', 100 / 128, -100)], [-100, 100]),
 
     volts: v('Battery', 'V', 1, [did('5853', 'u16', 0.001), pid(0x42, 'u16', 0.001)], [4, 20]),
-    // (the second ways of these three: the same quantity under another identifier in BMW's description of the DME8, for an
+    // (40C6 is the battery sensor itself: volts, amps, degrees, valid. An M3 answers it; plus is what the battery gives, minus is charging.
+    // The other ways of these three: the same quantity under another identifier in BMW's description of the DME8, for an
     // M3 that refuses the first ones. bad 0: nothing filled in, which would read -200 A)
-    amps: v('Battery current', 'A', 0, [did('5852', 'u16', 0.02, -200), did('597F', 'u16', 0.08, -200, { bad: 0 }), did('4606', 'u16', 0.08, -200, { bad: 0 })], [-200, 400]),
-    batT: v('Battery temperature', DEG, 0, [did('5854', 'u8', 0.75, -48), did('589F', 'u8', 0.75, -48)], [-50, 220], F),
+    amps: v('Battery current', 'A', 0, [did('40C6', 's16', 0.05, 0, { at: 2, valid: 5 }), did('5852', 'u16', 0.02, -200), did('597F', 'u16', 0.08, -200, { bad: 0 }), did('4606', 'u16', 0.08, -200, { bad: 0 })], [-200, 400]),
+    batT: v('Battery temperature', DEG, 0, [did('40C6', 's8', 1, 0, { at: 4, valid: 5 }), did('5854', 'u8', 0.75, -48), did('589F', 'u8', 0.75, -48)], [-50, 220], F),
     soc: v('Battery charge', '%', 0, [did('56F0', 's8', 1, 0, { bad: 0 })], [0, 100]),
     soh: v('Battery health', '%', 0, [did('59AA', 's8', 1, 0, { bad: 0 })], [0, 100]),
     alt: v('Alternator', 'A', 0, [did('4604', 's16', 0.125), did('598A', 's16', 0.125, 0, { bad: 65535 })], [-50, 400]),
@@ -134,10 +136,10 @@ const TILES = [['boost', 8], ['target', 8], ['intake', 20], ['charge', 20], ['ra
  * one identifier alone (its first way, or the one named); the bytes are shown next to what they read as.
  */
 const idOf = (way) => way.data.map((b) => ('0' + b.toString(16).toUpperCase()).slice(-2)).join('');
-const RAW_LIST = ['amps', 'amps:597F', 'amps:4606', 'batT', 'batT:589F', 'alt', 'alt:598A', 'soc', 'oilM', 'oilL', 'lifeH', 'lifeF', 'oilH', 'gate', 'gateD', 'tankL', 'tankR', 'timing', 'spark1']
+const RAW_LIST = ['amps', 'batT', 'alt:598A', 'soc', 'oilM', 'oilL', 'lifeH', 'lifeF', 'oilH', 'gate', 'gateD', 'tankL', 'tankR', 'timing', 'spark1']
     .map((s) => { const [k, id] = s.split(':'), way = VALUES[k].ways.find((w) => !id || idOf(w) === id); return { k, way, id: idOf(way) }; })
-    // and five read only to see what comes back (see DECISIONS.md)
-    .concat([['40C6', 'Battery sensor'], ['562D', 'Alternator, second'], ['5887', 'Alternator load'], ['5451', 'Oil change odometer'], ['5866', 'Oil fill']].map(([id, name]) => ({ k: null, id, name })));
+    // and three read only to see what comes back (see DECISIONS.md)
+    .concat([['404F', 'Oil service history'], ['5451', 'Oil change odometer'], ['562D', 'Alternator, second']].map(([id, name]) => ({ k: null, id, name })));
 
 // How often each is asked for where there is time (ms): what moves with the pedal, and what hardly changes
 // (a value and its target, or what it is read against, are asked for equally often: side by side they have to be of the same moment)

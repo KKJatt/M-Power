@@ -1020,15 +1020,25 @@ test('details: battery and alternator, where the engine computer refuses the usu
     await until(() => v('Battery current') === '4' && v('Battery temperature') === '81' && v('Alternator') === '55', 15000, 'the second ways ' + [v('Battery current'), v('Battery temperature'), v('Alternator')]);
     ok(!a.car.requests.some((r) => r.sid !== 1 && r.sid !== 0x22 && r.sid !== 0x09), 'read only'); a.close();
     const E = require(path.join(APP, 'engine')), R = (k, i, b) => E.read(k, E.VALUES[k].ways[i], b);
-    ok(R('amps', 1, [0, 0]) === null && R('amps', 1, [255, 255]) === null && R('amps', 2, [0, 0]) === null && R('batT', 1, [0]) === null && R('batT', 1, [255]) === null && R('alt', 1, [255, 255]) === null && R('alt', 1, [0, 0]) === 0, 'empty answers are no reading');
+    ok(R('amps', 2, [0, 0]) === null && R('amps', 2, [255, 255]) === null && R('amps', 3, [0, 0]) === null && R('batT', 2, [0]) === null && R('batT', 2, [255]) === null && R('alt', 1, [255, 255]) === null && R('alt', 1, [0, 0]) === 0, 'empty answers are no reading');
+});
+
+test('details: battery current and temperature from the battery sensor', async () => {
+    const dids = Object.assign({}, ENGINE, { 0x40C6: [0x33, 0xEF, 0x00, 0x2C, 0x09, 0x01] }); [0x5852, 0x5854].forEach((x) => delete dids[x]);
+    const a = await app({ car: RUN, ecu: { dids, flow: 11 } }); await wait(150); await page(a, 6); const v = (k) => after(a, k);
+    await until(() => v('Battery current') === '2' && v('Battery temperature') === '48', 15000, 'as an M3 said it ' + [v('Battery current'), v('Battery temperature')]);
+    ok(!a.car.requests.some((r) => r.sid !== 1 && r.sid !== 0x22 && r.sid !== 0x09), 'read only'); a.close();
+    const E = require(path.join(APP, 'engine')), R = (k, b) => E.read(k, E.VALUES[k].ways[0], b);
+    near(R('amps', [0x38, 0x9A, 0xFF, 0x34, 8, 1]), -10.2, 0.01, 'charging'); ok(Math.round(R('batT', [0x33, 0xEF, 0, 0, 0xF6, 1])) === 14, 'below freezing');
+    ok(['amps', 'batT'].every((k) => R(k, [0x33, 0xEF, 0, 0x2C, 9, 0]) === null && R(k, [0x33, 0xEF, 0, 0x2C, 9]) === null), 'not valid or cut short: no reading');
 });
 
 test('check page: the engine computer\'s answers as they come', async () => {
-    const dids = Object.assign({}, ENGINE, { 0x411A: [0x40, 0x00, 0xFF, 0x00, 0x00, 0x1A, 0x5E, 0x00], 0x5451: [0x00, 0x00, 0x26, 0xB4], 0x597F: [0x09, 0xF6] }); delete dids[0x4604];
+    const dids = Object.assign({}, ENGINE, { 0x411A: [0x40, 0x00, 0xFF, 0x00, 0x00, 0x1A, 0x5E, 0x00], 0x5451: [0x00, 0x00, 0x26, 0xB4], 0x40C6: [0x33, 0xEF, 0x00, 0x2C, 0x09, 0x01] }); delete dids[0x4604];
     const a = await app({ car: RUN, ecu: { dids, flow: 11 } }); await wait(200); a.settings(); await wait(100); await a.pick('Check page'); await wait(300);
-    const asked = () => ids(a).includes('4604'); ok(!asked(), 'not before its part is open');
+    const asked = () => ids(a).includes('40C6'); ok(!asked(), 'not before its part is open');
     a.hu.display._paintSheet(); await a.hu.display.sheetTargets[4].act(); const now = () => a.said.now.concat(a.said.last);
-    await until(() => now().includes('refused, code 31') && now().includes('32 %') && now().includes('128 %, not possible') && now().includes('40 00 FF 00 00 1A 5E 00') && now().includes('00 00 26 B4') && now().includes('4 A'), 9000, 'the answers ' + now());
+    await until(() => now().includes('refused, code 31') && now().includes('32 %') && now().includes('128 %, not possible') && now().includes('40 00 FF 00 00 1A 5E 00') && now().includes('00 00 26 B4') && now().includes('2 A'), 9000, 'the answers ' + now());
     ok(a.car.most === 1 && a.car.requests.every((r) => r.sid === 1 || r.sid === 0x22 || r.sid === 0x09), 'read only, one at a time');
     a.hu.display.closeSheet(); await wait(1500); a.car.requests = []; await wait(1500); ok(!asked(), 'and not after'); a.close();
 });
