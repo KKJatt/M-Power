@@ -2,7 +2,7 @@
 
 ## Version 1.6.5: the oil pan on Warm Up, more sources for Details
 
-- **Warm Up**: a manual shows the oil pan's temperature where an automatic shows its gearbox. It counts as warm from 140 °F, and the Ready sign waits for it when the car sends it.
+- **Warm Up**: a manual shows the oil pan's temperature where an automatic shows its gearbox. It counts as warm from 140 °F and is there to look at: the Ready sign and its time go by the engine oil, then the coolant.
 - **Details**: battery current, battery temperature and alternator are also asked for in a second way, for a car that refuses the first. Oil above minimum shows the car's own dipstick reading in quarters where the engine computer has no amount.
 - **Check page**: Engine values shows the new sources and five more answers, in place of four that are settled.
 
