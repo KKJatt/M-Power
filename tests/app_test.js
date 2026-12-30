@@ -1017,7 +1017,7 @@ test('details: battery and alternator, where the engine computer refuses the usu
     await until(() => v('Battery current') === '4' && v('Battery temperature') === '81' && v('Alternator') === '55', 15000, 'the second ways ' + [v('Battery current'), v('Battery temperature'), v('Alternator')]);
     ok(!a.car.requests.some((r) => r.sid !== 1 && r.sid !== 0x22 && r.sid !== 0x09), 'read only'); a.close();
     const E = require(path.join(APP, 'engine')), R = (k, i, b) => E.read(k, E.VALUES[k].ways[i], b);
-    ok(R('amps', 1, [0, 0]) === null && R('amps', 1, [255, 255]) === null && R('amps', 2, [0, 0]) === null && R('batT', 1, [0]) === null && R('batT', 1, [255]) === null && R('alt', 1, [255, 255]) === null && R('alt', 1, [0, 0]) === 0, 'empty answers are no reading');
+    ok(R('amps', 2, [0, 0]) === null && R('amps', 2, [255, 255]) === null && R('amps', 3, [0, 0]) === null && R('batT', 2, [0]) === null && R('batT', 2, [255]) === null && R('alt', 1, [255, 255]) === null && R('alt', 1, [0, 0]) === 0, 'empty answers are no reading');
 });
 
 test('details: battery current and temperature from the battery sensor', async () => {
