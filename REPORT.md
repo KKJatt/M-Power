@@ -147,7 +147,7 @@ A full walkthrough on both screens, by touch and with the controller, looked for
 - **Tank sizes** are unchanged and now cite BMW in docs/SOURCES.md.
 
 **Look: clean and flat**
-- The left seat has the real M3 badge. The car's edges along the roof, pillars and mirrors are smooth.
+- Both front seats have the real M3 badge. The car's edges along the roof, pillars and mirrors are smooth.
 - The stitching, glows, red underlines, slanted panels, dial rings and needle stubs are gone, on every page and in every theme.
 - M Blue is the same black and graphite as Fiona, with blue only on gauges, bars and the selected tab.
 - Overview's two sides share their rows, and the miles are under the car's name. Power's dials are about 20% bigger. Settings and the Check page have the same flat style.

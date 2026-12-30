@@ -51,6 +51,8 @@ What was unclear, and the safe simple choice made.
 - The headlight's bars are color, white and brightness, not red, green and blue: every color can be reached and it is easier with a finger. The red, green and blue numbers are written under the car. A color bar moved while the light is white or off starts at the pure, bright color.
 - The headlight color is saved when the finger lets go, and the car beside it follows a few times a second, to stay light on the screen's computer.
 - The seat's badge is cut from a photo of a real one (art/seat-badge.png). tools/make_car.py scales it once for each size and writes where it is to apps/m_power/badge.js, so Kyalami's orange seats leave its red stripe alone.
+- The front seats are M bucket seats, with the open slots beside the badge. art/seat.png is made from a photo of a real one: the leather is the photo's, the black frame round the slots is drawn. The driver's seat is the same one mirrored, with its own badge.
+- The steering wheel is the car picture's own, set a little lower and nearer the seat's middle, so the driver's badge shows a little through it. Its marker is the red of the seats and stays red with every seat color.
 - The car pictures for Full screen and iDrive 7 are now stored exactly as wide as they are drawn, so nothing in them is resized on the screen. The car's size on the page is the same.
 - The panel lines on Overview are gone altogether: the page is cleaner with its two sides standing free.
 - Every number is moved by the same amount to its left edge, so it stands still when its first digit changes. A 1 at the front therefore starts a few pixels further in.
