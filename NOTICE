@@ -4,8 +4,8 @@ Licensed under the PolyForm Strict License 1.0.0 (https://polyformproject.org/li
 Other people's parts, listed below, keep their own licenses.
 
 This is not a BMW product. BMW, M and the model names are trademarks of BMW AG and are used only to say which cars
-the app is for. The dials, the icon and the pages are original drawings. The badge on the car's left seat
-(art/seat-badge.png) is cut from a photo of an M3 seat.
+the app is for. The dials, the icon and the pages are original drawings. The badge on the car's front
+seats (art/seat-badge.png) and the seats themselves (art/seat.png) are made from photos of an M3 seat.
 
 1. The app kit in kit/ is based on idrive7-apps by cauliflowermossgrape
    (https://github.com/cauliflowermossgrape/idrive7-apps), used under the MIT License below. The trip computer

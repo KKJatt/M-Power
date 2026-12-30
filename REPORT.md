@@ -1,5 +1,10 @@
 # M Power: release notes
 
+## Version 1.6.7: the M3's bucket seats
+
+- **The car picture**: both front seats are the M3's bucket seats, with the open slots beside the badge. The driver's seat has its badge too, a little of it showing through the steering wheel. Every seat color works on them.
+- **The steering wheel** stands straight, a little lower, and its marker is the red of the seats. It stays red with every seat color.
+
 ## Version 1.6.6: Details has its numbers when it opens
 
 - **Details**: from the start of M Power, while the engine runs, its values are read slowly behind the other pages: from five seconds after the start, one small request a second, so the page is full after about a minute and a half and stays current from then on. Nothing is read this way on Timer and Health, or after M Power is left.

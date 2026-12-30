@@ -403,22 +403,25 @@ test('demo', async () => {
     const spec = require(path.join(APP, 'kit', 'app-spec.json')); ok(spec.settings.find((s) => s.key === 'demo').default === false, 'off from the start');
 });
 
-test('the seat badge keeps its colours', async () => {
+/** Is this pixel in the box [x, y, width, height]. */
+const within = (q, x, y) => x >= q[0] && x < q[0] + q[2] && y >= q[1] && y < q[1] + q[3];
+test('the seat badges and the wheel\'s marker keep their colours', async () => {
     const { look } = require(path.join(APP, 'colors')), { Pictures } = require(path.join(APP, 'pictures')), BOX = require(path.join(APP, 'badge')), { theme } = require(path.join(APP, 'kit', 'themes'));
     const draw = (id) => { const out = {}, p = new Pictures((i, w, h, d) => { out[i] = { w, h, d }; }, log); p.load(HMI === 8, true); p.tint(look({ get: () => 'theme' }, theme(id))); return out; };
     const plain = draw('fiona'), orange = draw('kyalami');
     (HMI === 8 ? [[1, 'car8'], [3, 'car8full']] : [[4, 'car7']]).forEach(([id, file]) => {
-        const a = plain[id], b = orange[id], [x, y, w, h] = BOX[file];
-        let red = 0, blue = 0, seats = 0, badge = 0;
+        const a = plain[id], b = orange[id], n = BOX[file].map(() => ({ red: 0, blue: 0 }));
+        let seats = 0, badge = 0;
         for (let i = 0; i < a.d.length; i += 4) {
             const px = i / 4 % a.w, py = Math.floor(i / 4 / a.w), diff = a.d[i] !== b.d[i] || a.d[i + 1] !== b.d[i + 1] || a.d[i + 2] !== b.d[i + 2];
-            if (px >= x && px < x + w && py >= y && py < y + h) {
+            const at = BOX[file].findIndex((q) => within(q, px, py));
+            if (at >= 0) {
                 if (diff) badge++;
-                if (a.d[i] - Math.max(a.d[i + 1], a.d[i + 2]) >= 20) red++;
-                if (a.d[i + 2] - a.d[i] >= 60) blue++;
+                if (a.d[i] - Math.max(a.d[i + 1], a.d[i + 2]) >= 20) n[at].red++;
+                if (a.d[i + 2] - a.d[i] >= 60) n[at].blue++;
             } else if (diff) seats++;
         }
-        ok(red >= 4 && blue >= 8, file + ': its red and blue are there ' + red + ' ' + blue);
+        ok(n.length === 3 && n[0].red >= 4 && n[0].blue >= 8 && n[1].red >= 2 && n[1].blue >= 6 && n[2].red >= 10 && !n[2].blue, file + ': both badges and the marker are there ' + JSON.stringify(n));
         ok(badge === 0 && seats > 500, file + ': Kyalami colours the seats only ' + badge + ' ' + seats);
     });
 });
@@ -429,7 +432,7 @@ test('seat and headlight colours change nothing else', async () => {
     const draw = (look) => { out = {}; p.tint(look); return out; };
     const cars = HMI === 8 ? [1, 3] : [4], tubes = HMI === 8 ? 2 : 5, plain = draw(null), parts = (id, now) => {
         const a = plain[id], b = now[id].d, q = BOX[{ 1: 'car8', 3: 'car8full', 4: 'car7' }[id]], n = { cabin: 0, lamps: 0, badge: 0, rest: 0 };
-        for (let i = 0; i < b.length; i += 4) if (a.d[i] !== b[i] || a.d[i + 1] !== b[i + 1] || a.d[i + 2] !== b[i + 2]) { const px = i / 4 % a.w, py = Math.floor(i / 4 / a.w), x = px / a.w, y = py / a.h; n[px >= q[0] && px < q[0] + q[2] && py >= q[1] && py < q[1] + q[3] ? 'badge' : y < 0.35 && x > 0.2 && x < 0.8 ? 'cabin' : y > 0.4 && y < 0.6 && (x < 0.29 || x > 0.71) ? 'lamps' : 'rest']++; }
+        for (let i = 0; i < b.length; i += 4) if (a.d[i] !== b[i] || a.d[i + 1] !== b[i + 1] || a.d[i + 2] !== b[i + 2]) { const px = i / 4 % a.w, py = Math.floor(i / 4 / a.w), x = px / a.w, y = py / a.h; n[q.some((r) => within(r, px, py)) ? 'badge' : y < 0.35 && x > 0.2 && x < 0.8 ? 'cabin' : y > 0.4 && y < 0.6 && (x < 0.29 || x > 0.71) ? 'lamps' : 'rest']++; }
         return n;
     };
     Object.keys(SEATS).filter((k) => k !== 'fiona').forEach((k) => {
@@ -847,7 +850,7 @@ test('the car\'s paint', async () => {
             const a = plain[id], b = out[id], m = mask(a.w, a.h), q = BOX[file]; let body = 0, off = 0, kept = 0, clear = 0;
             for (let i = 0, n = 0; n < m.length; n++, i += 4) { const x = n % a.w, y = Math.floor(n / a.w), d = a.d[i] !== b.d[i] || a.d[i + 1] !== b.d[i + 1] || a.d[i + 2] !== b.d[i + 2]; if (b.d[i + 3] !== a.d[i + 3] || Math.max(b.d[i], b.d[i + 1], b.d[i + 2]) > b.d[i + 3]) clear++;
                 if (!d) continue; if (m[n]) body++; else off++;
-                const X = x / a.w, Y = y / a.h; if ((x >= q[0] && x < q[0] + q[2] && y >= q[1] && y < q[1] + q[3]) || (Math.hypot((X - 0.501) * 1590, ((Y - 0.447) * 1044) * 1.5) < 34) || (Y < 0.25 && X > 0.29 && X < 0.715) || Y > 0.89) kept++; }
+                const X = x / a.w, Y = y / a.h; if (q.some((r) => within(r, x, y)) || (Math.hypot((X - 0.501) * 1590, ((Y - 0.447) * 1044) * 1.5) < 34) || (Y < 0.25 && X > 0.29 && X < 0.715) || Y > 0.89) kept++; }
             ok(body > a.w * a.h * 0.25 && !off && !kept && !clear, k + ' ' + file + ' the paint alone: ' + [body, off, kept, clear]);
         });
     });
