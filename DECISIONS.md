@@ -24,7 +24,7 @@ What was unclear, and the safe simple choice made.
 **Gear**
 - Reverse on a manual comes from DataPowerTrain2 before anything else, because the first manual source shows the same number for neutral and maybe for reverse.
 - A manual's three forward-gear signals (DisplayDataServer2, display data, cluster gear): whichever tells a new gear first is shown, and for 0.6 s another cannot contradict it, as it may only be late. One that sends an unknown number does not hide another's gear; "--" when none tells one.
-- A gear the car told stays for 2 s when nothing tells one (an unknown number, an empty answer, a pause in the signal), so the page does not blink "--" while cruising. A new gear, neutral or reverse shows at once. Not held: reverse from the gearbox struct, the engine computer's gear, or anything once the car is silent.
+- A gear the car told stays until another gear, neutral or reverse is told, whatever the signal does meanwhile (an unknown number, an empty answer, a pause). While the car's signals tell none, the engine computer is asked and can tell a new gear, but not neutral; so after 30 s without a word from either it is "--". Also "--" 5 s after the engine was last seen running, and at once when the car is off. Not kept: reverse from the gear selection, and a gear on a car where only the engine computer tells it.
 - DisplayDataServer2's numbers were read on a 2024 G80 M3 manual with iDrive 8, parked, through the gears: 2 reverse, 3 neutral, 100 to 105 1st to 6th.
 - A gear stays while its struct keeps coming without it: that is no word of another gear. Silent for 1.5 s, it is dropped as before.
 

@@ -202,12 +202,12 @@ test('manual gears', async () => {
         for (const g of ['N', '1', '2', '3', '4', '5', '6', '5', 'N', 'R', 'N', '1']) { a.car.set({ gear: g, mph: 10 + 0.01 * g.charCodeAt(0) }); await until(() => shown() === g, 600, 'gear ' + g + ', shown ' + shown()); }
         // a number no table has: the cluster's gear, and "--" when that tells none either
         a.car.raw(I.DDS2, 'functionalLibraryData', { gear: 77 }); a.car.raw(I.DDS, 'functionalLibraryData', { currentGear: 77 }); await wait(700); ok(shown() === '1', 'an unknown number: the cluster\'s gear ' + shown());
-        a.car.raw(I.PT, 'dataDisplayGearboxSecure', { dummy1: 15, dummy4: 7 }); await until(() => shown() === NONE, 2600, 'neither knows');
+        a.car.raw(I.PT, 'dataDisplayGearboxSecure', { dummy1: 15, dummy4: 7 }); await wait(3000); ok(shown() === '1', 'neither knows: the last one stays ' + shown());
         a.car.set({ gear: '2' }); await until(() => shown() === '2', 600, 'and back');
     }
     // the first two sources gone: the cluster's
     a.car.silent = [I.DDS2 + '.functionalLibraryData', I.DDS + '.functionalLibraryData']; a.car.set({ gear: 'N' }); await wait(1800); a.car.set({ gear: '3' }); await until(() => power(a).gear === '3', 800, 'the next source');
-    a.car.silent.push(I.PT + '.dataDisplayGearboxSecure'); await until(() => power(a).gear === NONE, 4000, 'none left');
+    a.car.silent.push(I.PT + '.dataDisplayGearboxSecure'); await wait(4000); ok(power(a).gear === '3', 'none left: the last one stays ' + power(a).gear); a.car.set({ rpm: 0 }); await until(() => power(a).gear === NONE, 7000, 'the engine off: gone');
     a.close();
 });
 
@@ -238,7 +238,7 @@ test('nothing, one missing, old', async () => {
     }
     const c = await app({ car: { mph: 54, nm: 300, rpm: 4000, psi: 12, gear: 4 } });
     await page(c, 1); await until(() => power(c).boost === '12.0', 2500, 'readings'); c.car.off = true; c.car.ecu.mode = 'none';
-    await wait(1000); ok(power(c).torque !== NONE, 'a second old: still there'); await wait(1200); const o = power(c); ok(o.hp === NONE && o.torque === NONE && o.boost === NONE && o.gear === NONE, 'old values go ' + JSON.stringify(o));
+    await wait(1000); ok(power(c).torque !== NONE, 'a second old: still there'); await wait(1200); const o = power(c); ok(o.hp === NONE && o.torque === NONE && o.boost === NONE && o.gear === '4', 'old values go, the gear a little later ' + JSON.stringify(o)); await until(() => power(c).gear === NONE, 5000, 'the gear too');
     c.car.off = false; c.car.ecu.mode = 'ok'; await until(() => power(c).torque !== NONE && power(c).boost === '12.0', 6500, 'and come back');
     c.car.raw(I.CDS, 'statusEngineSpeed2', { actualValueRPMEngineCrankshaft: 65535 }); c.car.raw(I.FES, 'statusActualValueTorque2', { actualValueTorqueCrankshaft: 4095 }); await wait(200); ok(power(c).torque === NONE, 'the car says: no data');
     c.close();
@@ -584,7 +584,7 @@ test('a gear the car stops repeating stays while its display data still comes', 
     a.car.raw(I.INFO, 'DataPowerTrain2', { statusGearSelectionDrive: 'R' }); await until(() => after(a, 'GEAR') === 'R', 2500, 'reverse');
     a.car.raw(I.INFO, 'DataPowerTrain2', { statusGearSelectionDrive: 'INITIALISIERUNG' }); a.car.o.part = false; await until(() => after(a, 'GEAR') === '3', 1500, 'third again');
     // nothing at all from it any more: not held, and a part that comes later does not bring the old gear back
-    a.car.silent.push(I.DDS + '.functionalLibraryData'); await until(() => after(a, 'GEAR') === NONE, 4000, 'gone');
+    a.car.silent.push(I.DDS + '.functionalLibraryData'); a.car.set({ rpm: 0 }); await until(() => after(a, 'GEAR') === NONE, 7000, 'gone');
     a.car.silent.pop(); a.car.o.part = true; await wait(800); ok(after(a, 'GEAR') === NONE, 'not back: ' + after(a, 'GEAR')); a.close();
 });
 
@@ -599,17 +599,20 @@ test('the 2024 G80 M3 as its Check page showed it: only DisplayDataServer2 tells
     ok(!ids(a).includes('5881'), 'the engine computer is not asked for the gear'); a.close();
 });
 
-test('cruising: a moment without a gear from the signal does not blink the gear to dashes', async () => {
+test('cruising: the gear stays until another is told, whatever the signal does', async () => {
     const a = await app({ car: { mph: 44, rpm: 1900, gear: 5 }, missing: [I.DDS], silent: [I.PT + '.dataDisplayGearboxSecure', I.INFO + '.DataPowerTrain2'], ecu: { delay: 300 } });
     const f = I.DDS2 + '.functionalLibraryData', send = (v) => a.car.raw(I.DDS2, 'functionalLibraryData', v);
     const held = async (ms, what) => { const t = Date.now(); while (Date.now() - t < ms) { ok(after(a, 'GEAR') === '5', what + ': ' + after(a, 'GEAR')); await wait(40); } };
     await until(() => after(a, 'GEAR') === '5', 1500, 'fifth');
     send({ gear: 0 }); await held(600, 'a number no table has'); send({ gear: 104 }); await wait(150);
     send(null); await held(600, 'an empty answer'); send({ gear: 104 }); await wait(150);
-    a.car.silent.push(f); await held(2400, 'the signal pauses'); a.car.silent.splice(a.car.silent.indexOf(f), 1); await wait(300);
+    // the signal pauses; the engine computer, asked meanwhile, answers and then tells none; one it does tell is shown
+    a.car.ecu.dids = { 0x5881: [5] }; a.car.silent.push(f); await held(3500, 'the engine computer answers'); a.car.ecu.dids[0x5881] = [0]; await held(5000, 'and tells none');
+    a.car.ecu.dids[0x5881] = [6]; await until(() => after(a, 'GEAR') === '6', 1500, 'a shift in the pause'); a.car.silent.splice(a.car.silent.indexOf(f), 1); await wait(300);
     // neutral is said outright and shows at once; dashes come when the signal stays unreadable
     send({ gear: 3 }); await until(() => after(a, 'GEAR') === 'N', 300, 'neutral'); send({ gear: 104 }); await until(() => after(a, 'GEAR') === '5', 300, 'fifth again');
-    send({ gear: 0 }); await until(() => after(a, 'GEAR') === NONE, 2600, 'still unknown');
+    // the car off: gone at once
+    a.car.ecu.dids[0x5881] = [0]; send({ gear: 0 }); await held(3000, 'still unknown'); a.car.raw(I.COND, 'VehicleCondition', { statusConditionVehicle: 3 }); await until(() => after(a, 'GEAR') === NONE, 300, 'the car off');
     a.close();
 });
 
