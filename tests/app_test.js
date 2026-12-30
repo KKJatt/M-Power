@@ -1220,10 +1220,11 @@ test('warm up: cold starts and gearbox oil', async () => {
         ok(e.minutes(176, 200000) === null, 'old readings say nothing'); e.add(140, 400000); ok(e.a.length === 1, 'a gap starts over');
         const U = require(path.join(APP, 'units')).units(false), s = (w) => texts({ units: U, warmup: w }).status;
         ok(s({ oilF: 212, coolantF: 201 }).word === 'Ready' && s({ oilF: 176, coolantF: 176 }).word === 'Ready', 'warm');
-        ok(s({ oilF: 104, coolantF: 201, eta: { oil: 7 } }).value === 'about 7 min' && s({ oilF: 104, gearboxF: 86, eta: { oil: 7 } }).value === 'working it out', 'the slowest one counts');
+        ok(s({ oilF: 104, coolantF: 201, eta: { oil: 7 } }).value === 'about 7 min' && s({ oilF: 104, gearboxF: 86, eta: { oil: 7, gearbox: 12 } }).value === 'about 7 min', 'the time is the engine oil\'s');
+        ok(s({ oilF: 104 }).label + s({ oilF: 104 }).value === 'Engine oil ready at176 °F' && s({ oilF: 212, gearboxF: 86, eta: { gearbox: 3 } }).label === 'Gearbox oil ready in', 'no time yet: at which temperature; then what is still cold');
         ok(s({ oilF: 212, coolantF: 201, gearboxF: 86 }).word === 'Warming up' && s({ oilF: 212, gearboxF: 290 }).word === 'Hot' && s({ oilF: 212, gearboxF: 150 }).word === 'Ready', 'an automatic\'s gearbox decides too');
         ok(texts({ units: U, box: 'M', warmup: { oilF: 212, gearboxF: 86 } }).cards.map((q) => q.key).join() === 'oil,coolant,pan' && texts({ units: U, box: 'A', warmup: {} }).cards.map((q) => q.key).join() === 'oil,coolant,gearbox', 'a manual: the oil pan in place of the gearbox');
-        const man = (w) => texts({ units: U, box: 'M', warmup: w }).status.word; ok(man({ oilF: 212, coolantF: 201 }) === 'Ready' && man({ oilF: 212, panF: 120 }) === 'Warming up' && man({ oilF: 178, panF: 151 }) === 'Ready', 'the sign waits for the pan where the car tells it');
+        const man = (w) => texts({ units: U, box: 'M', warmup: w }).status.word; ok(man({ oilF: 212, coolantF: 201 }) === 'Ready' && man({ oilF: 212, panF: 120 }) === 'Ready' && man({ oilF: 178, panF: 290 }) === 'Ready' && man({ oilF: 104, panF: 151 }) === 'Warming up', 'the oil pan does not decide');
         const d = new Eta(); [150, 160, 170, 140, 142, 144, 146, 148, 150, 152].forEach((f, i) => d.add(f, i * 10000)); ok(d.minutes(176, 90000) === 2, 'after a dip: ' + d.minutes(176, 90000));
         ok(s({ coolantF: 201 }).word === 'No data' && s({ oilF: 284 }).word === 'Hot', 'no oil reading, and hot'); }
 
