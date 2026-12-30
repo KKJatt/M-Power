@@ -1,5 +1,10 @@
 # M Power: release notes
 
+## Version 1.6.9: battery current and temperature
+
+- **Details**: battery current and battery temperature come from the battery's own sensor, which the M3 answers. They show only when the car says the reading is valid. Minus on the current should mean charging; that is not checked on an M3 yet.
+- **Check page**, Engine values: shorter, without what the M3 refuses, and with the oil service history as the car sends it. Distance on this oil stays "--" until a source for it is found.
+
 ## Version 1.6.8: the gear stays
 
 - **Gear**: on a manual the last gear stays on every page until the car tells another one, neutral or reverse, instead of turning to "--" when its signal pauses. New gears show as fast as before.
