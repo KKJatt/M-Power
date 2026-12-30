@@ -4,10 +4,11 @@
 
 - **Details**: from the start of M Power, while the engine runs, its values are read slowly behind the other pages: from five seconds after the start, one small request a second, so the page is full after about a minute and a half and stays current from then on. Nothing is read this way on Timer and Health, or after M Power is left.
 - **Details**: where the engine computer has no oil level, the car's own reading in quarters shows as an estimated percent ("75% est.").
+- **Warm Up**: a manual's oil pan is there to look at. The Ready sign and its time go by the engine oil, then the coolant.
 
 ## Version 1.6.5: the oil pan on Warm Up, more sources for Details
 
-- **Warm Up**: a manual shows the oil pan's temperature where an automatic shows its gearbox. It counts as warm from 140 °F and is there to look at: the Ready sign and its time go by the engine oil, then the coolant.
+- **Warm Up**: a manual shows the oil pan's temperature where an automatic shows its gearbox. It counts as warm from 140 °F, and the Ready sign waits for it when the car sends it.
 - **Details**: battery current, battery temperature and alternator are also asked for in a second way, for a car that refuses the first. Oil above minimum shows the car's own dipstick reading in quarters where the engine computer has no amount.
 - **Check page**: Engine values shows the new sources and five more answers, in place of four that are settled.
 
