@@ -1,5 +1,10 @@
 # M Power: release notes
 
+## Version 1.6.8: the gear stays
+
+- **Gear**: on a manual the last gear stays on every page until the car tells another one, neutral or reverse, instead of turning to "--" when its signal pauses. New gears show as fast as before.
+- It goes to "--" when the car is off, 5 seconds after the engine stops, or after 30 seconds without any word of a gear.
+
 ## Version 1.6.7: the M3's bucket seats
 
 - **The car picture**: both front seats are the M3's bucket seats, with the open slots beside the badge. The driver's seat has its badge too, a little of it showing through the steering wheel. Every seat color works on them.

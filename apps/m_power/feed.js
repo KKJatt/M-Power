@@ -136,7 +136,8 @@ const NO_PEAKS = () => ({ hp: null, torque: null, boost: null }), NO_G = () => (
 const SENT = { rpm: 'rpm', torque: 'torque', oil: 'oil', coolant: 'coolant', outside: 'outside', tank: 'fuel', soc: 'battery' };
 const SNAP_MS = 10 * 60000, SNAP_DIM = 60000;       // Details keeps a reading until the next one, so long at most; older than a minute it is dimmed
 const ECO_MS = 3000, ECO_NEW = 1000;               // the mileage now: over the last three seconds, a new number each second
-const GEAR_HOLD = 2000;      // a gear the car told stays this long while nothing tells one, a pause in the signal included; a new gear shows at once
+// a gear the car told stays until another is told: for GEAR_KEEP at most without a word of one, and no longer than GEAR_OFF after the engine was last seen running
+const GEAR_KEEP = 30000, GEAR_OFF = 5000;
 const GEAR_OLD = 1500, PAIR_MS = 250, NO_GEAR_MS = 1000, RUN_MS = 3000, RUN_RPM = 400;
 const STILL_MS = 15 * 60000;                // the engine off this long: nothing more is asked for trips, whatever the car's state says
 const TREND_MS = 500, TREND_N = 240;        // the lines on Fuel & Air: two minutes
@@ -468,7 +469,7 @@ class Feed {
      */
     away(on) {
         if (!!on === this.hidden) return;
-        this.hidden = !!on;
+        this.hidden = !!on; this.gearSeen = null;
         if (this.hidden) { this.slip = { v: null, t: 0, hits: 0, on: false, since: 0, last: 0 }; this.store.save(steady(), true); this.healthSession.forget(); }
         this._apply();
     }
@@ -563,12 +564,17 @@ class Feed {
     }
     /** The gear the pages show: { text, from }. */
     _gear(t, box) {
-        const g = this.gear.now((k) => this._gearValue(k, t), box);
-        if (g.text !== null && g.from !== 'engine') this.gearT = t;
-        if (g.text !== null) { this.gearSeen = { g, t }; return g; }
-        // Not once the car itself has gone silent. Not reverse from the gearbox struct or the engine computer's gear: neither says when it has ended.
+        const g = this.gear.now((k) => this._gearValue(k, t), box), engine = g.from === 'engine';
+        // (the engine seen running a moment ago, or no engine speed read and the car moving)
+        const runs = t - this.runT <= GEAR_OFF || (this._get('rpm', t) === null && this._get('speed', t) > 3);
+        if (this.gearSeen && (t - this.gearSeen.t > GEAR_KEEP || !runs || this.condN <= 3)) this.gearSeen = null;
         const s = this.gearSeen;
-        return s && t - s.t <= GEAR_HOLD && s.g.from !== 'select' && s.g.from !== 'engine' && (this._get('rpm', t) !== null || this._get('speed', t) !== null) ? s.g : g;
+        // While the car's signals pause the engine computer may tell a new gear (not one it told before their last word), but it says nothing of neutral:
+        // a gear only it told is not kept, and neither is reverse from the gear selection, which does not say when it ends.
+        if (g.text === null || (engine && s && this.boost.job('gear').t <= this.gearT)) return s ? s.g : g;
+        if (!engine) this.gearT = t;
+        if (engine ? s : g.from !== 'select') this.gearSeen = { g, t }; else this.gearSeen = null;
+        return g;
     }
     /** The speed the cluster shows, where the car sends it and it goes with the measured one; else null. (One from a while ago, only sent when it changes, has to be close.) */
     _cluster(t) {
