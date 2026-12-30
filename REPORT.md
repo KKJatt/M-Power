@@ -1,5 +1,10 @@
 # M Power: release notes
 
+## Version 1.6.6: Details has its numbers when it opens
+
+- **Details**: from the start of M Power, while the engine runs, its values are read slowly behind the other pages: from five seconds after the start, one small request a second, so the page is full after about a minute and a half and stays current from then on. Nothing is read this way on Timer and Health, or after M Power is left.
+- **Details**: where the engine computer has no oil level, the car's own reading in quarters shows as an estimated percent ("75% est.").
+
 ## Version 1.6.5: the oil pan on Warm Up, more sources for Details
 
 - **Warm Up**: a manual shows the oil pan's temperature where an automatic shows its gearbox. It counts as warm from 140 °F, and the Ready sign waits for it when the car sends it.

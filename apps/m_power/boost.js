@@ -19,6 +19,9 @@
  * the car refuses is tried the next way it can be had, and after the last way once a minute, then less often. Each is asked for alone
  * first; once the length of its answer is known, several go in one request, as many as the car takes.
  *
+ * Behind the other pages the rest of Details is filled in (needs(): fill): from a few seconds after the start, one request a second
+ * until each value has been asked for once, then one every two seconds, all of them in turn, so Details has its numbers when it opens.
+ *
  * Which PID works is found once, when the Power page opens. A car that answers slowly or not at all is asked less often
  * (up to every 5 s), and faster again as soon as it answers.
  */
@@ -61,6 +64,8 @@ const JOB_KEYS = Object.keys(JOBS), REFUSED_MS = 60000;
 const MORE_KEYS = Object.keys(MORE), MORE_MS = 600, MORE_OLD = 8000;
 
 const LIST_MS = 30, LIST_OLD = 12000, LIST_SLOW = 60000;       // between two of the list at least; how long one holds, and one that hardly changes
+const FILL_FIRST = 5000, FILL_MS = 1000, FILL_AGAIN = 2000, FILL_EVERY = 20000;       // Details filled in behind: when it begins, between two requests until each was asked for once, and after that; how often each value is wanted
+const NEVER = -1e12;         // asked: not yet
 const MANY = 6, MANY_BYTES = 60;             // identifiers in one request, and bytes in its answer, at most
 const PROBE_MS = 150;           // between two identifiers the Check page wants to see, at least
 const BUSY = [0x21, 0x22, 0x24, 0x78];        // refused for now only: asked the same way again
@@ -99,7 +104,7 @@ class Boost {
         JOB_KEYS.forEach((k) => { this.jobs[k] = { way: 0, due: 0, no: 0, v: null, t: 0, raw: null }; });
         this.probed = {}; this.probeTurn = 0; this.probeDue = 0;   // identifier -> { uds: its last answer or null, t, lost }
         this.got = {}; this.no = {}; this.turn = 0; this.wantMore = false; this.moreT = 0; this.findT = 0; this.heardT = -1e9;
-        this.askT = -1e9; this.vals = {}; this.listDue = 0; this.listLost = 0; this.listT = -1e9;
+        this.askT = -1e9; this.vals = {}; this.listDue = 0; this.listLost = 0; this.listT = -1e9; this.fillDue = 0; this.forgotT = NEVER;
         this.lens = {}; this.many = MANY; this.manyNo = 0; this.manyOut = 0; this.manyT = 0; this.manyLost = -1e9;           // identifier -> bytes of its answer
         this.aimed = { v: null, t: -1e9, no: 0, sure: false, out: false };
     }
@@ -116,17 +121,18 @@ class Boost {
     }
     stop() { this.on = false; if (this.link.cancel) this.link.cancel(); if (this.wakeUp) this.wakeUp(); }
 
-    /** What to ask for from now on: { pressure: true or every so many ms, gear, inner, fuel: true or every so many ms, list: keys of engine.js VALUES or null, rest: ms at least between two requests of the list (0: LIST_MS), probe: identifiers to keep the answers of, as they came, or null } */
+    /** What to ask for from now on: { pressure: true or every so many ms, gear, inner, fuel: true or every so many ms, list: keys of engine.js VALUES or null, rest: ms at least between two requests of the list (0: LIST_MS), fill: more such keys to ask for slowly beside the list, or null, probe: identifiers to keep the answers of, as they came, or null } */
     needs(o) {
         const was = this.need;
         this.need = o; this.findT = 0;
         if (o.list && (String(o.list) !== String(was.list) || o.rest !== was.rest)) this.listDue = 0;
+        if (o.fill && !was.fill) this.fillDue = Math.max(this.fillDue, steady() + FILL_FIRST);
         if (o.fuel && !was.fuel) this.jobs.fuel.due = Math.min(this.jobs.fuel.due, steady());
         if (this.wakeUp && (o.rest !== was.rest || Object.keys(o).some((k) => o[k] && (!was[k] || (k === 'list' ? String(o.list) !== String(was.list) : k === 'pressure' && o[k] !== was[k]))))) { this.wait = 0; this.wakeUp(); }
     }
     _rest() { return this.need.rest || LIST_MS; }
     /** The readings so far are of another drive: none is shown until it comes again. (What was learned about the car stays.) */
-    forget() { Object.keys(this.vals).forEach((k) => { this.vals[k].v = null; }); this.psi = null; this.was = -99; this.aimed.v = null; }
+    forget() { Object.keys(this.vals).forEach((k) => { this.vals[k].v = null; }); this.psi = null; this.was = -99; this.aimed.v = null; this.forgotT = steady(); }
     /** One of engine.js VALUES while it is current, else null */
     val(k, t) { const x = this.vals[k]; return x && x.v !== null && t - this.listT <= LIST_OLD && t - x.t <= (VALUES[k].every > 5000 ? LIST_SLOW : LIST_OLD) ? x.v : null; }
     /** A job's value while it is current, else null; job(k): { v, t, raw, no } as it came. */
@@ -241,13 +247,23 @@ class Boost {
         return !!uds;
     }
 
-    /** The next of the list. One answer can hold more than one of them. */
-    async _askList(list) {
+    /** The next of what Details is filled in with. When the page's own list is next due stays as it was. */
+    async _askFill(list) {
+        const due = this.listDue, t = steady(), old = (k) => { const x = this.vals[k]; return !x || (t - x.asked > FILL_EVERY && !(x.until > t)); };
+        // (what a reading just in is measured against comes right after it, or the two are never current together)
+        const pair = list.find((k) => VALUES[k].minus && list.indexOf(VALUES[k].minus) >= 0 && this.vals[k] && t - this.vals[k].t < 5000 && old(VALUES[k].minus));
+        await this._askList(pair ? [VALUES[pair].minus] : list, FILL_EVERY);
+        this.listDue = Math.min(this.listDue, due);
+        const first = list.some((k) => { const x = this.vals[k]; return !x || x.asked === NEVER || (x.asked < this.forgotT && !(x.until > t)); });
+        // (a car that does not answer is asked less often)
+        this.fillDue = steady() + (first ? FILL_MS : FILL_AGAIN) * (1 + this.listLost);
+    }
+    /** The next of the list. One answer can hold more than one of them. every: ms, all of them wanted equally often (none: each as engine.js says) */
+    async _askList(list, every) {
         const t0 = steady();
         // one never asked for goes first, so everything has had its turn before anything comes again; then the one longest overdue for how often it is wanted (engine.js: every)
         let k = null, most = 0;
-        const NEVER = -1e12;
-        const late = (q) => { const x = this.vals[q]; return x.until > t0 ? 0 : (t0 - x.asked) / VALUES[q].every; };
+        const late = (q) => { const x = this.vals[q]; return x.until > t0 ? 0 : (t0 - x.asked) / (every || VALUES[q].every); };
         if (this.aim(t0) !== null) list = list.filter((q) => q !== 'target');
         list.forEach((q) => { if (!this.vals[q]) this.vals[q] = { way: 0, no: 0, v: null, t: -1e9, until: 0, asked: NEVER, out: 0, good: -1 }; const l = this.vals[q].asked === NEVER ? 1e9 : late(q); if (l > most && l > (VALUES[q].every < 5000 ? 0.2 : 0.5)) { most = l; k = q; } });
         // (all of it fresh: a moment's rest)
@@ -359,7 +375,7 @@ class Boost {
     }
 
     /** When the next of the jobs or of the list is due. */
-    _next() { return Math.min.apply(null, JOB_KEYS.map((x) => (this.need[x] ? this.jobs[x].due : Infinity)).concat(this.need.list ? this.listDue : Infinity)); }
+    _next() { return Math.min.apply(null, JOB_KEYS.map((x) => (this.need[x] ? this.jobs[x].due : Infinity)).concat(this.need.list ? this.listDue : Infinity, this.need.fill ? this.fillDue : Infinity)); }
 
     async _run() {
         this.running = true;
@@ -371,6 +387,7 @@ class Boost {
                 if (k) { await this._job(k); if (!this.on) break; }
                 const list = this.need.list;
                 if (list && steady() >= this.listDue) { await this._askList(list); if (!this.on) break; }
+                if (this.need.fill && steady() >= this.fillDue) { await this._askFill(this.need.fill); if (!this.on) break; }
                 if (this.need.probe && steady() >= this.probeDue) { await this._probe(this.need.probe); if (!this.on) break; }
                 if (!this.need.pressure) {
                     // only the jobs: until the next is due

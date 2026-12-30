@@ -518,10 +518,11 @@ class Feed {
      * but once, for Overview's or Data's all-time average, when nothing is known of it yet.
      * Fuel & Air and Details have a list of their own (engine.js). Fuel & Air's lines go on behind the other pages, more slowly. For trips the fuel use is asked for once a second, until the car's own
      * fuel signal can be read without it, and never on Power: there everything is for the boost.
+     * Behind those pages and Fuel & Air the rest of Details is filled in, slowly (boost.js: fill), so it has its numbers when it opens. Not after M Power is left.
      */
     _engine(t) {
         if (this.diagPaused) {
-            this.asksEngine = '';
+            this.asksEngine = ''; this.filling = false;
             this.boost.stop();
             this.gearboxOil.setActive(false);
             return;
@@ -537,12 +538,16 @@ class Feed {
         const fuel = check || (page && runs && m === 'overview') ? 500 : runs && !quietBus && m === 'details' && page ? 2500 : runs && !quietBus && this.rec && m !== 'power' && !this.store.flow.k ? 1000 : false;
         // (All time: Trips; Overview and Data show its average, and while the engine is off ask only until something has come of it)
         const j = this.boost.job('life'), life = page && (m === 'trips' || ((m === 'overview' || m === 'data') && (runs || !(j.raw || j.refused || j.lost))));
-        const o = { pressure: (page && (check || m === 'power' || m === 'data' || m === 'fuelair')) || (behind ? BEHIND_MS : page && m === 'details' && 3000), gear: check || asks, inner: check, fuel, life, list: list && wanted(list), rest: behind && m !== 'details' ? BEHIND_MS : 0, probe: check && this.probeOn ? Array.from(new Set(RAW_LIST.map((x) => x.id))) : null }, key = JSON.stringify(o);
+        // (Details filled in: its list is only put together when this changes)
+        const fill = runs && page && m !== 'details' && (m === 'fuelair' || BEHIND.indexOf(m) >= 0) ? this.gearbox() + (this.car ? this.car.chassis : '') : '';
+        const o = { pressure: (page && (check || m === 'power' || m === 'data' || m === 'fuelair')) || (behind ? BEHIND_MS : page && m === 'details' && 3000), gear: check || asks, inner: check, fuel, life, list: list && wanted(list), rest: behind && m !== 'details' ? BEHIND_MS : 0, fill, probe: check && this.probeOn ? Array.from(new Set(RAW_LIST.map((x) => x.id))) : null }, key = JSON.stringify(o);
         // (a manual has no gearbox computer to ask)
         const gb = () => (this.state === 'warmup' || this.state === 'details') && this.gearbox() !== 'M', wantGb = page && gb();
         if (!wantGb) this.gearboxOil.setActive(false);
         if (key !== this.asksEngine) {
             this.asksEngine = key;
+            if (o.fill) o.fill = wanted(this.shown(EVERYTHING).filter((k) => !SENT[k])).filter((k) => o.list.indexOf(k) < 0);
+            this.filling = !!o.fill;
             this.boost.needs(o);
             if (!o.pressure && !o.gear && !o.fuel && !o.list && !o.life && !o.probe) {
                 this.boost.stop();
@@ -609,6 +614,7 @@ class Feed {
         if (hidden !== this.hiddenAsked) this._apply();
         // (no page draws them then: the lines are kept here, a point a second)
         if (hidden === 'running') this._track(t, (k) => this.engine(k, t), this.trend);
+        if (this.filling) this._keep(t, this.shown(EVERYTHING), (k) => this.engine(k, t));
         const price = perGallon(this.settings.get('price'));
         if (S.trips.price !== price) S.trips.price = price;
         const j = this.boost.job('fuel');
@@ -688,6 +694,9 @@ class Feed {
         LINES.forEach((k) => { const v = get(k), a = T[k] || (T[k] = []); while (a.length && t - a[0][0] > TREND_N * TREND_MS) a.shift(); if (v !== null && !a.some((q) => q[1] !== null)) a.start = t; a.push([t, v]); });
     }
 
+    /** Details keeps each reading until the next one. */
+    _keep(t, list, get) { list.forEach((k) => { const v = get(k); if (v !== null) this.snap[k] = { v, t }; }); }
+
     /** What only Fuel & Air, Trips and Details show. get(k): a value of engine.js */
     _more(t, page, get, trips) {
         if (page === 'warmup') {
@@ -709,8 +718,9 @@ class Feed {
             if (this.settings.get('demo')) return { vals };
             // each keeps its last reading until the next: this many take a while to come round
             const old = {};
+            this._keep(t, list, (k) => vals[k]);
             list.forEach((k) => {
-                if (vals[k] !== null) { this.snap[k] = { v: vals[k], t }; return; }
+                if (vals[k] !== null) return;
                 const s = this.snap[k];
                 if (s && t - s.t < SNAP_MS) { vals[k] = s.v; old[k] = t - s.t > SNAP_DIM; }
             });
