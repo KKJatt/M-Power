@@ -382,7 +382,7 @@ function texts(d) {
         // (half a degree of slack: the car's whole Celsius degrees come here as Fahrenheit)
         const state = c === null ? 'none' : c >= hotC - 0.05 ? 'hot' : c >= warmC - 0.05 ? 'ready' : 'cold';
         return {
-            key, name, state, min,
+            key, name, state, min, at: tempFromC(warmC) + ' ' + unitT,
             temp: tempStr(f),
             chip: state === 'none' ? 'No data' : state === 'hot' ? 'Hot' : state === 'ready' ? 'Ready' : 'Cold',
             line: state === 'none' ? 'Not sent yet' : state === 'hot' ? 'Above ' + tempFromC(hotC) + ' ' + unitT
@@ -390,15 +390,17 @@ function texts(d) {
             frac: c === null ? null : frac(c), warm: frac(warmC), hot: frac(hotC),
         };
     });
-    const oil = cards[0], cold = cards.filter((q) => q.state === 'cold'), hot = cards.filter((q) => q.state === 'hot');
+    // (the oil pan is shown only: it lags far behind and does not decide)
+    const oil = cards[0], counted = cards.filter((q) => q.key !== 'pan'), cold = counted.filter((q) => q.state === 'cold'), hot = counted.filter((q) => q.state === 'hot');
     // the whole car: the engine's oil has to be known; what the car does not send is not waited for
     let status;
     if (hot.length) status = { state: 'hot', word: 'Hot', label: 'Take it easy', value: hot.map((q) => q.name).join(', ') };
     else if (cold.length) {
-        const all = cold.every((q) => q.min !== null);
-        status = { state: 'cold', word: 'Warming up', label: 'Everything ready in', value: all ? 'about ' + Math.max.apply(null, cold.map((q) => q.min)) + ' min' : 'working it out' };
-    } else if (oil.state === 'ready') status = { state: 'ready', word: 'Ready', label: 'Everything ready', value: 'Now' };
-    else status = { state: 'none', word: 'No data', label: 'Everything ready in', value: '--' };
+        // (the engine oil's own time, the same as on its card; another's only once the oil is warm)
+        const q = cold[0], told = q.min !== null;
+        status = { state: 'cold', word: 'Warming up', label: q.name + (told ? ' ready in' : ' ready at'), value: told ? 'about ' + q.min + ' min' : q.at };
+    } else if (oil.state === 'ready') status = { state: 'ready', word: 'Ready', label: d.box === 'M' ? 'Engine ready' : 'Everything ready', value: 'Now' };
+    else status = { state: 'none', word: 'No data', label: 'Engine oil ready in', value: '--' };
 
     const st = w.stats || { revved: 0, since: Date.now(), hits: [] };
     const armed = steady() < confirmUntil;

@@ -29,8 +29,11 @@ const ids = (a) => Array.from(new Set([].concat(...a.car.requests.map((r) => { c
 /** Is it one of the requests for Fuel & Air's lines (engine.js; the pressure and the outside air are boost.js's)? They go on behind other pages. */
 const ofLines = (r) => { const { VALUES, TILES } = require(path.join(APP, 'engine')); const ways = [].concat(...TILES.filter(([k]) => VALUES[k]).map(([k]) => VALUES[k].ways), VALUES.ambient.ways).filter((w) => !(w.sid === 1 && [0x70, 0x33].includes(w.data[0])));
     return r.sid === 1 ? ways.some((w) => w.sid === 1 && w.data[0] === r.data[0]) : r.sid === 0x22 && r.data.length > 0 && r.data.every((b, i) => i % 2 || ways.some((w) => w.sid === 0x22 && w.data[0] === b && w.data[1] === r.data[i + 1])); };
+/** Is it one of the requests Details is filled in with? They go on behind other pages too, while M Power is on the screen. */
+const ofFill = (r) => { const { VALUES } = require(path.join(APP, 'engine')); const ways = [].concat(...Object.keys(VALUES).map((k) => VALUES[k].ways));
+    return r.target === 0x12 && (r.sid === 1 ? ways.some((w) => w.sid === 1 && w.data[0] === r.data[0]) : r.sid === 0x22 && r.data.length > 0 && r.data.every((b, i) => i % 2 || ways.some((w) => w.sid === 0x22 && w.data[0] === b && w.data[1] === r.data[i + 1]))); };
 /** ... or for its pressure */
-const behind = (r) => ofLines(r) || (r.sid === 1 && [0x70, 0x33].includes(r.data[0]));
+const behind = (r) => ofLines(r) || ofFill(r) || (r.sid === 1 && [0x70, 0x33].includes(r.data[0]));
 /** what may still be asked by signal with no page shown: the engine speed and the car's state */
 const idle = (a) => Object.keys(a.car.asks).every((x) => /EngineSpeed|VehicleCondition/.test(x));
 const errors = [];
@@ -129,12 +132,14 @@ test('data', async () => {
     { const pa = a.hu.display.pageArea(), L = HMI === 8 ? { w: 2880, h: 676, left: 0, id8: true } : { w: 1920, h: pa.y + pa.h, left: pa.x, id8: false }, c = dat.circle(L); a.car.set({ gLong: -0.1, gLat: 0.1 }); await wait(200); a.touch(1, c.x, c.y); await wait(1000); a.touch(3, c.x, c.y); await wait(200); ok(feed()[0] === '0.00' && feed()[1] === '0.00' && Number(feed()[2]) <= 0.11, 'held: starts over ' + feed());
         ok(dat.gaugeAt(L, dat.layout(L).blocks[0].x + 50, dat.layout(L).top + dat.layout(L).step * 2.5) === 'torque', 'and the bars can be held'); }
     // only reading, one request at a time, and still quick boost; gone when the page closes
-    a.car.requests = []; await wait(1500); const q = a.car.requests; ok(q.length > 8 && q.every((r) => r.target === 0x12 && r.sid === 1 && [0x70, 0x33, 0x04, 0x0F, 0x42].includes(r.data[0])), 'only reading'); ok(a.car.most === 1, 'one at a time');
+    a.car.requests = []; await wait(1500); const q = a.car.requests; ok(q.length > 8 && q.every((r) => ofFill(r) || (r.target === 0x12 && r.sid === 1 && [0x70, 0x33, 0x04, 0x0F, 0x42].includes(r.data[0]))), 'only reading'); ok(a.car.most === 1, 'one at a time');
     ok(q.filter((r) => r.data[0] === 0x70).length / 1.5 >= 9, 'boost nine times a second or more ' + q.length);
     // one of the three others about every 0.6 s, each in its turn; they never go to "--" between two readings
-    { a.car.requests = []; const seen = { 'Engine load': 0, 'Intake air': 0, Battery: 0 }, t0 = Date.now(); let n0 = 0;
+    // (Details, filled in behind, asks for some of the same by itself: those are told apart by who asks)
+    { const B = require(path.join(APP, 'boost')).Boost.prototype, own = B._askMore, mine = []; B._askMore = function () { const t = Date.now(), n = a.car.requests.length; return own.call(this).then((x) => { const q = a.car.requests[n]; if (q) mine.push({ t, data: q.data }); return x; }); };
+        a.car.requests = []; const seen = { 'Engine load': 0, 'Intake air': 0, Battery: 0 }, t0 = Date.now(); let n0 = 0;
         while (Date.now() - t0 < 4000) { Object.keys(seen).forEach((k) => { if (cell(a, k) === NONE) seen[k]++; }); n0++; a.car.set({ rpm: 3000 + n0 }); await wait(20); }
-        const o = a.car.requests.filter((r) => [0x04, 0x42].includes(r.data[0])); near(o.length, 4.3, 1.5, 'the others about every 0.6 s'); ok([0x04, 0x42].every((p) => o.some((r) => r.data[0] === p)), 'each of them'); ok(o.slice(1).every((r, i) => r.t - o[i].t >= 580), 'never sooner ' + o.map((r) => r.t - o[0].t));
+        B._askMore = own; const o = mine.filter((r) => [0x04, 0x42].includes(r.data[0])); near(o.length, 4.3, 1.5, 'the others about every 0.6 s'); ok([0x04, 0x42].every((p) => o.some((r) => r.data[0] === p)), 'each of them'); ok(o.slice(1).every((r, i) => r.t - o[i].t >= 580), 'never sooner ' + o.map((r) => r.t - o[0].t));
         ok(o.length / a.car.requests.length < 0.2, 'nearly all for boost: ' + o.length + ' of ' + a.car.requests.length); ok(!seen['Engine load'] && !seen['Intake air'] && !seen.Battery, 'never "--" between readings ' + JSON.stringify(seen)); ok(a.car.most === 1, 'still one at a time'); }
     let f = a.said.frames; for (let i = 0; i < 50; i++) { a.car.set({ mph: 40 + i }); await wait(20); } ok(a.said.frames - f <= 36, 'at most thirty frames a second: ' + (a.said.frames - f));
     await page(a, 1); await wait(300); a.car.requests = []; a.car.asks = {}; await wait(700); ok(a.car.requests.every(behind), 'on Power only the pressure and the lines again'); ok(!Object.keys(a.car.asks).some((k) => /CDS2|TPMS|Bordcomputer|Temperature/.test(k)), 'and nothing of the Data page');
@@ -398,22 +403,25 @@ test('demo', async () => {
     const spec = require(path.join(APP, 'kit', 'app-spec.json')); ok(spec.settings.find((s) => s.key === 'demo').default === false, 'off from the start');
 });
 
-test('the seat badge keeps its colours', async () => {
+/** Is this pixel in the box [x, y, width, height]. */
+const within = (q, x, y) => x >= q[0] && x < q[0] + q[2] && y >= q[1] && y < q[1] + q[3];
+test('the seat badges and the wheel\'s marker keep their colours', async () => {
     const { look } = require(path.join(APP, 'colors')), { Pictures } = require(path.join(APP, 'pictures')), BOX = require(path.join(APP, 'badge')), { theme } = require(path.join(APP, 'kit', 'themes'));
     const draw = (id) => { const out = {}, p = new Pictures((i, w, h, d) => { out[i] = { w, h, d }; }, log); p.load(HMI === 8, true); p.tint(look({ get: () => 'theme' }, theme(id))); return out; };
     const plain = draw('fiona'), orange = draw('kyalami');
     (HMI === 8 ? [[1, 'car8'], [3, 'car8full']] : [[4, 'car7']]).forEach(([id, file]) => {
-        const a = plain[id], b = orange[id], [x, y, w, h] = BOX[file];
-        let red = 0, blue = 0, seats = 0, badge = 0;
+        const a = plain[id], b = orange[id], n = BOX[file].map(() => ({ red: 0, blue: 0 }));
+        let seats = 0, badge = 0;
         for (let i = 0; i < a.d.length; i += 4) {
             const px = i / 4 % a.w, py = Math.floor(i / 4 / a.w), diff = a.d[i] !== b.d[i] || a.d[i + 1] !== b.d[i + 1] || a.d[i + 2] !== b.d[i + 2];
-            if (px >= x && px < x + w && py >= y && py < y + h) {
+            const at = BOX[file].findIndex((q) => within(q, px, py));
+            if (at >= 0) {
                 if (diff) badge++;
-                if (a.d[i] - Math.max(a.d[i + 1], a.d[i + 2]) >= 20) red++;
-                if (a.d[i + 2] - a.d[i] >= 60) blue++;
+                if (a.d[i] - Math.max(a.d[i + 1], a.d[i + 2]) >= 20) n[at].red++;
+                if (a.d[i + 2] - a.d[i] >= 60) n[at].blue++;
             } else if (diff) seats++;
         }
-        ok(red >= 4 && blue >= 8, file + ': its red and blue are there ' + red + ' ' + blue);
+        ok(n.length === 3 && n[0].red >= 4 && n[0].blue >= 8 && n[1].red >= 2 && n[1].blue >= 6 && n[2].red >= 10 && !n[2].blue, file + ': both badges and the marker are there ' + JSON.stringify(n));
         ok(badge === 0 && seats > 500, file + ': Kyalami colours the seats only ' + badge + ' ' + seats);
     });
 });
@@ -424,7 +432,7 @@ test('seat and headlight colours change nothing else', async () => {
     const draw = (look) => { out = {}; p.tint(look); return out; };
     const cars = HMI === 8 ? [1, 3] : [4], tubes = HMI === 8 ? 2 : 5, plain = draw(null), parts = (id, now) => {
         const a = plain[id], b = now[id].d, q = BOX[{ 1: 'car8', 3: 'car8full', 4: 'car7' }[id]], n = { cabin: 0, lamps: 0, badge: 0, rest: 0 };
-        for (let i = 0; i < b.length; i += 4) if (a.d[i] !== b[i] || a.d[i + 1] !== b[i + 1] || a.d[i + 2] !== b[i + 2]) { const px = i / 4 % a.w, py = Math.floor(i / 4 / a.w), x = px / a.w, y = py / a.h; n[px >= q[0] && px < q[0] + q[2] && py >= q[1] && py < q[1] + q[3] ? 'badge' : y < 0.35 && x > 0.2 && x < 0.8 ? 'cabin' : y > 0.4 && y < 0.6 && (x < 0.29 || x > 0.71) ? 'lamps' : 'rest']++; }
+        for (let i = 0; i < b.length; i += 4) if (a.d[i] !== b[i] || a.d[i + 1] !== b[i + 1] || a.d[i + 2] !== b[i + 2]) { const px = i / 4 % a.w, py = Math.floor(i / 4 / a.w), x = px / a.w, y = py / a.h; n[q.some((r) => within(r, px, py)) ? 'badge' : y < 0.35 && x > 0.2 && x < 0.8 ? 'cabin' : y > 0.4 && y < 0.6 && (x < 0.29 || x > 0.71) ? 'lamps' : 'rest']++; }
         return n;
     };
     Object.keys(SEATS).filter((k) => k !== 'fiona').forEach((k) => {
@@ -636,7 +644,7 @@ test('a manual whose signals tell no gear: the engine computer\'s', async () => 
     }
     await page(a, 1); await wait(1500); ok(a.car.most === 1, 'one request at a time'); a.car.requests = []; await wait(2000); const q = a.car.requests, n = (d) => q.filter((r) => r.data[0] === d).length;
     ok(n(0x70) / 2 >= 9 && n(0x58) >= 6, 'boost still nine times a second or more: ' + n(0x70) / 2 + ', the gear ' + n(0x58) / 2); ok(!n(0x56), 'the raw one only on the Check page');
-    ok(q.every((r) => r.target === 0x12 && (r.sid === 1 || (r.sid === 0x22 && r.data.join() === '88,129'))), 'only reading');
+    ok(q.every((r) => r.target === 0x12 && (r.sid === 1 || (r.sid === 0x22 && r.data.join() === '88,129') || ofFill(r))), 'only reading');
     await page(a, 2); await until(() => cell(a, 'Gear') === '3', 2500, 'on Data too');
     a.settings(); await wait(100); await a.pick('Check page'); await a.hu.display.sheetTargets[3].act(); await wait(1500); const l = boostPage(a); ok(l.includes('Engine computer') && l.includes('5') && l.some((x) => /The main pages show: {2}3 {3}\(from Engine computer\)/.test(x)), 'the gear test says so ' + l); a.hu.display.closeSheet();
     // the engine off: nothing is asked for it
@@ -842,7 +850,7 @@ test('the car\'s paint', async () => {
             const a = plain[id], b = out[id], m = mask(a.w, a.h), q = BOX[file]; let body = 0, off = 0, kept = 0, clear = 0;
             for (let i = 0, n = 0; n < m.length; n++, i += 4) { const x = n % a.w, y = Math.floor(n / a.w), d = a.d[i] !== b.d[i] || a.d[i + 1] !== b.d[i + 1] || a.d[i + 2] !== b.d[i + 2]; if (b.d[i + 3] !== a.d[i + 3] || Math.max(b.d[i], b.d[i + 1], b.d[i + 2]) > b.d[i + 3]) clear++;
                 if (!d) continue; if (m[n]) body++; else off++;
-                const X = x / a.w, Y = y / a.h; if ((x >= q[0] && x < q[0] + q[2] && y >= q[1] && y < q[1] + q[3]) || (Math.hypot((X - 0.501) * 1590, ((Y - 0.447) * 1044) * 1.5) < 34) || (Y < 0.25 && X > 0.29 && X < 0.715) || Y > 0.89) kept++; }
+                const X = x / a.w, Y = y / a.h; if (q.some((r) => within(r, x, y)) || (Math.hypot((X - 0.501) * 1590, ((Y - 0.447) * 1044) * 1.5) < 34) || (Y < 0.25 && X > 0.29 && X < 0.715) || Y > 0.89) kept++; }
             ok(body > a.w * a.h * 0.25 && !off && !kept && !clear, k + ' ' + file + ' the paint alone: ' + [body, off, kept, clear]);
         });
     });
@@ -953,6 +961,40 @@ test('details: everything on one page', async () => {
     a.car.ecu.mode = 'none'; const shot = Object.keys(want).map((k) => v(k)); await wait(14000); ok(String(Object.keys(want).map((k) => v(k))) === String(shot) && v('Boost') === '14.2', 'each keeps its last reading ' + v('Boost') + Object.keys(want).filter((k, i) => v(k) !== shot[i]).map((k) => k + ' ' + v(k)));
     await page(a, 5); await page(a, 6); await wait(200); ok(v('Engine hours') === '412' && v('Gas pedal') === '42', 'and is there at once the next time'); a.car.ecu.mode = 'ok';
     await page(a, 1); await wait(300); a.car.requests = []; await wait(900); ok(a.car.requests.every(behind), 'on Power only the boost and the lines ' + ids(a)); a.close();
+});
+
+test('details is filled in slowly from the start, behind any page', async () => {
+    const a = await app({ car: Object.assign({}, RUN, { nm: 420, oilF: 203, litres: 41, batt: 83 }), ecu: Object.assign({}, FULL, { more: { 0x06: [0x82], 0x07: [0x7F], 0x1F: [5, 160], 0x01: [0, 7, 0xE5, 0] } }) }); a.car.ecu.delay = () => 35;
+    const extra = () => a.car.requests.filter((r) => ofFill(r) && !ofLines(r) && !(r.sid === 1 && [0x70, 0x33].includes(r.data[0]))).length;
+    await wait(3500); ok(extra() === 0, 'nothing of it in the first seconds ' + extra());
+    await wait(6500); a.car.requests = []; await wait(10000); near(extra(), 10, 2, 'then one a second'); ok(a.car.requests.length <= 52, 'in all ' + a.car.requests.length);
+    // Power and Fuel & Air go on with it, the Timer does not
+    await page(a, 1); await wait(300); a.car.requests = []; await wait(5000); near(extra(), 5, 2, 'behind Power'); await page(a, 3); a.car.requests = []; await wait(5000); near(extra(), 5, 2, 'and Fuel & Air');
+    await page(a, 5); await wait(300); a.car.requests = []; await wait(3000); ok(extra() === 0, 'not on Timer');
+    ok(a.car.most === 1, 'one request at a time');
+    // left, or the engine off: none of it
+    await page(a, 0); await wait(6000); a.visible(false); await wait(300); a.car.requests = []; await wait(4000); ok(extra() === 0, 'not after M Power is left ' + extra());
+    a.visible(true); a.car.set({ rpm: 0 }); await wait(4500); a.car.requests = []; await wait(4000); ok(extra() === 0, 'nor with the engine off ' + ids(a)); a.close();
+});
+
+test('details opens filled in after a while on another page', async () => {
+    const a = await app({ car: Object.assign({}, RUN, { nm: 420, oilF: 203, litres: 41, batt: 83 }), ecu: Object.assign({}, FULL, { more: { 0x06: [0x82], 0x07: [0x7F], 0x1F: [5, 160], 0x01: [0, 7, 0xE5, 0] } }) }); a.car.ecu.delay = () => 35;
+    const extra = () => a.car.requests.filter((r) => ofFill(r) && !ofLines(r) && !(r.sid === 1 && [0x70, 0x33].includes(r.data[0]))).length, v = (k) => { const at = a.said.last.lastIndexOf(k); return at < 0 ? undefined : a.said.last[at + 1]; };
+    // all there: one every two seconds
+    await wait(85000); ok(a.car.most === 1, 'one request at a time'); a.car.requests = []; await wait(10000); near(extra(), 5, 2, 'then one every two seconds');
+    // the page opens with its numbers, before the engine computer has said anything more
+    a.car.ecu.mode = 'none'; await page(a, 6); await wait(250);
+    const want = { 'Gas pedal': '42', 'Time since start': '24', 'Engine hours': '412', 'Stored faults': '0', 'Oil pressure': '60', 'Oil life by hours': '71', 'High pressure target': '2,920', 'Fuel quality': '97', 'Wastegate open': '25', 'Intake valve lift': '6.12', Mixture: '0.92', 'Spark plugs, left': '21,375', 'Engine oil': '203' };
+    ok(Object.keys(want).every((k) => v(k) === want[k]), 'filled ' + Object.keys(want).filter((k) => v(k) !== want[k]).map((k) => k + ' ' + v(k))); a.close();
+});
+
+test('details filled in on a car that takes one identifier at a time: oil pressure too, and again on a new drive', async () => {
+    const { Boost } = require(path.join(APP, 'boost')), E = require(path.join(APP, 'engine')), K = require(path.join(APP, 'kit', 'steady')), T = (x) => x.vals;
+    const asked = [], b = new Boost({ physical: (who, sid, data) => { asked.push(sid === 0x22 ? data.map((y) => ('0' + y.toString(16)).slice(-2)).join('').toUpperCase() : 'OBD'); return Promise.resolve(sid === 0x22 && data.length === 2 && ENGINE[data[0] * 256 + data[1]] ? [0x62].concat(data, ENGINE[data[0] * 256 + data[1]]) : [0x7F, sid, 0x31]); } }, log);
+    const list = E.wanted(E.EVERYTHING.filter((k) => k !== 'boost' && k !== 'flow')); b.many = 1; b.manyT = 1e15;
+    for (let i = 0; i < 400 && list.some((k) => !T(b)[k] || T(b)[k].asked === -1e12); i++) await b._askFill(list);
+    const at = asked.indexOf('4436'); ok(at >= 0 && asked[at + 1] === '4201', 'the outside air right after the oil pressure ' + asked.slice(at, at + 3)); const t = K.steady(); ok(b.vals.oilP.v !== null && b.vals.ambient.v !== null, 'both there');
+    ok(b.fillDue - t > 1500, 'all asked: the slow pace ' + (b.fillDue - t)); b.forget(); await wait(5); await b._askFill(list); near(b.fillDue - K.steady(), 1000, 50, 'a new drive: the first pace again');
 });
 
 test('a value and its target are read equally often', async () => {
@@ -1181,10 +1223,11 @@ test('warm up: cold starts and gearbox oil', async () => {
         ok(e.minutes(176, 200000) === null, 'old readings say nothing'); e.add(140, 400000); ok(e.a.length === 1, 'a gap starts over');
         const U = require(path.join(APP, 'units')).units(false), s = (w) => texts({ units: U, warmup: w }).status;
         ok(s({ oilF: 212, coolantF: 201 }).word === 'Ready' && s({ oilF: 176, coolantF: 176 }).word === 'Ready', 'warm');
-        ok(s({ oilF: 104, coolantF: 201, eta: { oil: 7 } }).value === 'about 7 min' && s({ oilF: 104, gearboxF: 86, eta: { oil: 7 } }).value === 'working it out', 'the slowest one counts');
+        ok(s({ oilF: 104, coolantF: 201, eta: { oil: 7 } }).value === 'about 7 min' && s({ oilF: 104, gearboxF: 86, eta: { oil: 7, gearbox: 12 } }).value === 'about 7 min', 'the time is the engine oil\'s');
+        ok(s({ oilF: 104 }).label + s({ oilF: 104 }).value === 'Engine oil ready at176 °F' && s({ oilF: 212, gearboxF: 86, eta: { gearbox: 3 } }).label === 'Gearbox oil ready in', 'no time yet: at which temperature; then what is still cold');
         ok(s({ oilF: 212, coolantF: 201, gearboxF: 86 }).word === 'Warming up' && s({ oilF: 212, gearboxF: 290 }).word === 'Hot' && s({ oilF: 212, gearboxF: 150 }).word === 'Ready', 'an automatic\'s gearbox decides too');
         ok(texts({ units: U, box: 'M', warmup: { oilF: 212, gearboxF: 86 } }).cards.map((q) => q.key).join() === 'oil,coolant,pan' && texts({ units: U, box: 'A', warmup: {} }).cards.map((q) => q.key).join() === 'oil,coolant,gearbox', 'a manual: the oil pan in place of the gearbox');
-        const man = (w) => texts({ units: U, box: 'M', warmup: w }).status.word; ok(man({ oilF: 212, coolantF: 201 }) === 'Ready' && man({ oilF: 212, panF: 120 }) === 'Warming up' && man({ oilF: 178, panF: 151 }) === 'Ready', 'the sign waits for the pan where the car tells it');
+        const man = (w) => texts({ units: U, box: 'M', warmup: w }).status.word; ok(man({ oilF: 212, coolantF: 201 }) === 'Ready' && man({ oilF: 212, panF: 120 }) === 'Ready' && man({ oilF: 178, panF: 290 }) === 'Ready' && man({ oilF: 104, panF: 151 }) === 'Warming up', 'the oil pan does not decide');
         const d = new Eta(); [150, 160, 170, 140, 142, 144, 146, 148, 150, 152].forEach((f, i) => d.add(f, i * 10000)); ok(d.minutes(176, 90000) === 2, 'after a dip: ' + d.minutes(176, 90000));
         ok(s({ coolantF: 201 }).word === 'No data' && s({ oilF: 284 }).word === 'Hot', 'no oil reading, and hot'); }
 

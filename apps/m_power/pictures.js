@@ -81,11 +81,14 @@ function relight(d, i, c) {
     for (let k = 0; k < 3; k++) d[i + k] += (g * (c[k] + 255) / 510 + e * c[k] / 255 - d[i + k]) * w;
 }
 
-/** Is pixel n of a picture w wide in this box [x, y, width, height]: the seat's badge, whose red stripe is not leather. */
-function inside(b, n, w) {
-    if (!b) return false;
-    const x = n % w - b[0], y = Math.floor(n / w) - b[1];
-    return x >= 0 && x < b[2] && y >= 0 && y < b[3];
+/** Is pixel n of a picture w wide in one of these boxes [x, y, width, height]: the seats' badges and the wheel's marker, whose red is not leather. */
+function inside(boxes, n, w) {
+    const px = n % w, py = Math.floor(n / w);
+    for (let k = 0; boxes && k < boxes.length; k++) {
+        const b = boxes[k];
+        if (px >= b[0] && px < b[0] + b[2] && py >= b[1] && py < b[1] + b[3]) return true;
+    }
+    return false;
 }
 
 const FILE = { car8: 'car8', full8: 'car8full', car7: 'car7' };       // (BADGE has them by the file's name)
